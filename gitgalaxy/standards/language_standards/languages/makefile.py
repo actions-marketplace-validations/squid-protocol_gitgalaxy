@@ -8,8 +8,9 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
+
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
 
 from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
@@ -76,9 +77,10 @@ DEFINITION: dict[str, Any] = {
         # --------------------------------------------------------------------------
         # Captures Make conditionals and typical inline shell conditional branches.
         "branch": re.compile(
-            r"^[ \t]*(?:ifeq|ifneq|ifdef|ifndef|else)\b(?![ \t]*:)|(?:^[ \t]{0,64}(?:@|-|\+){0,8}[ \t]{0,64}|[;|&(][ \t]*)\b(?:if|elif|for|while|case)\b|&&|\|\|",
+            r"^[ \t]*(?:ifeq|ifneq|ifdef|ifndef|else)\b(?![ \t]*:)|(?:^[ \t]{0,64}(?:@|-|\+){0,8}[ \t]{0,64}|[;|&(][ \t]*)\b(?:if|elif|for|while|case)\b",
             re.M,
         ),
+        "short_circuit": re.compile(r"&&|\|\|"),
         # Make dynamically accesses arguments within $(call macro, args...) or positional $1, $2 inside recipes.
         # BUG FIX (epic #813/#844): had no awareness of Make's own `$$`
         # escaping convention (a doubled `$` means "a literal `$`,
@@ -154,7 +156,7 @@ DEFINITION: dict[str, Any] = {
         # --------------------------------------------------------------------------
         # 2. STRUCTURAL INTEGRITY & TECH DEBT (Structural Integrity & Tech Debt)
         # --------------------------------------------------------------------------
-        # Defensive programming: Executing internal logic checks, asserting tool paths, or using safety system states.
+        # safety (Defensive Checks: .POSIX-style special targets, command -v, $(if/or/and)): executing internal logic checks, asserting tool paths, or using safety system states.
         "safety": re.compile(
             r"^[ \t]*\.(?:POSIX|SECONDARY|PRECIOUS|DELETE_ON_ERROR|KEEP_STATE)\b|\bcommand[ \t]+-v\b|\$\((?:if|or|and)[ \t]+",
             re.M,
@@ -165,7 +167,7 @@ DEFINITION: dict[str, Any] = {
         # following whitespace before invoking the shell, so both "-rm" and "- rm" are
         # valid, equally common ignore-errors forms.
         "safety_bypasses": re.compile(r"^\t[ \t]*-[ \t]*[a-zA-Z0-9_./$]|\|\|[ \t]*(?:true|exit[ \t]+0)\b", re.M),
-        # Heavily destructive sequence patterns or overriding permissions. (Eval is categorized under heat_triggers).
+        # Heavily destructive sequence patterns or overriding permissions. (Eval is categorized under reflection_metaprogramming).
         # #2878 contract C4: root-only recursive delete (a `$(VAR)` target is cleanup's form,
         # as yaml already reads it); any kill except the -0 probe / -l listing (C1a).
         "high_risk_execution": re.compile(
@@ -264,7 +266,8 @@ DEFINITION: dict[str, Any] = {
         ),
         # Launching explicit calculation boundaries outside the Make environment natively.
         "scientific": re.compile(r"\b(?:bc|expr|awk)\b|\$\(shell[ \t]+expr[ \t]+"),
-        # Extremely dense meta-programming manipulations drastically raising cognitive load during debugging.
+        # reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Extremely dense meta-programming
+        # manipulations drastically raising cognitive load during debugging.
         "reflection_metaprogramming": re.compile(
             r"\$\((?:eval|call|value|origin|flavor|shell)[ \t]+|\.SECONDEXPANSION:"
         ),
@@ -287,8 +290,9 @@ DEFINITION: dict[str, Any] = {
         "_dependency_capture": re.compile(r"^[ ]*-?(?:include|sinclude)[ \t\n]+([^\s#]+)", re.M),
         # Metadata anchoring authorship and structural domain owners.
         # #2882 contract: C1 the keyed family on `#`; `AUTHOR := x` is a variable (the separator is not `:=`)
+        # #3641: the capture walks ws-run + char tokens and the tails are possessive: linear, same matches
         "ownership": re.compile(
-            r"^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[ \t]*+(?!(?:\*/|-->)?[ \t]*+$)[^ \t\n])*+)[ \t]*+(?:\*/|-->)?[ \t]*+$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?!(?<![,;{(])[ \t]*+(?:\*/|-->)?[ \t]*+$|(?<=[,;{(])[ \t][ \t]*+(?:\*/|-->)?[ \t]*+$)[ \t]*+[^ \t\n])*+(?:(?<=[,;{(])[ \t])?)(?<![,;{(])[ \t]*+(?:\*/|-->)?[ \t]*+$|@author:?[ \t]+(\S(?:[ \t]*+(?!(?:\*/|-->)?[ \t]*+$)[^ \t\n])*+)[ \t]*+(?:\*/|-->)?[ \t]*+$",
             re.I | re.M,
         ),
         # --------------------------------------------------------------------------
@@ -314,19 +318,22 @@ DEFINITION: dict[str, Any] = {
         # NOTE: bounded to one level of nested $(...) (e.g. "$(info Building $(call name))")
         # instead of a flat [^)\n]* class, which truncated at the first inner ")" and
         # under-captured the real $(info ...) span on realistic nested-call messages.
-        "telemetry": re.compile(r"\$\(info[ \t]+(?:[^()\n]|\([^()\n]*\))*\)"),
+        # #3641: the blank run and the argument loop are possessive (the loop is deterministic): linear, same matches
+        "telemetry": re.compile(r"\$\(info[ \t]++(?:[^()\n]|\([^()\n]*\))*+\)"),
         # Standard output commands echoing transient debris to the shell execution log.
         # NOTE: also matches echo/printf immediately after a `;` (the common one-liner
         # recipe form "target: deps; echo hi"), not just at true line start -- recipes are
         # frequently written on the same physical line as the target when short.
+        # #3641: the blank run and the argument loop are possessive (the loop is deterministic): linear, same matches
         "debug_prints": re.compile(
-            r"^[ \t]*@?(?:echo|printf)[ \t]+|;[ \t]*@?(?:echo|printf)[ \t]+|\$\(warning[ \t]+(?:[^()\n]|\([^()\n]*\))*\)",
+            r"^[ \t]*@?(?:echo|printf)[ \t]+|;[ \t]*@?(?:echo|printf)[ \t]+|\$\(warning[ \t]++(?:[^()\n]|\([^()\n]*\))*+\)",
             re.M,
         ),
         "explicit_casts": None,
         # System detonators specifically intended to abort the build flow if preconditions are failed natively or via shell.
+        # #3641: the blank run and the argument loop are possessive (the loop is deterministic): linear, same matches
         "panics_and_aborts": re.compile(
-            r"\$\(error[ \t]+(?:[^()\n]|\([^()\n]*\))*\)|\bexit[ \t]+[1-9][0-9]*\b|\bfalse\b"
+            r"\$\(error[ \t]++(?:[^()\n]|\([^()\n]*\))*+\)|\bexit[ \t]+[1-9][0-9]*\b|\bfalse\b"
         ),
         # Temporal duct tape strictly applying forced pausing.
         "thread_sleeps": re.compile(r"\bsleep[ \t]+[0-9]+"),
@@ -336,8 +343,10 @@ DEFINITION: dict[str, Any] = {
         # Enforcing strict immutability bounds on state configuration. .
         "immutability_locks": re.compile(r"^[ \t]*override[ \t]+[a-zA-Z0-9_.-]+", re.M),
         # Janitor routines ripping apart build artifacts and cleanly tearing down output paths. .
+        # #3641: the flag letters are checked for an `f` by a lookahead, then read once possessively: linear, same
+        # matches
         "cleanup": re.compile(
-            r"\brm[ \t]+-[a-zA-Z]*f[a-zA-Z]*\b", re.M
+            r"\brm[ \t]+-(?=[a-zA-Z]*?f)[a-zA-Z]*+\b", re.M
         ),  # #2888 C1: a clean: target header names the routine (func_start\'s unit); its recipe carries the sites
         # The Vault explicitly hiding scope logic away from external API leakage boundaries. .
         # #2766: `.SILENT:` dropped -- it suppresses command echo (output quieting),

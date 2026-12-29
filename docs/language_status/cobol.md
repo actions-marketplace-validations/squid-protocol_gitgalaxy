@@ -1,3 +1,6 @@
+---
+description: "Snapshot generated 2026-08-19 against `main`. Source: `LANGUAGE_DEFINITIONS['cobol']` in"
+---
 # COBOL — Structural Signature Coverage
 
 Snapshot generated 2026-08-19 against `main`. Source: `LANGUAGE_DEFINITIONS["cobol"]` in
@@ -60,8 +63,8 @@ Grouped by the phase headers `language_standards.py` uses for COBOL. Description
 | `high_risk_execution` | `STOP RUN ALTER CANCEL` — process termination and self-modifying-code (`ALTER`) risk |
 | `io` | `READ WRITE REWRITE OPEN CLOSE START DELETE`, plus `EXEC SQL` and `EXEC CICS READ/WRITE/REWRITE/DELETE` — disk, database, and CICS transaction I/O |
 | `api` | `ENTRY LINKAGE SECTION CALL INVOKE EXPORT` — exposed linkage points and external entry points |
-| `state_mutation` | `MOVE COMPUTE ADD SUBTRACT MULTIPLY DIVIDE SET INITIALIZE REPLACE STRING UNSTRING` — the core of COBOL data manipulation |
-| `dead_code` | Column-7 `*` or free-format `*>` comment prefix immediately followed by a real statement verb (`MOVE COMPUTE IF PERFORM CALL EXEC`) — i.e. commented-out logic, not just any comment |
+| `state_mutation` | `MOVE COMPUTE ADD SUBTRACT MULTIPLY DIVIDE SET INITIALIZE STRING UNSTRING INSPECT` — the core of COBOL data manipulation |
+| `dead_code` | Column-7 `*` or free-format `*>` comment prefix followed by a statement-shaped body (`MOVE x TO y`, `COMPUTE n =`, `IF operand relation`, `PERFORM para` / `UNTIL` / `VARYING` / `TIMES`, `CALL 'lit'` / `CALL n USING`, `EXEC SQL` or `EXEC CICS`) — commented-out logic; prose, headings and pseudocode that merely start with the verb do not count (#7207) |
 | `doc` | `AUTHOR.`/`DATE-WRITTEN.`/`DATE-COMPILED.`/`REMARKS.`/`INSTALLATION.` identification-division headers, or `*> @param`/`@return`/`@author`-style Doxygen-ish tags |
 | `test` | `ZUNIT CBLUNIT ASSERT TEST-CASE READY TRACE` — COBOL unit-testing framework markers |
 
@@ -114,7 +117,7 @@ Grouped by the phase headers `language_standards.py` uses for COBOL. Description
 | Key | What it captures for COBOL |
 |---|---|
 | `serialization_parsing` | `UNSTRING STRING`, `JSON PARSE/GENERATE`, `XML PARSE/GENERATE` |
-| `regex_execution` | `INSPECT TALLYING REPLACING` — COBOL has no true regex engine; this is its nearest hardware-level string-manipulation equivalent |
+| `regex_execution` | `None`: COBOL has no regex engine (#12095); `INSPECT` counts as `state_mutation` (#12131) |
 | `time_date_logic` | `ACCEPT identifier FROM DATE/TIME/DAY`, `CURRENT-DATE`/`WHEN-COMPILED`. A severe ReDoS (`\s+.*\s+FROM`, confirmed 9+ seconds at just n=2000 — far worse than this epic's typical ~4x-per-doubling shape) was fixed by replacing the unbounded `.*` between two `\s+` quantifiers with a real identifier character class |
 | `ipc_rpc_bridges` | `CALL '...'` (quoted or bare program name), `EXEC CICS LINK/XCTL/START/RETURN`, `EXEC SQL` |
 
@@ -128,6 +131,11 @@ representing different perspectives on the same action, asserted together in
 `STRING ... INTO ...` → `serialization_parsing` + `state_mutation`; and any `EXEC CICS`/`EXEC SQL`
 statement also fires `reflection_metaprogramming`'s own bare catch-all alternative, layered on top
 of whichever CICS/SQL-specific signature it also matches (`io`, `concurrency`, `telemetry`, etc.).
+
+**`EXEC SQL CALL` is not a COBOL `CALL`.** A `CALL` inside any `EXEC ... END-EXEC` block is masked from
+`calls_out_to` and `call_site_data` (#4304). The Db2 stored procedure it names is carried on its
+`sql_statement_data` row as `routine_name` (`schema.proc`, #5736); `CALL :HV` names none. No burned
+estate program uses `EXEC SQL CALL`, so nothing consumes the column yet.
 
 ## 4. What GitGalaxy explicitly does not track
 

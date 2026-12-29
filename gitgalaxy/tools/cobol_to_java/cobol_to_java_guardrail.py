@@ -20,7 +20,11 @@
 #                    row class: a COMMAREA / container / record field outside the
 #                    verified layout;
 #   unknown-table    SQL naming a table the project's own SQL never uses;
-#   new-endpoint     a controller entry point the skeleton does not define.
+#   new-endpoint     a controller entry point the skeleton does not define;
+#   collation        `.compareTo(` / `.equals(` (and the IgnoreCase and Objects.equals forms)
+#                    with a String field or its getter on either side: an alphanumeric
+#                    comparison must go through CobolCompare, which follows the code page's
+#                    bytes as the program did, not Java's UTF-16 order (#4035).
 #
 # Violations exit 1. Notices (a new helper class, a deleted file) do not. The
 # report goes to agent_guardrail.json / .md, into the audit as section [4], and,
@@ -42,7 +46,9 @@ import re
 import sys
 from pathlib import Path
 
+from gitgalaxy.core.source_text import read_source
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_names import java_class_base
+from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
 BASELINE_FILE = "guardrail_baseline.json"
 BASELINE_VERSION = 1
@@ -54,11 +60,21 @@ _KINDS = (("/dto/", "data"), ("/entity/", "data"), ("/controller/", "controller"
           ("/repository/", "repository"), ("/client/", "client"))  # fmt: skip
 _REF = re.compile(r"(?<![@\w.])([A-Z][A-Za-z0-9]*(?:Service|Repository|Client))\b")
 _TYPE_DECL = re.compile(r"\b(?:class|interface|record|enum)\s+([A-Z]\w*)")
-_RECORD = re.compile(r"\brecord\s+([A-Z]\w*)\s*(?:<[^>]*>)?\s*\(([^)]*)\)")
+_RECORD = re.compile(r"\brecord\s++([A-Z]\w*+)\s*+(?:<[^>]*+>)?\s*+\(([^)]*+)\)")  # possessive: linear (#3641)
 _IMPORT = re.compile(r"^[ \t]*import[ \t]+(?:static[ \t]+)?([\w.]+)[ \t]*;", re.M)
 _PACKAGE = re.compile(r"^[ \t]*package[ \t]+([\w.]+)[ \t]*;", re.M)
 _ANNOTATION = re.compile(r"@[\w.]+(?:\s*\((?:[^()]|\([^()]*\))*\))?")
 _MAPPING = re.compile(r"@(?:Get|Post|Put|Delete|Patch|Request)Mapping\b")
+_COMPARE = re.compile(
+    r"\.\s*(compareToIgnoreCase|compareTo|equalsIgnoreCase|equals)\s*\(|\bObjects\s*\.\s*(equals)\s*\("
+)
+# (?<!\w) and possessive blanks: one start per word, linear (#3641)
+_RECEIVER = re.compile(
+    r"(?<!\w)(\w+)\s*+(?:\(\s*+\))?\s*+(?:\.\s*+(?:trim|strip|toUpperCase|toLowerCase)\s*+\(\s*+\)\s*+)*$"
+)
+_OPERAND = re.compile(r"\b(\w+)\b(?!\s*\([^)])")
+_STRING_FIELD = re.compile(r"\A\s*(?:(?:private|public|protected|final|transient|volatile)\s+)*String\s+\w+\s*$")
+_STRING_COMPONENT = re.compile(r"\A\s*(?:@\w+\s+)*(?:final\s+)?String\s+\w+\s*$")
 _SQL_START = re.compile(r"^\s*(?:SELECT|INSERT|UPDATE|DELETE|MERGE|WITH)\b", re.I)
 _SQL_TABLE = re.compile(r"\b(?:FROM|JOIN|INTO|UPDATE)\s+([A-Za-z_][\w.$#@]*)", re.I)
 
@@ -125,7 +141,7 @@ def _last_ident(text: str) -> str | None:
 def read_java(src: str) -> dict:
     """What a Java file declares at class level, and what it calls and queries."""
     code, strings = split_java(src)
-    fields, methods, endpoints = [], [], []
+    fields, methods, endpoints, string_fields = [], [], [], []
     for raw, end in _class_level(code):
         text = _ANNOTATION.sub(" ", raw)  # `@Column(name = "X") private String x;` is a field
         head = text.split("=", 1)[0]
@@ -133,6 +149,8 @@ def read_java(src: str) -> dict:
             name = _last_ident(head)
             if name:
                 fields.append(name)
+                if _STRING_FIELD.match(head):
+                    string_fields.append(name)
         elif end == "{" and "(" in text and not _TYPE_DECL.search(text):
             name = _last_ident(text.split("(", 1)[0])
             if name and name not in ("if", "for", "while", "switch", "catch", "synchronized"):
@@ -150,6 +168,7 @@ def read_java(src: str) -> dict:
             else:
                 part += ch
         fields += [n for n in (_last_ident(p) for p in comps if p.strip()) if n]
+        string_fields += [n for n in (_last_ident(p) for p in comps if _STRING_COMPONENT.match(p)) if n]
     tables = sorted(
         {t.upper() for s in strings if _SQL_START.match(s) for t in _SQL_TABLE.findall(s) if not t.startswith(":")}
     )
@@ -158,6 +177,7 @@ def read_java(src: str) -> dict:
         "package": pkg.group(1) if pkg else "",
         "classes": _TYPE_DECL.findall(code),
         "fields": sorted(set(fields)),
+        "string_fields": sorted(set(string_fields)),
         "methods": sorted(set(methods)),
         "endpoints": sorted(set(endpoints)),
         "refs": sorted(set(_REF.findall(code)) - set(_TYPE_DECL.findall(code))),  # not its own `X.class`
@@ -172,7 +192,7 @@ def _kind(rel: str) -> str:
 
 def _project_java(java_dir: Path) -> dict[str, str]:
     src = java_dir / "src"
-    return {p.relative_to(java_dir).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+    return {p.relative_to(java_dir).as_posix(): read_source(p).text
             for p in sorted(src.rglob("*.java"))} if src.is_dir() else {}  # fmt: skip
 
 
@@ -201,6 +221,7 @@ def build_baseline(
             "program": _owner(rel, owners or {}),
             "classes": info["classes"],
             "fields": info["fields"],
+            **({"string_fields": info["string_fields"]} if info["string_fields"] else {}),
             "methods": info["methods"],
             "endpoints": info["endpoints"],
             "calls": sorted(calls),
@@ -216,6 +237,33 @@ def write_baseline(java_dir: Path, generated_from: dict | None = None,
     return baseline
 
 
+def _string_operand(text: str, names: set[str]) -> str | None:
+    """The String field (or its getter) an operand names, else None."""
+    for m in _OPERAND.finditer(text):
+        word = m.group(1)
+        if word in names:
+            return word
+        if len(word) > 3 and word.startswith("get") and word[3].isupper() and word[3].lower() + word[4:] in names:
+            return word[3].lower() + word[4:]
+    return None
+
+
+def collation_hits(code: str, names: set[str]) -> list[tuple[str, str]]:
+    """(String field, method) for each comparison call in `code` with a String field on either side."""
+    hits = []
+    for m in _COMPARE.finditer(code):
+        depth, i = 1, m.end()
+        while i < len(code) and depth:
+            depth += (code[i] == "(") - (code[i] == ")")
+            i += 1
+        method = m.group(1) or m.group(2)
+        recv = None if m.group(2) else _RECEIVER.search(code[: m.start()])
+        field = (recv and _string_operand(recv.group(1), names)) or _string_operand(code[m.end() : i - 1], names)
+        if field:
+            hits.append((field, method))
+    return hits
+
+
 # ---- the check ---------------------------------------------------------------
 def _line_of(src: str, word: str) -> int | None:
     m = re.search(rf"\b{re.escape(word)}\b", src)
@@ -227,6 +275,7 @@ def check(baseline: dict, current: dict[str, str]) -> dict:
     base = baseline["files"]
     known = {c for f in base.values() for c in f["classes"]}
     tables = set(baseline["tables"])
+    string_fields = {n for f in base.values() for n in f.get("string_fields", [])}  # absent in an older baseline
     violations: list[dict] = []
     notices: list[dict] = []
 
@@ -268,6 +317,10 @@ def check(baseline: dict, current: dict[str, str]) -> dict:
         if _kind(rel) == "controller":
             for name in sorted(set(info["endpoints"]) - set((was or {}).get("endpoints", []))):
                 flag("new-endpoint", rel, f"new entry point {name}: the skeleton defines no such transaction", name)
+        names = (string_fields | set(info["string_fields"])) if string_fields else set()
+        for field, method in sorted(set(collation_hits(split_java(current[rel])[0], names))):
+            flag("collation", rel, f"{method} on String field {field}: compare alphanumerics with CobolCompare "
+                 "(compare, eq, gt, ge, lt, le), not Java's String order", field)  # fmt: skip
         for t in info["tables"]:
             if t not in tables:
                 flag("unknown-table", rel, f"SQL names table {t}, which the project's SQL never uses", t)
@@ -368,9 +421,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("project", type=Path, help="the generated Java project (holds guardrail_baseline.json)")
     ap.add_argument("--result", nargs=2, action="append", type=Path, metavar=("TICKET", "RESULT"),
                     help="an agent ticket and the JSON result it returned (its java_code is checked)")  # fmt: skip
+    add_flag(ap)  # #8624
     args = ap.parse_args(argv)
+    enforce(args)
     if not (args.project / BASELINE_FILE).is_file():
-        print(f"[!] {args.project / BASELINE_FILE} not found: regenerate the project with cobol-to-java")
+        print(f"[!] {args.project / BASELINE_FILE} not found: regenerate the project with gitgalaxy cobol to-java")
         return 2
     report = run(args.project, [tuple(r) for r in args.result or []])
     s = report["summary"]

@@ -19,8 +19,9 @@ import re
 import sys
 from collections import defaultdict, deque
 from pathlib import Path
-from typing import Optional
 
+from gitgalaxy.core.mainframe_boundary import cobol_select_assigns
+from gitgalaxy.core.source_text import read_source
 from gitgalaxy.tools.cobol_to_cobol.cobol_graveyard_finder import _blank_literals, unit_header
 
 _OPEN_MODES = frozenset({"INPUT", "OUTPUT", "I-O", "EXTEND"})
@@ -32,20 +33,21 @@ _OPEN_MODES = frozenset({"INPUT", "OUTPUT", "I-O", "EXTEND"})
 _V = r"(?<![A-Z0-9\-])"
 _OPEN_ANCHOR = re.compile(rf"{_V}OPEN\s+(?=(?:INPUT|OUTPUT|I-O|EXTEND)\b)")
 _DYNAMIC_CALL = re.compile(rf"{_V}CALL\s+(?![\'\"])([A-Z0-9\-]+)")
-_SELECT = re.compile(rf"{_V}SELECT\s+([A-Z0-9\-]+)\s+ASSIGN\s+(?:TO\s+)?([A-Z0-9@#$\-]+)")
 # A COBOL user-defined word contains a letter; a digits-only token after
 # `PROGRAM-ID.` is a sequence number (#3418's shape).
 _PROGRAM_ID = re.compile(r"PROGRAM-ID\.\s+([0-9\-]*[A-Z@#$][A-Z0-9@#$\-]*)")
 
 
-def code_view(content: str) -> str:
+def code_view(content: str, blank_literals: bool = True) -> str:
     """The source as code only, line for line (#3420). Comment and debug lines
     (column 7 `*`, `/`, `D`) become empty, the cols 1-6 sequence area becomes
     blanks, cols 73-80 are dropped, and literal contents are blanked, so a
     commented-out `*CALL MENU PROGRAM`, a `DISPLAY 'GNP CALL FAILED'`, a
     commented `SELECT ... ASSIGN` / `OPEN OUTPUT`, or a sequence number is never
     read as code. Line count and the column of every kept character are
-    preserved, so unit_header still finds Area-A headers."""
+    preserved, so unit_header still finds Area-A headers.
+    #3998: `blank_literals=False` keeps literal contents, for the SELECT reader,
+    whose ASSIGN target may be a literal (`ASSIGN TO "./IN-FILE"`)."""
     out = []
     for line in content.split("\n"):
         if len(line) > 6 and line[6] in "*/D":
@@ -54,20 +56,22 @@ def code_view(content: str) -> str:
         line = line[:72]
         if len(line) >= 6:
             line = " " * 6 + line[6:]
-        out.append(_blank_literals(line))
+        out.append(_blank_literals(line) if blank_literals else line)
     return "\n".join(out)
 
 
-def extract_lineage(filepath: Path, dead_paras: Optional[set] = None) -> Optional[dict]:
+def extract_lineage(filepath: Path, dead_paras: set | None = None, declared: str | None = None) -> dict | None:
     """
     Analyzes a COBOL program to map internal variables to external physical files.
     Utilizes shared IR state to mask out unreachable logic and prevent hallucinated dependencies.
+    #3909: `declared` is the estate's code page for the file (a raw EBCDIC download); None reads it unaided.
     """
     if dead_paras is None:
         dead_paras = set()
 
     try:
-        content = code_view(filepath.read_text(encoding="utf-8", errors="ignore").upper())
+        text = read_source(filepath, declared=declared).text.upper()
+        content = code_view(text)
     except Exception:
         return None
 
@@ -77,12 +81,12 @@ def extract_lineage(filepath: Path, dead_paras: Optional[set] = None) -> Optiona
         return None
     program_id = prog_match.group(1)
 
-    # 2. Map internal file variables to physical external boundaries (DD Names)
-    file_map = {}
-    for match in _SELECT.finditer(content):
-        raw_dd = match.group(2)
-        clean_dd = re.sub(r"^(?:UT|UR)-S-", "", raw_dd)
-        file_map[match.group(1)] = clean_dd
+    # 2. Map internal file variables to physical external boundaries (DD Names).
+    # #3998: the engine's own SELECT reader (dataset_data's), so this no-scan lineage
+    # maps files exactly as `--scan` does: `SELECT OPTIONAL`, an `ASSIGN TO "lit"`
+    # target (hence the literal-keeping view), national / full-width names, and the
+    # UT-S- / UR-S- / DA-S- device prefixes stripped.
+    file_map = cobol_select_assigns(code_view(text, blank_literals=False))
 
     inputs = set()
     outputs = set()
@@ -171,12 +175,15 @@ def extract_lineage(filepath: Path, dead_paras: Optional[set] = None) -> Optiona
 
 def main():
     from gitgalaxy.licensing import enforce_licensing_guard
+    from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
     enforce_licensing_guard("DAG Architect (Data Lineage)")
 
     parser = argparse.ArgumentParser(description="GitGalaxy DAG Architect v3")
     parser.add_argument("target", help="Directory containing legacy COBOL payloads")
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     target_path = Path(args.target).resolve()
     if not target_path.exists():
@@ -185,7 +192,7 @@ def main():
 
     print(f"🕸️ GitGalaxy Data Lineage Architect mapping execution topology in: {target_path.name}...\n")
 
-    cobol_files = list(target_path.rglob("*.cbl")) + list(target_path.rglob("*.cob"))
+    cobol_files = [p for p in [*target_path.rglob("*.cbl"), *target_path.rglob("*.cob")] if p.is_file()]
 
     programs = []
     for f in cobol_files:

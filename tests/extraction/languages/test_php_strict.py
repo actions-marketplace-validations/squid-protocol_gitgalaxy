@@ -89,9 +89,8 @@ _PHP_SIMPLE_CASES = [
     ("ssr_boundaries", "new JsonResponse($data);", "new ArrayObject($data);"),
     ("events", "dispatchEvent($event);", "sendEvent($event);"),
     ("dependency_injection", "app();", "application();"),
-    ("macros", "Macroable;", "trait Foo {}"),
     ("pointers", 'FFI::cast("int", $x);', "FFI::free($ptr);"),
-    ("memory_alloc", "new Foo();", "clone $foo;"),
+    ("memory_alloc", "new SplFixedArray(8);", "clone $foo;"),  # 2026-12-27 (#12170): plain `new Foo()` is no site
     ("telemetry", "Log::info('msg');", "Log::channel('slack');"),
     ("debug_prints", "echo $x;", "log($x);"),
     ("explicit_casts", "(int) $x;", "($x + 1) * 2;"),
@@ -106,7 +105,7 @@ _PHP_SIMPLE_CASES = [
     ("test_skip", 'markTestSkipped("reason");', "markTestIncomplete('reason');"),
     ("serialization_parsing", "json_decode($str);", "json_last_error();"),
     ("regex_execution", "preg_match($pattern, $str);", "preg_quote($str);"),
-    ("time_date_logic", 'strtotime("now");', "date_diff($a, $b);"),
+    ("time_date_logic", 'strtotime("now");', "$clock->time($a);"),
 ]
 
 _PHP_DEEP_CASES = [
@@ -262,26 +261,22 @@ def test_php_dead_code_line_comment_keyword_regression():
     assert not pattern.search("functional programming is neat")
 
 
-def test_php_dependency_injection_macros_telemetry_time_empty_args_regression():
+def test_php_dependency_injection_telemetry_time_empty_args_regression():
     """
     Regression test for a cluster of the same shape: `app\\(`/`make\\(`
-    (dependency_injection), `macro\\s*\\(`/`mixin\\s*\\(` (macros),
+    (dependency_injection),
     `logger\\(` (telemetry), `time\\s*\\(`/`date\\s*\\(`
-    (time_date_logic), `go\\(` (concurrency), and `mock\\(`/`fake\\(`
-    (test_skip) all end on `(` -- the shared trailing \\b only fired
+    (time_date_logic), and `go\\(` (concurrency) all end on `(` -- the shared trailing \\b only fired
     when a word char immediately followed the paren, never for the
     zero-argument or quoted-argument forms these are actually most
     commonly called with.
     """
     assert PHP_RULES["dependency_injection"].search("app();"), "app() still didn't match"
     assert PHP_RULES["dependency_injection"].search("make();")
-    assert PHP_RULES["macros"].search('macro("foo", function () {});'), 'macro("...") still didn\'t match'
     assert PHP_RULES["telemetry"].search("logger()->info('message');"), "logger()->info(...) still didn't match"
     assert PHP_RULES["time_date_logic"].search("time();"), "time() still didn't match"
     assert PHP_RULES["time_date_logic"].search('date("Y-m-d");')
     assert PHP_RULES["concurrency"].search("go();"), "go() still didn't match"
-    assert PHP_RULES["test_skip"].search("mock();"), "mock() still didn't match"
-    assert PHP_RULES["test_skip"].search("fake();")
 
 
 def test_php_decorators_redos_immunity():
@@ -363,8 +358,9 @@ def test_php_ambiguity_sweep_shared_literals_are_not_bugs():
     assert api.search(route_attr)
     assert not io.search(route_attr) and not reflection.search(route_attr)
 
+    # #8863: a superglobal read is not a file/network call, so io no longer counts it.
     http_get = '$_GET["id"]'
-    assert io.search(http_get)
+    assert not io.search(http_get)
     assert not api.search(http_get)
 
     magic_get = "public function __get($name) {"
@@ -436,13 +432,54 @@ def test_php_api_contract_2730():
     api = PHP_RULES["api"]
 
     # Declarations that publish a name -- must match.
-    assert api.search('public function __construct('), 'public method'
-    assert api.search('public readonly int $x;'), 'typed readonly property'
-    assert api.search('public const FOO = 1;'), 'public constant'
+    assert api.search("public function __construct("), "public method"
+    assert api.search("public readonly int $x;"), "typed readonly property"
+    assert api.search("public const FOO = 1;"), "public constant"
 
     # Not declarations -- must not match.
-    assert not api.search("$public = (bool) get_option('blog_public');"), 'variable named $public'
-    assert not api.search("$this->instance('path.public', $path);"), 'keyword inside a string key'
+    assert not api.search("$public = (bool) get_option('blog_public');"), "variable named $public"
+    assert not api.search("$this->instance('path.public', $path);"), "keyword inside a string key"
 
     # ReDoS detonation on a modifier run that never reaches a declaration.
     assert_redos_immune(api, "public " + "static " * 20000 + "@", timeout_sec=3.0)
+
+
+def test_php_internal_discriminator():
+    """#4973: PHP internal discriminator for shared .inc files."""
+    php_def = LANGUAGE_DEFINITIONS["php"]
+    assert php_def.get("internal_discriminator") is not None
+    assert php_def.get("extensions_needing_discriminator") == [".inc"]
+    disc = php_def["internal_discriminator"]
+
+    # Positive matches
+    assert disc.search("<?php\nfunction helper() {}")
+    assert disc.search("<?PHP\n$x = 1;")
+    assert disc.search("<?= $greeting ?>")
+    assert disc.search("<html><body><?php echo 1; ?></body></html>")
+    assert disc.search("   <?php\n$foo = 'bar';")
+
+    # Negative matches (non-PHP files sharing .inc)
+    assert not disc.search('<?xml version="1.0" encoding="UTF-8"?>')
+    assert not disc.search("#ifndef FOO_H\n#define FOO_H\nint foo();\n#endif")
+    assert not disc.search("#include <vector>\nnamespace a { class B {}; }")
+    assert not disc.search("      INTEGER, PARAMETER :: MAX_N = 100\n      COMMON /MYBLOCK/ A, B")
+    assert not disc.search("%define BUFFER_SIZE 1024\nsection .data\nmsg: db 'hi', 0")
+
+    # ReDoS immunity
+    assert_redos_immune(disc, "<?" + "p" * 50000, timeout_sec=2.0)
+    assert_redos_immune(disc, "<?" + " " * 50000, timeout_sec=2.0)
+
+
+def test_php_calls_out_parenless_new_and_match_ignore():
+    """PHP paren-less constructors (`new Foo`, `new \\Ns\\Foo`) count as calls; `new class` and bare `match(...)` do not,
+    while `$this->match(...)` method calls still do."""
+    pat = PHP_RULES["calls_out"]
+    assert [m.group(1) for m in pat.finditer("$x = (new EnvironmentDetector)->detect($cb);")] == [
+        "EnvironmentDetector",
+        "detect",
+    ]
+    assert [m.group(1) for m in pat.finditer("$o = new \\App\\ConsoleOutput;")] == ["ConsoleOutput"]
+    assert [m.group(1) for m in pat.finditer("$o = new Foo($a);")] == ["Foo"]
+    assert [m.group(1) for m in pat.finditer("$o = new class { function f() {} };")] == ["f"]
+    assert [m.group(1) for m in pat.finditer("$x = match ($v) { 1 => $this->match($v) };")] == ["match"]
+    assert_redos_immune(pat, "new " + "A\\" * 5000 + " ", timeout_sec=3.0)

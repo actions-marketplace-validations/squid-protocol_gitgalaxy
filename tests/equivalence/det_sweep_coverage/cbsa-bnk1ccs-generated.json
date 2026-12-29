@@ -1,0 +1,164 @@
+{
+ "format": "det-sweep-coverage/2",
+ "scenarios": 62,
+ "paragraphs": {
+  "covered": 33,
+  "live": 33
+ },
+ "branches": {
+  "covered": 88,
+  "total": 143
+ },
+ "linked": {
+  "ABNDPROC": {
+   "paragraphs": {
+    "covered": 4,
+    "live": 4
+   },
+   "branches": {
+    "covered": 1,
+    "total": 2
+   }
+  },
+  "CRDTAGY1": {
+   "paragraphs": {
+    "covered": 0,
+    "live": 7
+   },
+   "branches": {
+    "covered": 0,
+    "total": 6
+   }
+  },
+  "CRDTAGY2": {
+   "paragraphs": {
+    "covered": 0,
+    "live": 7
+   },
+   "branches": {
+    "covered": 0,
+    "total": 6
+   }
+  },
+  "CRDTAGY3": {
+   "paragraphs": {
+    "covered": 0,
+    "live": 7
+   },
+   "branches": {
+    "covered": 0,
+    "total": 6
+   }
+  },
+  "CRDTAGY4": {
+   "paragraphs": {
+    "covered": 0,
+    "live": 7
+   },
+   "branches": {
+    "covered": 0,
+    "total": 6
+   }
+  },
+  "CRDTAGY5": {
+   "paragraphs": {
+    "covered": 0,
+    "live": 7
+   },
+   "branches": {
+    "covered": 0,
+    "total": 6
+   }
+  },
+  "CRECUST": {
+   "paragraphs": {
+    "covered": 37,
+    "live": 37
+   },
+   "branches": {
+    "covered": 38,
+    "total": 70
+   }
+  }
+ },
+ "uncovered": {
+  "branches": [
+   "284:true",
+   "284:false",
+   "404:true",
+   "415:true",
+   "415:false",
+   "604:false",
+   "606:WHEN@616",
+   "606:WHEN@618",
+   "606:WHEN@630",
+   "606:WHEN@632",
+   "606:WHEN@647",
+   "606:WHEN@650",
+   "606:WHEN@656",
+   "606:WHEN@659",
+   "606:WHEN@665",
+   "606:WHEN@683",
+   "606:WHEN@698",
+   "606:WHEN@701",
+   "606:WHEN@707",
+   "606:WHEN@716",
+   "606:WHEN@719",
+   "606:WHEN@722",
+   "606:WHEN@728",
+   "606:WHEN@731",
+   "606:WHEN@743",
+   "606:WHEN@746",
+   "606:WHEN@749",
+   "606:WHEN@758",
+   "606:WHEN@764",
+   "606:WHEN@767",
+   "816:true",
+   "826:true",
+   "846:true",
+   "856:true",
+   "866:true",
+   "899:true",
+   "905:WHEN@906",
+   "905:WHEN@909",
+   "905:WHEN@912",
+   "905:WHEN@915",
+   "905:WHEN@918",
+   "905:WHEN@921",
+   "905:WHEN@924",
+   "905:none",
+   "984:true",
+   "1060:true",
+   "1134:true",
+   "1217:true",
+   "1295:true",
+   "1363:true",
+   "1373:true",
+   "1373:false",
+   "1440:false",
+   "1451:true",
+   "1531:true"
+  ]
+ },
+ "inputs": {
+  "case": "44337009c2dba3227e4e8f544f6a987d229382e45791000beab28fadb561d9e4",
+  "corpus": "7a4c86e6d6688f1516ec00cbd81941457457c861bf900e2b3a7f269c6bf9058b",
+  "harness": "089dc5f9b2425f8b1d2e1a04c125d1f632aa2b1b8dcc969c5a9cac42bf13185c",
+  "oracle": "4d0429680611311fbe4f7eefe5ecad39750ba8c58524d76353b75b6a6692e001",
+  "components": {
+   "harness": {
+    "harness:cics": "0621d05e9e8b232462e5475f3839ab781aaca363e98e403f13a8f31048e07ea1",
+    "harness:core": "d971e9246dd79c16fd40c55d1e756fa5ae406c67aa955bb72e9ab44c5c85f628",
+    "harness:db2": "95df4f1862b475bb5de6fbdccda16962f8ee09682add0314bf31ae1fb3645fc4"
+   },
+   "oracle": {
+    "oracle:cics-stub": "3887d0c8db878153a4c805d1934356ebcc109e0685e290cde8a01d3cfdc1c3aa",
+    "oracle:core": "b4bb775f0a30746a6054f259b4c8613e08cb0d8cf3b40f4a789d953aca4144a0",
+    "oracle:db2": "29ddb1c03f70d719795ec5b90fe42743545f6be4591ad6c8ba521b525d19ccd9",
+    "oracle:image-db2": "f138cc0d724e5e2bb4ff947dcd4c1cfed39aa35bfd7dcb27ff18a4e20b2c6198",
+    "oracle:le": "46468dd6f770792423212cec6fc5680aaaed969607d92ce1c0ec773ab1aa5394"
+   }
+  }
+ },
+ "measured_at": "09b50b232d7c3de9fe9f00177fcfb901e047fb33"
+}

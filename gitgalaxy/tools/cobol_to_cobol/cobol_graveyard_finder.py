@@ -18,7 +18,9 @@ import re
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+
+from gitgalaxy.core.source_text import read_source
+from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
 # Copybook members are found by stem. .cbl/.cob are allowed because some shops keep
 # copybooks under program extensions, but a member with a PROGRAM-ID is a program
@@ -31,8 +33,16 @@ _PROGRAM_ID = re.compile(r"\bPROGRAM-ID\b", re.IGNORECASE)
 _SEQ_AREA = r"(?:[^\n]{6} )?"
 
 # Scope terminators and verbs that can stand alone on a line ending in a period.
-# None of these can name a paragraph (#3203 defect 1).
-_NOT_A_PARAGRAPH = re.compile(r"END-[A-Z0-9\-]+|GOBACK|EXIT|CONTINUE|STOP|DECLARATIVES")
+# None of these can name a paragraph (#3203 defect 1). #4026: only the reserved
+# END- words, not every `END-...` name -- `END-IPROC1.` in Area A is a legal
+# paragraph (opensourcecobol4j jp-compat 033, reached by `AT END GO TO END-IPROC1`).
+# The list is the COBOL 2014 / IBM Enterprise COBOL / GnuCOBOL reserved END- words.
+_RESERVED_END_WORDS = (
+    "ACCEPT|ADD|CALL|CHAIN|COLOR|COMPUTE|DELETE|DISPLAY|DIVIDE|EVALUATE|EXEC|FREE|IF|INVOKE"
+    "|JSON|MULTIPLY|OF-PAGE|PERFORM|READ|RECEIVE|RETURN|REWRITE|SEARCH|SEND|START|STRING"
+    "|SUBTRACT|UNSTRING|WAIT|WRITE|XML"
+)
+_NOT_A_PARAGRAPH = re.compile(rf"END-(?:{_RESERVED_END_WORDS})|GOBACK|EXIT|CONTINUE|STOP|DECLARATIVES")
 
 # Matches a copy statement, with or without a sequence field in cols 1-6
 # (`R2     COPY SAM2PARM.`):
@@ -50,7 +60,8 @@ COPY_PATTERN = re.compile(
     + _SEQ_AREA
     + r"[ \t]*(?:"
     + r"COPY\s+[\'\"]?(?P<name>[A-Z0-9_\-]+)[\'\"]?(?:\s+(?:IN|OF)\s+(?P<lib>[A-Z0-9_\-]+))?"
-    + r"(?:\s+REPLACING\s+(?P<rep>[^.]+?))?\s*(?:[0-9]{6}[ \t]*)?\."
+    # (?=\s[^.]*\.): REPLACING needs a period ahead; \s*+: linear on a long unterminated tail (#3641)
+    + r"(?:\s+REPLACING(?=\s[^.]*\.)\s+(?P<rep>[^.]+?))?\s*+(?:[0-9]{6}[ \t]*)?\."
     + r"|EXEC\s+SQL\s+(?:\S{6}\s+)?INCLUDE\s+(?P<inc>[A-Z0-9_\-]+)(?:\s+(?:\S{6}\s+)?END-EXEC)?\.?"
     + r")",
     re.MULTILINE | re.IGNORECASE,
@@ -62,7 +73,16 @@ def copy_member(match: re.Match) -> str:
     return (match.group("name") or match.group("inc")).upper()
 
 
-_NAME = r"[A-Z0-9][A-Z0-9\-]*"
+# A COBOL word character (#4026): an upper-case letter or digit in any script --
+# full-width and CJK too (opensourcecobol4j writes `東京ラベル`, and section
+# names in full-width letters and digits) -- or a
+# hyphen, including the full-width hyphen-minus U+FF0D and the minus sign U+2212
+# that Japanese sources write inside names. `[^\W_a-z]` is `\w` less `_` and
+# ASCII lower case, so on ASCII text it is exactly the old `[A-Z0-9]`. U+3000
+# (the full-width space, #3956) is not `\w`: it stays a separator.
+_LETTER = r"[^\W_a-z]"
+_HYPHEN = r"[\-\uff0d\u2212]"
+_NAME = rf"{_LETTER}(?:{_LETTER}|{_HYPHEN})*"
 
 # A fixed-format unit header: `NAME.` or `NAME SECTION [nn].` starting in Area A
 # (cols 8-11), alone on its line.
@@ -76,9 +96,22 @@ _UNIT_HEADER = re.compile(_AREA_A_START + f"({_NAME})" + _SECTION_SUFFIX + r"\s*
 # hyphens and `\b` fires at each one, so `END-PERFORM` followed by `PERFORM X`
 # read as a PERFORM of the word PERFORM (swallowing X, which then read dead --
 # CardDemo COTRTLIC 9450-CLOSE-FORWARD-CURSOR), and `END-IF` counted as an IF.
-_V = r"(?<![A-Z0-9\-])"
+# #4026: the same word characters as `_NAME`, so `東京PERFORM` is no verb either.
+_V = rf"(?<!{_LETTER})(?<!{_HYPHEN})"
 _PERFORM = re.compile(rf"{_V}PERFORM\s+({_NAME})(?:\s+(?:THRU|THROUGH)\s+({_NAME}))?")
-_GO_TO = re.compile(rf"{_V}GO\s+(?:TO\s+)?({_NAME}(?:\s+{_NAME})*)")
+# #4243: `XML PARSE ... PROCESSING PROCEDURE [IS] A [THRU B]` runs A..B for each parser
+# event and returns, like a PERFORM (DBB EPSCSMRI's XML-HANDLER THRU GENERAL-LOGIC-EXIT).
+# #12139: SORT / MERGE `INPUT` / `OUTPUT PROCEDURE [IS] A [THRU B]` runs A..B the same way.
+_PHRASE_PROCEDURE = re.compile(
+    rf"{_V}(?:PROCESSING|INPUT|OUTPUT)\s+PROCEDURE\s+(?:IS\s+)?({_NAME})(?:\s+(?:THRU|THROUGH)\s+({_NAME}))?"
+)
+# #4243: only the verb is matched; its targets are read one name at a time after it
+# (_GO_TO_TARGET), stopping at the first that is no unit. A run of names also spans the
+# statements after it (`GO TO GENERAL-LOGIC-EXIT` ... `MOVE X OF Y` ...), so a match
+# consuming the run swallowed every later GO TO in it: DBB EPSCSMRI's
+# `GO TO X000000CC ... X00000174 DEPENDING ON ELE-CON-LEN` targets all read as dead.
+_GO_TO = re.compile(rf"{_V}GO\s+(?:TO\s+)?")
+_GO_TO_TARGET = re.compile(rf"\s*({_NAME})")
 # `ALTER P TO PROCEED TO Q` rewires P's GO TO: Q is reached as a GO TO target
 # (CardDemo CBSTM03A's 8200/8300/8400-*-OPEN are reached only this way).
 _ALTER = re.compile(rf"{_V}ALTER\s+({_NAME})\s+TO\s+(?:PROCEED\s+TO\s+)?({_NAME})")
@@ -139,7 +172,8 @@ def _nearest(candidates: list[Path], origin: Path) -> list[Path]:
 
     def shared(p: Path) -> int:
         n = 0
-        for a, b in zip(p.parent.parts, origin.parent.parts):
+        # reason: path parts may differ in length
+        for a, b in zip(p.parent.parts, origin.parent.parts, strict=False):
             if a != b:
                 break
             n += 1
@@ -148,12 +182,12 @@ def _nearest(candidates: list[Path], origin: Path) -> list[Path]:
     return sorted(candidates, key=lambda p: (-shared(p), p.suffix.lower() != ".cpy", str(p)))
 
 
-def find_copybook(name: str, copybook_root: Path, origin: Path) -> Optional[Path]:
+def find_copybook(name: str, copybook_root: Path, origin: Path, declared: str | None = None) -> Path | None:
     """The member `COPY name` resolves to: searched under `copybook_root` (the
     repository, not just the program's directory: real layouts keep copybooks in
     COPYBOOK/ or cobol_copy/), nearest to `origin` first, never a program (#3203)."""
     for candidate in _nearest(_copybook_index(copybook_root).get(name.upper(), []), origin):
-        if not _PROGRAM_ID.search(candidate.read_text(encoding="utf-8", errors="ignore")):
+        if not _PROGRAM_ID.search(read_source(candidate, declared=declared).text):
             return candidate
     return None
 
@@ -176,7 +210,7 @@ def _blank_literals(text: str) -> str:
     return "".join(out)
 
 
-def _code_area(line: str) -> Optional[str]:
+def _code_area(line: str) -> str | None:
     """Area A..B (cols 8-72) of a fixed-format line with literals blanked and any
     inline `*>` comment cut, or None for a comment / debug line (column 7)."""
     if len(line) > 6 and line[6] in "*/D":
@@ -185,7 +219,7 @@ def _code_area(line: str) -> Optional[str]:
     return area.split("*>", 1)[0]
 
 
-def unit_header(line: str) -> Optional[str]:
+def unit_header(line: str) -> str | None:
     """The paragraph or section name a line declares, or None.
 
     A header is `NAME.` / `NAME SECTION.` starting in Area A (cols 8-11), alone on
@@ -257,7 +291,7 @@ def procedure_units(proc_div: str) -> list[dict]:
     return units
 
 
-def split_procedure_division(content: str) -> Optional[tuple[str, str]]:
+def split_procedure_division(content: str) -> tuple[str, str] | None:
     """(text before, text after) the PROCEDURE DIVISION header, or None. #3533: any
     run of blanks may separate the two words (navikt/DSF PLUKKFR writes
     `PROCEDURE        DIVISION.`)."""
@@ -270,13 +304,90 @@ def unit_headers(proc_div: str) -> list[str]:
     return [u["name"] for u in procedure_units(proc_div) if u["name"]]
 
 
+# #4243: a source holding several programs -- batch-compiled siblings, each
+# `IDENTIFICATION DIVISION ... END PROGRAM`, and programs nested in them (DBB
+# epscsmrd.cbl: eleven siblings, two nested, every one opening with MAINLINE SECTION).
+_ID_DIVISION = re.compile(r"(?:IDENTIFICATION|ID)[ \t]+DIVISION[ \t]*\.")
+_END_PROGRAM = re.compile(r"END[ \t]+PROGRAM\b")
+_PROGRAM_NAME = re.compile(r"PROGRAM-ID(?:[ \t]*+\.)?\s++['\"]?([A-Z0-9][A-Z0-9\-]*)")  # one blank run: linear (#3641)
+
+
+def split_programs(content: str) -> list[dict] | None:
+    """The programs of an upper-cased fixed-format source, or None when it holds one.
+
+    A program starts at an `IDENTIFICATION DIVISION.` header in Area A and ends at
+    its `END PROGRAM` (or the end of the source); a header met while a program is
+    still open starts a program nested in it. Each program is {program_id, nested_in,
+    text}: its own lines only, a nested program's lines cut out, so its PROCEDURE
+    DIVISION stops at its END PROGRAM or its first nested program. A free-format
+    source (its headers are not in Area A) reads as one program, as before.
+    """
+    lines = content.split("\n")
+    rows: list[list[int]] = []  # per program, the indexes of its own lines
+    parents: list[int | None] = []
+    open_: list[int] = []
+    for i, line in enumerate(lines):
+        code = _code_area(line) or ""
+        head = code.strip()
+        area_a = bool(head) and len(code) - len(code.lstrip(" ")) < 4  # cols 8-11
+        if area_a and _ID_DIVISION.match(head):
+            parents.append(open_[-1] if open_ else None)
+            rows.append([i])
+            open_.append(len(rows) - 1)
+            continue
+        if open_:
+            rows[open_[-1]].append(i)
+            if area_a and _END_PROGRAM.match(head):
+                open_.pop()
+    if len(rows) < 2:
+        return None
+    texts = ["\n".join(lines[i] for i in r) for r in rows]
+    ids: list[str | None] = []
+    for text in texts:
+        # the raw code area: _code_area blanks literals, and the name may be one (`'EPSCSMRD'`)
+        m = _PROGRAM_NAME.search("\n".join(r[7:72] for r in text.split("\n") if _code_area(r) is not None))
+        ids.append(m.group(1) if m else None)
+    return [
+        {"program_id": ids[n], "nested_in": ids[p] if p is not None else None, "text": texts[n]}
+        for n, p in enumerate(parents)
+    ]
+
+
+def keyed_unit(program_id: str | None, name: str) -> str:
+    """#4243: a unit of a source's second or later program as `PROG:NAME`, the way the
+    answer key names it (#4206): siblings repeat names (each has a MAINLINE), so a
+    bare name is the first program's. A colon never occurs in a COBOL name."""
+    return f"{program_id}:{name}" if program_id else name
+
+
+def program_units(
+    content: str,
+    filepath: Path,
+    copybook_root: Path | None = None,
+    origin: Path | None = None,
+    declared: str | None = None,
+) -> list[tuple[str | None, list[dict]]] | None:
+    """#4243: (program prefix, units) per program of a multi-program source -- the
+    first program's prefix None, the others' their PROGRAM-ID -- each program's
+    copybooks inlined into its own text; None for a one-program source."""
+    progs = split_programs(content)
+    if progs is None:
+        return None
+    out: list[tuple[str | None, list[dict]]] = []
+    for n, prog in enumerate(progs):
+        split = split_procedure_division(resolve_copybooks(prog["text"], filepath, copybook_root, origin, declared))
+        units = procedure_units(split[1]) if split else []
+        out.append((None if n == 0 else prog["program_id"] or f"PROGRAM-{n + 1}", units))
+    return out
+
+
 _CONDITIONAL_PHRASE = re.compile(
     r"(?<![A-Z0-9-])(?:(?:NOT\s+)?(?:AT\s+)?(?:END|END-OF-PAGE|EOP)|(?:NOT\s+)?INVALID\s+KEY"
     r"|(?:NOT\s+)?(?:ON\s+)?(?:SIZE\s+ERROR|OVERFLOW|EXCEPTION))(?![A-Z0-9-])"
 )
 _PHRASE_SCOPE_END = re.compile(
     r"\bEND-(?:READ|RETURN|WRITE|REWRITE|DELETE|START|ADD|SUBTRACT|MULTIPLY|DIVIDE|COMPUTE|CALL|STRING"
-    r"|UNSTRING|SEARCH|ACCEPT|DISPLAY)\b"
+    r"|UNSTRING|SEARCH|ACCEPT|DISPLAY|XML|JSON|INVOKE)\b"  # #4243: END-XML closes XML PARSE's ON EXCEPTION
 )
 
 
@@ -303,7 +414,7 @@ def _unconditional_sentences(text: str) -> list[str]:
     return out
 
 
-def _last_sentence(text: str) -> Optional[str]:
+def _last_sentence(text: str) -> str | None:
     """The unit's last sentence if it is unconditional, else None."""
     sentences = [x for x in _SENTENCE_END.split(text) if x.strip()]
     if not sentences:
@@ -317,7 +428,7 @@ def _evaluate_is_terminal(sentence: str) -> bool:
     transfer never falls through (#3510: CICS GENAPP LGTESTP4 NO-ADD, `WHEN 70 ...
     GO TO ERROR-OUT  WHEN OTHER ... GO TO ERROR-OUT`, so NO-UPD after it is dead).
     A branch holding a nested IF / EVALUATE is not claimed."""
-    m = re.fullmatch(rf"{_V}EVALUATE\s(.*)\sEND-EVALUATE", sentence)
+    m = re.fullmatch(rf"\A{_V}EVALUATE\s(.*)\sEND-EVALUATE", sentence)
     if not m or re.search(rf"{_V}(?:EVALUATE|IF)\b", m.group(1)):
         return False
     branches = re.split(rf"{_V}WHEN\s", m.group(1))[1:]
@@ -332,7 +443,11 @@ def _sentence_is_terminal(sentence: str) -> bool:
     if sentence.endswith("END-EXEC"):
         starts = [m.start() for m in re.finditer(r"\bEXEC\s", sentence)]
         return bool(starts) and _CICS_TERMINAL.match(sentence[starts[-1] :]) is not None
-    return _TERMINAL_TAIL.search(sentence) is not None and " DEPENDING " not in sentence
+    # A GO TO ... DEPENDING ON falls through when its index is out of range, so it ends
+    # nothing; a plain transfer after it in the same sentence still does (#4243, DBB
+    # EPSCSMRI `GO TO X..C6 ... DEPENDING ON ROUTING-CODE (HASH-VALUE) GO TO GENERAL-LOGIC-EXIT .`).
+    tail = _TERMINAL_TAIL.search(sentence)
+    return tail is not None and " DEPENDING " not in sentence[tail.start() :]
 
 
 def _is_terminal(text: str) -> bool:
@@ -362,7 +477,7 @@ def reachable_units(units: list[dict]) -> set[str]:
                 j += 1
             section_end[i] = j
 
-    def span(first: str, thru: Optional[str]) -> tuple[int, int]:
+    def span(first: str, thru: str | None) -> tuple[int, int]:
         a = index[first]
         last = index.get(thru, a) if thru else a
         return a, section_end.get(last, last)
@@ -370,9 +485,9 @@ def reachable_units(units: list[dict]) -> set[str]:
     terminal = [_is_terminal(u["text"]) for u in units]
     # Every unconditional sentence that is exactly a PERFORM: any one of a range
     # that never returns makes the unit terminal, wherever it sits (#3420).
-    tails: list[list[tuple[str, Optional[str]]]] = []
+    tails: list[list[tuple[str, str | None]]] = []
     for u in units:
-        found: list[tuple[str, Optional[str]]] = []
+        found: list[tuple[str, str | None]] = []
         for s in _unconditional_sentences(u["text"]):
             m = _TAIL_PERFORM.search(s)
             if m and m.group(1) in index:
@@ -388,12 +503,12 @@ def reachable_units(units: list[dict]) -> set[str]:
                     if any(terminal[a : b + 1]):
                         terminal[i] = changed = True
 
-    queue: list[tuple[int, Optional[int]]] = [(0, None)] if units else []
+    queue: list[tuple[int, int | None]] = [(0, None)] if units else []
     for u in units:
         for m in _CICS_HANDLE.finditer(u["text"]):
             queue.extend((index[t], None) for t in _CICS_LABEL.findall(m.group(1)) if t in index)
     reached: set[int] = set()
-    seen: set[tuple[int, Optional[int]]] = set()
+    seen: set[tuple[int, int | None]] = set()
     while queue:
         start, end = queue.pop()
         if (start, end) in seen:
@@ -403,13 +518,14 @@ def reachable_units(units: list[dict]) -> set[str]:
         while k < len(units):
             reached.add(k)
             text = units[k]["text"]
-            queue.extend(span(m.group(1), m.group(2)) for m in _PERFORM.finditer(text) if m.group(1) in index)
+            for rx in (_PERFORM, _PHRASE_PROCEDURE):
+                queue.extend(span(m.group(1), m.group(2)) for m in rx.finditer(text) if m.group(1) in index)
             for m in _GO_TO.finditer(text):
-                for target in m.group(1).split():
-                    if target not in index:
-                        break
-                    t = index[target]
+                pos = m.end()
+                while (target := _GO_TO_TARGET.match(text, pos)) and target.group(1) in index:
+                    t = index[target.group(1)]
                     queue.append((t, end if end is not None and start <= t <= end else None))
+                    pos = target.end()
             queue.extend((index[m.group(2)], None) for m in _ALTER.finditer(text) if m.group(2) in index)
             if (end is not None and k >= end) or terminal[k]:
                 break
@@ -420,12 +536,14 @@ def reachable_units(units: list[dict]) -> set[str]:
 def resolve_copybooks(
     content: str,
     source_path: Path,
-    copybook_root: Optional[Path] = None,
-    origin: Optional[Path] = None,
+    copybook_root: Path | None = None,
+    origin: Path | None = None,
+    declared: str | None = None,
 ) -> str:
     """
     Recursively hunts for COBOL 'COPY' statements and injects the contents of the
     target .cpy file directly into the memory string to ensure accurate structural scanning.
+    #3909: `declared` is the program's code page: its compiler reads the COPY members in it too.
     """
     # ==========================================================================
     # DEFENSIVE DESIGN (INLINE COPYBOOK EXPANSION):
@@ -442,9 +560,9 @@ def resolve_copybooks(
     def replacer(match):
         copy_name = copy_member(match)
         replacing_clause = match.group("rep")
-        cpy_file = find_copybook(copy_name, root, origin)
+        cpy_file = find_copybook(copy_name, root, origin, declared)
         if cpy_file is not None:
-            cpy_content = cpy_file.read_text(encoding="utf-8", errors="ignore").upper()
+            cpy_content = read_source(cpy_file, declared=declared).text.upper()
             # ==============================================================
             # DEFENSIVE DESIGN (DYNAMIC ALIASING):
             # COBOL's 'REPLACING' clause allows dynamic text substitution at
@@ -479,22 +597,24 @@ def resolve_copybooks(
 
 def x_ray_dead_code(
     filepath: Path,
-    copybook_root: Optional[Path] = None,
-    origin: Optional[Path] = None,
-) -> Optional[dict]:
+    copybook_root: Path | None = None,
+    origin: Path | None = None,
+    declared: str | None = None,
+) -> dict | None:
     """Parses a fully-expanded COBOL file to find mathematically unreachable logic and memory.
 
     `copybook_root` is where COPY members are searched (default: the file's own
     directory); `origin` is the program's path in the repository when `filepath`
     is a patched copy elsewhere, used to pick the nearest of several same-named copybooks.
+    #3909: `declared` is the estate's code page for the program and its COPY members (None: unaided).
     """
     try:
-        raw_content = filepath.read_text(encoding="utf-8", errors="ignore").upper()
+        raw_content = read_source(filepath, declared=declared).text.upper()
     except Exception:
         return None
 
     # Resolve all external memory layouts into the local string before structural validation
-    content = resolve_copybooks(raw_content, filepath, copybook_root, origin)
+    content = resolve_copybooks(raw_content, filepath, copybook_root, origin, declared)
 
     # COBOL is strictly divided. We need to split the data from the execution.
     split = split_procedure_division(content)
@@ -532,9 +652,19 @@ def x_ray_dead_code(
     # A unit (paragraph or section) is dead when no path from the entry reaches it:
     # PERFORM, PERFORM ... THRU, GO TO, fall-through within and across sections,
     # and CICS HANDLE labels are all followed (#3203 defect 5).
-    units = procedure_units(proc_div)
-    declared_units = {u["name"] for u in units if u["name"]}
-    dead_paragraphs = declared_units - reachable_units(units)
+    # #4243: in a multi-program source each program's units are its own, reached
+    # only from its own entry; a later program's are named PROG:NAME.
+    per_program = program_units(raw_content, filepath, copybook_root, origin, declared)
+    if per_program is None:
+        units = procedure_units(proc_div)
+        declared_units = {u["name"] for u in units if u["name"]}
+        dead_paragraphs = declared_units - reachable_units(units)
+    else:
+        declared_units, dead_paragraphs = set(), set()
+        for prefix, units in per_program:
+            names = {u["name"] for u in units if u["name"]}
+            declared_units |= {keyed_unit(prefix, n) for n in names}
+            dead_paragraphs |= {keyed_unit(prefix, n) for n in names - reachable_units(units)}
 
     # Calculate a rough estimate of Lines of Code (LOC) saved
     # (Assuming average 10 lines per paragraph and 1 line per variable)
@@ -557,7 +687,9 @@ def main():
 
     parser = argparse.ArgumentParser(description="GitGalaxy Deprecated Trails Analyzer")
     parser.add_argument("target", help="Directory containing legacy COBOL payloads")
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     target_path = Path(args.target).resolve()
     if not target_path.exists():
@@ -566,7 +698,7 @@ def main():
 
     print(f"🔍 GitGalaxy Deprecated Trails Analyzer scanning {target_path.name} for obsolete logic...\n")
 
-    cobol_files = list(target_path.rglob("*.cbl")) + list(target_path.rglob("*.cob"))
+    cobol_files = [p for p in [*target_path.rglob("*.cbl"), *target_path.rglob("*.cob")] if p.is_file()]
 
     totals = {
         "loc_saved": 0,

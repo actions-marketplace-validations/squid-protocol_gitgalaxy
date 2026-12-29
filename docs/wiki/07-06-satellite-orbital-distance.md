@@ -1,3 +1,6 @@
+---
+description: "A spatial sorting mechanism determines the 3D distance between a child function and its parent file node based on physical line count."
+---
 # Sub-Node Orbital Distance & Logarithmic Scaling
 
 > **File Reference:** [`gitgalaxy/recorders/gpu_recorder.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/recorders/gpu_recorder.py)

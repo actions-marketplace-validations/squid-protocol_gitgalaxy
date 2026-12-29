@@ -14,7 +14,8 @@ from unittest.mock import patch
 import pytest
 
 import gitgalaxy.cobol_refractor_controller as refractor
-from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir, scan_to_db
+from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir
+from scan_server import scan_to_db
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_db2_forge import sql_java_type, to_jdbc
 
 DCLACCT = """\
@@ -85,7 +86,7 @@ def test_to_jdbc_names_parameters_and_drops_the_singleton_into():
 @pytest.mark.parametrize(
     "sql_type, java",
     [("CHAR", "String"), ("VARCHAR", "String"), ("DECIMAL", "BigDecimal"), ("INTEGER", "Integer"),
-     ("BIGINT", "Long"), ("DATE", "LocalDate"), ("TIMESTAMP WITH TIME ZONE", "LocalDateTime"), ("BLOB", "byte[]"),
+     ("BIGINT", "Long"), ("DATE", "LocalDate"), ("TIMESTAMP WITH TIME ZONE", "OffsetDateTime"), ("BLOB", "byte[]"),
      ("SOMETHING ODD", "String")],
 )  # fmt: skip
 def test_sql_types_map_to_java(sql_type, java):
@@ -141,6 +142,10 @@ def test_the_repository_runs_the_programs_own_sql(scanned, tmp_path):
     assert "public List<Map<String, Object>> cursorAccCurL17Acctdb(Map<String, ?> params) {" in rep
     assert "The cursor's OPEN at line 20, FETCH at line 21, CLOSE at line 22." in rep
     assert "TODO: this SQL is DB2's; the configured database is postgresql" in rep
+    # #3828: ACCT_OPENED DATE reaches a PIC X(10) in the subsystem's format, through the generated Db2Dates
+    assert "ACCT_OPENED: into or from a character host variable, convert with Db2Dates (DB2 ISO format)." in rep
+    dates = (src / "repository/db2/Db2Dates.java").read_text(encoding="utf-8")
+    assert 'public static final String FORMAT = "ISO";' in dates
     service = (src / "service/AcctdbService.java").read_text(encoding="utf-8")
     assert "private final AccountRepository accountRepository;" in service
     audit = (java / "java_migration_audit.txt").read_text(encoding="utf-8")

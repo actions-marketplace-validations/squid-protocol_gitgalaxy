@@ -5,9 +5,19 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 # Adjust imports to match your architecture
+from gitgalaxy.core.aperture import DENIED_EXTENSION, ApertureReason
 from gitgalaxy.core.spatial_correlation import weighted_count
 from gitgalaxy.galaxyscope import Orchestrator, _process_file_worker, _worker_state
+
+
+@pytest.fixture(autouse=True)
+def _scan_outputs_in_tmp(tmp_path, monkeypatch):
+    """Tests pass relative output names ("fake.json"); without this the recorders write
+    `<checkout>_galaxy_llm.md`, `*_master.db`, ... into the repo root (#5521)."""
+    monkeypatch.chdir(tmp_path)
 
 
 class TestGalaxyScopeOrchestrator(unittest.TestCase):
@@ -21,6 +31,14 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
             "FAIL_ON_MALWARE": False,
             "MAX_RISK_EXPOSURE": 0.0,
         }
+
+    def _empty_root(self) -> str:
+        """A throwaway scan root. The ecosystem audits at the end of execute_pipeline (X-ray, API
+        mapper, firewall) walk the real root, so a root of "." made every pipeline test scan this
+        whole repo (13 s each) for a result it never reads (#5166)."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return tmp.name
 
     # ==============================================================================
     # TEST 1: THE PHANTOM FILE (Race Condition Survival)
@@ -51,56 +69,72 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
     # ==============================================================================
     # TEST 2: THE CI/CD GATE TRIPWIRES (Policy Enforcement)
     # ==============================================================================
-    @patch("gitgalaxy.galaxyscope.Orchestrator._prepare_target")
-    @patch("gitgalaxy.galaxyscope.logger")
-    def test_cicd_policy_enforcement_gates(self, mock_logger, mock_prepare):
-        """
-        DEVIOUS EDGE CASE: A developer pushes malware or hardcoded secrets.
-        If the CLI flags are active, the Orchestrator MUST flip `policy_failed = True`
-        so the GitHub Action runner receives an exit(1) and halts the build.
-        """
-        # Bypass the OS-level symlink resolution entirely
-        mock_prepare.return_value = Path("/fake/target")
-
-        # Enable all CI/CD gates
+    def _gate(self, graph, **gates) -> tuple[bool, MagicMock]:
+        """Runs the real Phase 10.6 gate (`Orchestrator._enforce_policy_gates`) and returns
+        (policy_failed, logger mock). Only the gates named in `gates` are enabled."""
         config = self.mock_config.copy()
-        config["FAIL_ON_SECRETS"] = True
-        config["FAIL_ON_MALWARE"] = True
-        config["MAX_RISK_EXPOSURE"] = 80.0
+        config.update(gates)
+        with patch("gitgalaxy.galaxyscope.Orchestrator._prepare_target", return_value=Path("/fake/target")):
+            scope = Orchestrator("/fake/target", config)
+        scope.policy_failed = None  # the gate must set it itself, not inherit it
+        with patch("gitgalaxy.galaxyscope.logger") as log:
+            scope._enforce_policy_gates(graph)
+        return scope.policy_failed, log
 
-        scope = Orchestrator("/fake/target", config)
+    @staticmethod
+    def _file(**over):
+        base = {"path": "src/a.py", "risk_vector": [0.0] * 5, "telemetry": {}}
+        base.update(over)
+        return base
 
-        # Inject an apocalyptic graph
-        mock_repository_graph = [
-            {
-                "path": "src/evil.py",
-                "is_ml_threat": True,  # Triggers Malware Gate
-                "risk_vector": [
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                    100.0,
-                ],  # Index doesn't matter, max is 100.0 (Triggers Max Risk Gate)
-                "telemetry": {
-                    "threat_snippets": {"sec_hardcoded_secrets": 1},  # Triggers Secrets Gate
-                    "domain_context": {"AI Threat Class": "Reverse Shell"},
-                },
-            }
-        ]
+    def test_cicd_policy_enforcement_gates(self):
+        """
+        DEVIOUS EDGE CASE: A developer pushes hardcoded secrets (#8430: the malware gate is gone).
+        With the CLI flag active, `_enforce_policy_gates` MUST set `policy_failed = True`
+        (main() turns that into exit 1); with the flag off, or a clean graph, it must not.
+        """
+        # The secrets-risk component of the risk vector trips the gate; the fixture is a flagged file, not a secret.
+        from gitgalaxy.metrics.signal_processor import SignalProcessor
 
-        # We manually trigger the logic inside Phase 10.5 of execute_pipeline
-        scope.policy_failed = False
-        for file_data in mock_repository_graph:
-            has_secrets = "sec_hardcoded_secrets" in file_data.get("telemetry", {}).get("threat_snippets", {})
-            if has_secrets:
-                scope.policy_failed = True
-            if file_data.get("is_ml_threat"):
-                scope.policy_failed = True
-            if max(file_data.get("risk_vector", [0.0])) >= 80.0:
-                scope.policy_failed = True
+        leaky_vector = [0.0] * len(SignalProcessor.RISK_SCHEMA)
+        leaky_vector[SignalProcessor.RISK_SCHEMA.index("secrets_risk")] = 90.0
+        flagged = self._file(risk_vector=leaky_vector)
+        clean = self._file()
 
-        self.assertTrue(scope.policy_failed, "The CI/CD Gate failed to drop the guillotine on a lethal payload!")
+        # Secrets gate
+        failed, log = self._gate([flagged], FAIL_ON_SECRETS=True)
+        self.assertTrue(failed)
+        self.assertIn("Hardcoded secret", log.critical.call_args[0][0])
+        self.assertFalse(self._gate([clean], FAIL_ON_SECRETS=True)[0])
+        self.assertFalse(self._gate([flagged])[0], "no gate enabled: never fails")
+
+    def test_max_risk_exposure_gate_at_threshold_and_below(self):
+        at = self._file(risk_vector=[0.0, 0.0, 0.0, 0.0, 80.0])
+        below = self._file(risk_vector=[0.0, 0.0, 0.0, 0.0, 79.9])
+        self.assertTrue(self._gate([at], MAX_RISK_EXPOSURE=80.0)[0], "risk == threshold must fail")
+        self.assertFalse(self._gate([below], MAX_RISK_EXPOSURE=80.0)[0], "risk below threshold must pass")
+        self.assertTrue(self._gate([below, self._file(risk_vector=[100.0])], MAX_RISK_EXPOSURE=80.0)[0])
+        self.assertFalse(self._gate([at])[0], "MAX_RISK_EXPOSURE of 0 disables the gate")
+
+    def test_max_systemic_threat_gate_at_threshold_and_below(self):
+        def f(magnitude, blast):
+            return self._file(file_impact=magnitude, telemetry={"network_metrics": {"normalized_blast_radius": blast}})
+
+        # magnitude * blast radius: 50 * 0.5 = 25
+        failed, log = self._gate([f(50.0, 0.5)], MAX_SYSTEMIC_THREAT=25.0)
+        self.assertTrue(failed, "systemic threat == ceiling must fail")
+        self.assertIn("Systemic Threat", log.critical.call_args[0][0])
+        self.assertFalse(self._gate([f(50.0, 0.5)], MAX_SYSTEMIC_THREAT=25.1)[0], "just below the ceiling passes")
+        self.assertFalse(self._gate([f(0.0, 1.0)], MAX_SYSTEMIC_THREAT=1.0)[0], "no magnitude: no threat")
+        self.assertFalse(self._gate([f(50.0, 0.5)])[0], "ceiling of 0 disables the gate")
+
+    def test_max_systemic_threat_not_evaluated_without_blast_radius(self):
+        """No blast radius computed: warn, do not fail on a placeholder (galaxyscope.py #3027)."""
+        no_blast = self._file(path="src/heavy.py", file_impact=1e9, telemetry={"network_metrics": {}})
+        failed, log = self._gate([no_blast], MAX_SYSTEMIC_THREAT=1.0)
+        self.assertFalse(failed)
+        warning = log.warning.call_args[0][0]
+        self.assertIn("not evaluated for src/heavy.py", warning)
 
     # ==============================================================================
     # TEST 3: THE EMPTY GALAXY (Vacuum Survival)
@@ -642,6 +676,19 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         MUST be completely evicted.
         """
         scope = Orchestrator(".", self.mock_config)
+        # #4483: the delta admits a changed file through the aperture filter; these paths are
+        # not on disk, so stand it in with a pass (the filter has its own tests).
+        scope.filter = MagicMock()
+        scope.filter.evaluate_path_integrity.return_value = (True, 1, None)
+
+        # #8774: the delta runs the full census over the tree; these paths are not on disk, so stand in
+        # the census a full scan of the changed tree would build (the deleted file is gone from it).
+        scope.guidestar = MagicMock()
+
+        def mock_census():
+            scope.stem_map = {p: p for p in ("src/main.py", "src/new_feature.py", "src/untouched.py")}
+
+        scope._build_file_census = mock_census
 
         # Baseline state
         old_ram_cache = {
@@ -737,14 +784,13 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
     # TEST 12: ZERO-DEPENDENCY MODE SURVIVAL
     # ==============================================================================
     @patch("gitgalaxy.galaxyscope.HAS_TIKTOKEN", False)
-    @patch("gitgalaxy.galaxyscope.HAS_PANDAS", False)
     @patch("gitgalaxy.galaxyscope.Orchestrator._build_file_census")
     @patch("gitgalaxy.galaxyscope.Orchestrator._extract_features_parallel")
     @patch("gitgalaxy.galaxyscope.Orchestrator._resolve_dependency_graph")
     @patch("gitgalaxy.galaxyscope.Orchestrator._calculate_risk_exposures")
     @patch("gitgalaxy.galaxyscope.run_api_audit")
     @patch("gitgalaxy.galaxyscope.run_xray_audit")
-    @patch("gitgalaxy.galaxyscope.run_firewall_audit")
+    @patch("gitgalaxy.galaxyscope.run_import_gate_audit")
     def test_zero_dependency_mode_execution(self, mock_fw, mock_xr, mock_api, mock_calc, mock_res, mock_ext, mock_cen):
         """
         DEVIOUS EDGE CASE: Running on a stripped-down Alpine Linux container without
@@ -1429,13 +1475,12 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         config["SARIF_IGNORED_RULES"] = ["GG-AGENT-GUARDRAIL"]
         config["SARIF_ONLY"] = True  # <--- THE FIX: Bypass the destructive GPU Recorder
 
-        scope = Orchestrator(".", config)
+        scope = Orchestrator(self._empty_root(), config)
 
         # Inject a highly toxic file that explicitly suppresses its own alerts
         scope.parsed_files = [
             {
                 "path": "src/api.py",
-                "is_ml_threat": True,
                 "mitigations": ["sec_hardcoded_secrets", "ai_appsec"],
                 "equations": {"sec_hardcoded_secrets": 5, "branch": 10},
                 "hit_vector": [1] * sig_len,  # Dynamically match schema length!
@@ -1444,7 +1489,6 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
                     "threat_snippets": {"sec_hardcoded_secrets": ["password='123'"]},
                     "ai_appsec": {"critical_warnings": ["RCE Funnel"]},
                     "ai_guardrails": {"warnings": ["Too complex"]},
-                    "domain_context": {"AI Threat Class": "Trojan"},
                 },
             }
         ]
@@ -1499,7 +1543,7 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         config = self.mock_config.copy()
         config["SARIF_ONLY"] = True  # Bypass the destructive GPU Recorder
 
-        scope = Orchestrator(".", config)
+        scope = Orchestrator(self._empty_root(), config)
         scope.parsed_files = [{"path": "src/api.py", "telemetry": {}, "equations": {}}]
 
         scope.network_sensor = MagicMock()
@@ -1542,7 +1586,7 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         config = self.mock_config.copy()
         config["DB_ONLY"] = True  # Only the SQLite recorder needs to run for this test
 
-        scope = Orchestrator(".", config)
+        scope = Orchestrator(self._empty_root(), config)
         scope.parsed_files = [{"path": "src/api.py", "telemetry": {}, "equations": {}}]
         scope.typosquat_hits = 3  # Simulates a real hit from _resolve_dependency_graph()
 
@@ -1605,8 +1649,8 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         # Assertions
         self.assertEqual(len(scope.census), 2, "Fallback walk failed to populate the census!")
 
-        # Cross-platform compatibility for Windows CI/CD runners
-        expected_path = os.path.join("src", "main.py")
+        # census keys are posix on every OS (#4494)
+        expected_path = "src/main.py"
         self.assertIn(expected_path, scope.stem_map, "Fallback walk missed nested files!")
 
         self.assertEqual(len(scope.unparsable_files), 1, "Fallback walk failed to route excluded files!")
@@ -1982,8 +2026,11 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         mock_security = MockSecurity.return_value
 
         # 1. Test Binary Threat Escalation
-        mock_aperture.evaluate_path_integrity.return_value = (False, 2048, "Binary Format Detected")
-        mock_security.scan_binary.return_value = {"sec_high_risk_execution": 1, "threat_snippet": "malicious payload"}
+        mock_aperture.evaluate_path_integrity.return_value = (
+            False,
+            2048,
+            ApertureReason("Blocked (Explicitly Denied Extension: '.png')", DENIED_EXTENSION),
+        )
 
         _init_worker(".", self.mock_config, {".exe": 1}, logging.INFO, set(), set())
 
@@ -1995,8 +2042,9 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
 
         from unittest.mock import mock_open
 
-        with patch("builtins.open", mock_open(read_data=b"MZ\x90\x00")):
-            result = _process_file_worker("malware.exe")
+        # #4126: an ELF executable under an image extension
+        with patch("builtins.open", mock_open(read_data=b"\x7fELF\x02\x01\x01" + b"\x00" * 64)):
+            result = _process_file_worker("malware.png")
 
         self.assertEqual(result["status"], "success", "Failed to escalate weaponized binary to success!")
         self.assertEqual(result["data"]["lang_id"], "binary_threat", "Failed to tag binary threat!")
@@ -2030,11 +2078,11 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
 
         mock_aperture = MockAperture.return_value
         mock_security = MockSecurity.return_value
-        mock_aperture.evaluate_path_integrity.return_value = (False, 4096, "Binary Format Detected")
-        mock_security.scan_binary.return_value = {
-            "sec_extension_mismatch": 1,
-            "threat_snippet": "Expected b'\\x89PNG', found mismatch",
-        }
+        mock_aperture.evaluate_path_integrity.return_value = (
+            False,
+            4096,
+            ApertureReason("Blocked (Explicitly Denied Extension: '.png')", DENIED_EXTENSION),
+        )
 
         _init_worker(".", self.mock_config, {".png": 1}, logging.INFO, set(), set())
         _worker_state["security"] = mock_security
@@ -2042,7 +2090,7 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
 
         from unittest.mock import mock_open
 
-        with patch("builtins.open", mock_open(read_data=b"MZ\x90\x00 not a png")):
+        with patch("builtins.open", mock_open(read_data=b"\x7fELF\x02\x01\x01" + b"\x00" * 64)):
             result = _process_file_worker("logo.png")
 
         self.assertEqual(result["data"]["lang_id"], "binary_threat")
@@ -2056,20 +2104,22 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
             "#368: sec_extension_mismatch not threaded into the durable hit_vector slot",
         )
         self.assertEqual(len(data["risk_vector"]), len(SignalProcessor.RISK_SCHEMA))
+        self.assertNotIn("threat_snippet", data["equations"], "#4126: evidence text must not ride in equations")
+        self.assertIn("ELF", data["threat_snippets"]["binary_xray"][0])
 
     # ==============================================================================
     # TEST 19: SARIF IGNORED PATHS & SANITIZATION
     # ==============================================================================
     def test_sarif_ignored_paths_sanitization(self):
         """
-        COVERAGE TARGET: Lines 846-899 (SARIF Sanitization Phase 10.8).
+        Drives Orchestrator._apply_threat_suppression (the sanitization phase).
         Ensures that paths defined in SARIF_IGNORED_PATHS are completely scrubbed
         of equations, hit vectors, and risk vectors to prevent alert fatigue.
         """
         config = self.mock_config.copy()
         config["SARIF_IGNORED_PATHS"] = ["vendor/", "tests/"]
 
-        Orchestrator(".", config)
+        scope = Orchestrator(".", config)
         mock_repo_graph = [
             {
                 "path": "vendor/library.js",
@@ -2080,15 +2130,8 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
             }
         ]
 
-        # Manually invoke Phase 10.8 logic via the exact array handling the orchestrator uses
-        ignored_paths = config.get("SARIF_IGNORED_PATHS", [])
-
-        for file_data in mock_repo_graph:
-            file_path = file_data.get("path", "").replace("\\", "/")
-            if any(p in file_path for p in ignored_paths):
-                file_data["equations"] = {}
-                file_data["hit_vector"] = [0] * len(file_data["hit_vector"])
-                file_data["risk_vector"] = [0.0] * len(file_data["risk_vector"])
+        # Real Phase 10.5 suppression (the code the full and delta scans both call), not a copy of it.
+        scope._apply_threat_suppression(mock_repo_graph)
 
         sanitized = mock_repo_graph[0]
         self.assertEqual(sanitized["equations"], {}, "Failed to wipe equations for ignored path!")
@@ -2128,7 +2171,7 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         with (
             patch("gitgalaxy.galaxyscope.run_api_audit", return_value={}),
             patch("gitgalaxy.galaxyscope.run_xray_audit", return_value={}),
-            patch("gitgalaxy.galaxyscope.run_firewall_audit", return_value={}),
+            patch("gitgalaxy.galaxyscope.run_import_gate_audit", return_value={}),
         ):
             scope.execute_pipeline("test_output.json")
 
@@ -2162,7 +2205,7 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
             patch("gitgalaxy.recorders.sarif_recorder.SarifRecorder.generate_report"),
             patch("gitgalaxy.galaxyscope.run_api_audit", return_value={}),
             patch("gitgalaxy.galaxyscope.run_xray_audit", return_value={}),
-            patch("gitgalaxy.galaxyscope.run_firewall_audit", return_value={}),
+            patch("gitgalaxy.galaxyscope.run_import_gate_audit", return_value={}),
         ):
             mock_firewall.return_value.evaluate_ecosystem.side_effect = lambda files: files
             mock_sensor.return_value.hunt_threats.side_effect = lambda files: files
@@ -2193,6 +2236,72 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
 
         mock_firewall.return_value.evaluate_ecosystem.assert_called_once()
         mock_sensor.return_value.hunt_threats.assert_called_once()
+
+    # ==============================================================================
+    # TEST 20c: OPT-IN GPU RECORDER (#11655)
+    # ==============================================================================
+    def _run_pipeline_with_gpu_spy(self, config):
+        """Runs execute_pipeline with mocked recorders and returns the gpu_recorder mock."""
+        scope = Orchestrator(".", config)
+
+        scope.ram_cache = {}
+        scope.stem_map = {}
+        scope.network_sensor = MagicMock()
+        scope.network_sensor.build_dependency_graph.return_value = ([], {})
+        scope.processor = MagicMock()
+        scope.processor.summarize_galaxy_metrics.return_value = {}
+        scope.auditor = MagicMock()
+        scope.auditor.audit.return_value = ([], [])
+        scope.model_auditor = MagicMock()
+        scope.model_auditor.audit_repository.return_value = []
+        scope.db_recorder = MagicMock()
+        scope.audit_recorder = MagicMock()
+        scope.llm_recorder = MagicMock()
+        scope.sarif_recorder = MagicMock()
+        scope.sbom_recorder = MagicMock()
+        scope.gpu_recorder = MagicMock()
+        scope.gpu_recorder.record_mission.return_value = {"meta": {}}
+
+        with (
+            patch("gitgalaxy.galaxyscope.run_api_audit", return_value={}),
+            patch("gitgalaxy.galaxyscope.run_xray_audit", return_value={}),
+            patch("gitgalaxy.galaxyscope.run_import_gate_audit", return_value={}),
+        ):
+            scope.execute_pipeline("test_output.json")
+
+        return scope.gpu_recorder
+
+    def test_gpu_recorder_off_by_default(self):
+        """gitgalaxy#11655: GPU-visualization JSON is opt-in and must not run by default."""
+        config = self.mock_config.copy()
+        gpu_spy = self._run_pipeline_with_gpu_spy(config)
+        gpu_spy.record_mission.assert_not_called()
+        gpu_spy.save_minified.assert_not_called()
+
+    def test_gpu_recorder_runs_with_emit_gpu(self):
+        """gitgalaxy#11655: EMIT_GPU=True (--emit-gpu) enables GPU-JSON generation on a default run."""
+        config = self.mock_config.copy()
+        config["EMIT_GPU"] = True
+        gpu_spy = self._run_pipeline_with_gpu_spy(config)
+        gpu_spy.record_mission.assert_called_once()
+        gpu_spy.save_minified.assert_called_once()
+
+    def test_gpu_recorder_runs_with_gpu_only(self):
+        """gitgalaxy#11655: --gpu-only continues to run the GPU recorder without needing --emit-gpu."""
+        config = self.mock_config.copy()
+        config["GPU_ONLY"] = True
+        gpu_spy = self._run_pipeline_with_gpu_spy(config)
+        gpu_spy.record_mission.assert_called_once()
+        gpu_spy.save_minified.assert_called_once()
+
+    def test_gpu_recorder_skipped_in_exclusive_mode_even_with_emit_gpu(self):
+        """gitgalaxy#11655: an exclusive flag like --db-only still skips GPU even if EMIT_GPU is set (e.g. via YAML)."""
+        config = self.mock_config.copy()
+        config["DB_ONLY"] = True
+        config["EMIT_GPU"] = True
+        gpu_spy = self._run_pipeline_with_gpu_spy(config)
+        gpu_spy.record_mission.assert_not_called()
+        gpu_spy.save_minified.assert_not_called()
 
     # ==============================================================================
     # TEST 21: GIT METADATA FALLBACKS
@@ -2333,7 +2442,7 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         with (
             patch("gitgalaxy.galaxyscope.run_api_audit", return_value={}),
             patch("gitgalaxy.galaxyscope.run_xray_audit", return_value={}),
-            patch("gitgalaxy.galaxyscope.run_firewall_audit", return_value={}),
+            patch("gitgalaxy.galaxyscope.run_import_gate_audit", return_value={}),
         ):
             try:
                 scope.execute_pipeline("fake_output.json")
@@ -2513,12 +2622,11 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
     # ==============================================================================
     def test_sarif_ignored_rules_purging(self):
         """
-        COVERAGE TARGET: Lines 846-899.
-        Validates that specific security rules (e.g., GG-AGENT-GUARDRAIL, AI AppSec, or
-        specific ML threat classes) are wiped from telemetry if explicitly ignored.
+        Drives Orchestrator._apply_threat_suppression.
+        Validates that specific security rules (e.g., GG-AGENT-GUARDRAIL or AI AppSec) are wiped from telemetry if explicitly ignored.
         """
         config = self.mock_config.copy()
-        config["SARIF_IGNORED_RULES"] = ["GG-AGENT-GUARDRAIL", "GG-ML-TROJAN"]
+        config["SARIF_IGNORED_RULES"] = ["GG-AGENT-GUARDRAIL"]
         config["SARIF_ONLY"] = True
 
         scope = Orchestrator(".", config)
@@ -2527,32 +2635,19 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         scope.parsed_files = [
             {
                 "path": "src/hacked.py",
-                "is_ml_threat": True,
                 "telemetry": {
-                    "domain_context": {"AI Threat Class": "Trojan"},
                     "ai_guardrails": {"warnings": ["Context Exhaustion"]},
                     "ai_appsec": {"critical_warnings": ["RCE Funnel"]},
                 },
             }
         ]
 
-        # Manually trigger the SARIF sanitization block (Phase 10.8)
-        ignored_rules = config.get("SARIF_IGNORED_RULES", [])
-
-        for file_data in scope.parsed_files:
-            if "GG-AGENT-GUARDRAIL" in ignored_rules:
-                if "ai_guardrails" in file_data.get("telemetry", {}):
-                    del file_data["telemetry"]["ai_guardrails"]
-
-            if file_data.get("is_ml_threat"):
-                ai_class = file_data.get("telemetry", {}).get("domain_context", {}).get("AI Threat Class", "Unknown")
-                if f"GG-ML-{ai_class.upper().replace(' ', '_').replace('/', '')}" in ignored_rules:
-                    file_data["is_ml_threat"] = False
+        # Real Phase 10.5 suppression, not a copy of it.
+        scope._apply_threat_suppression(scope.parsed_files)
 
         sanitized = scope.parsed_files[0]
 
         # Assertions
-        self.assertFalse(sanitized["is_ml_threat"], "Failed to purge ignored XGBoost threat class!")
         self.assertNotIn("ai_guardrails", sanitized["telemetry"], "Failed to purge ignored Agent Guardrails!")
 
     # ==============================================================================
@@ -2670,9 +2765,9 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
     def test_yaml_config_load_failure(self, mock_license, mock_orchestrator):
         """
         COVERAGE TARGET: Lines 2445-2446.
-        Ensures that if the `.galaxyscope.yaml` file is physically corrupted or
-        malformed, the CLI parser catches the exception, logs it, and falls back
-        to the default parameters without killing the execution.
+        Ensures that if a `--config` file is corrupted or malformed, the CLI logs it and
+        exits 1 before the scan: the file may hold the gates, and a scan without them must
+        not pass.
         """
         import sys
         import tempfile
@@ -2687,18 +2782,10 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         test_args = ["galaxyscope", ".", "--config", temp_yaml_path]
 
         with patch.object(sys, "argv", test_args):
-            mock_orchestrator.return_value.policy_failed = False
-            try:
+            with self.assertRaises(SystemExit) as stopped:
                 main()
-            except SystemExit:
-                self.fail("CLI crashed on malformed YAML instead of catching it!")
-
-        args, _ = mock_orchestrator.call_args
-        ignited_config = args[1]
-
-        # Validate the orchestrator defaulted to standard configuration
-        self.assertFalse(ignited_config.get("FAIL_ON_SECRETS", False), "Failed to default configuration safely!")
-
+        self.assertEqual(stopped.exception.code, 1)
+        mock_orchestrator.assert_not_called()
         os.remove(temp_yaml_path)
 
     # ==============================================================================
@@ -2769,7 +2856,7 @@ class TestGalaxyScopeOrchestrator(unittest.TestCase):
         with (
             patch("gitgalaxy.galaxyscope.run_api_audit", return_value={}),
             patch("gitgalaxy.galaxyscope.run_xray_audit", return_value={}),
-            patch("gitgalaxy.galaxyscope.run_firewall_audit", return_value={}),
+            patch("gitgalaxy.galaxyscope.run_import_gate_audit", return_value={}),
         ):
             scope.execute_pipeline("fake_output.json")
 
@@ -2893,7 +2980,7 @@ class TestPopularityTallyExtensionAgreement(unittest.TestCase):
                 "FAIL_ON_MALWARE": False,
             },
         )
-        scope.stem_map = dict(zip(files, files))
+        scope.stem_map = dict(zip(files, files, strict=False))  # reason: length may differ
         # Pass 0 normally builds ext_tally; without it every extension looks
         # unknown to the tally and `foo.h` is rewritten to `foo/h` before any
         # of this is reached -- which makes the negative cases below pass for
@@ -3051,3 +3138,13 @@ class TestSyntheticSliceExclusion(unittest.TestCase):
         real = [f for f in functions if not f.get("is_synthetic_slice")]
         self.assertEqual(max(f["branch"] for f in real), 2, "max is over real functions")
         self.assertEqual(sum(f["branch"] for f in functions), 8, "file-level total keeps the bucket")
+
+
+def test_fail_on_malware_flag_is_gone_8430(capsys):
+    """#8430: the classifier is removed, so argparse refuses the flag instead of silently ignoring it."""
+    from gitgalaxy.galaxyscope import main
+
+    with patch("sys.argv", ["galaxyscope", ".", "--fail-on-malware"]), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "--fail-on-malware" in capsys.readouterr().err

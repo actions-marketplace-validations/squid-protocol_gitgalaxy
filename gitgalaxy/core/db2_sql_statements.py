@@ -48,7 +48,7 @@
 # with no unbounded runs, and literals and `--` comments are blanked first.
 # ==============================================================================
 import re
-from typing import Any, Optional
+from typing import Any
 
 from gitgalaxy.core.db2_declare_table import (
     _QNAME,
@@ -65,7 +65,7 @@ _HAS_EXEC = re.compile(r"EXEC[ \t\r\n]{1,200}SQL", re.I)
 _STMT_LIMIT = 32768
 _END_EXEC = re.compile(r"(?<![A-Z0-9_@#$-])END-EXEC(?![A-Z0-9_@#$-])", re.I)
 
-_WORD = re.compile(r"[ \t\r\n]*([A-Z][A-Z0-9_]*)", re.I)
+_WORD = re.compile(r"\A[ \t\r\n]*([A-Z][A-Z0-9_]*)", re.I)
 _NOT_STATEMENTS = frozenset({"INCLUDE", "WHENEVER", "BEGIN", "END"})
 
 # `FROM` / `JOIN` followed by a table (not a `(` subquery or a table function).
@@ -140,6 +140,9 @@ _WHERE_CURRENT_OF = re.compile(
 _HOST_NAME = r"[A-Z][A-Z0-9_-]{0,127}"
 _HOST_VAR = re.compile(r"(?<![A-Z0-9_@#$-]):[ \t]{0,4}(" + _HOST_NAME + r"(?:\." + _HOST_NAME + r")?)", re.I)
 _WS = re.compile(r"[ \t\r\n]+")
+# #5736 (#4304): `CALL [schema.]proc` -- the routine a stored-procedure call names. `CALL :HV` (the
+# routine in a host variable) names none and gets no routine.
+_CALL_ROUTINE = re.compile(r"^CALL[ \t\r\n]{1,200}(?!:)(" + _QNAME + r")", re.I)
 # SQL keywords that can follow FROM / JOIN in a position the table regex would
 # otherwise read as a name (`FROM FINAL TABLE (...)`, `DELETE FROM` handled apart).
 _NOT_TABLES = frozenset({"FINAL", "NEW", "OLD", "TABLE", "LATERAL", "UNNEST", "XMLTABLE", "SELECT"})
@@ -211,6 +214,8 @@ def extract_sql_statements(code_stream: str, dialect: str = "cobol") -> list[dic
 
         {ordinal, verb, table, access, cursor, host_variables, line}
 
+    (plus `routine`, the qualified procedure name, on a `CALL` row only)
+
     `ordinal` numbers the statements (1-based), so the rows of one statement
     share it. `verb` is the statement's first keyword (`SELECT`, `INSERT`,
     `DECLARE CURSOR`, `FETCH`, `COMMIT`, ...). `table` is the qualified name as
@@ -261,7 +266,7 @@ def extract_sql_statements(code_stream: str, dialect: str = "cobol") -> list[dic
         verb = w.group(1).upper()
         if verb in _NOT_STATEMENTS:
             continue
-        cursor: Optional[str] = None
+        cursor: str | None = None
         if verb == "DECLARE":
             dc = _DECLARE_CURSOR.match(body)
             if not dc:
@@ -277,18 +282,23 @@ def extract_sql_statements(code_stream: str, dialect: str = "cobol") -> list[dic
         statement = _WS.sub(" ", raw).strip()
         ordinal += 1
         line = _line_of(m.start())
-        tables: list[tuple[Optional[str], Optional[str]]] = list(_tables(body, verb.split()[0])) or [(None, None)]
+        tables: list[tuple[str | None, str | None]] = list(_tables(body, verb.split()[0])) or [(None, None)]
+        routine = None
+        if verb == "CALL":
+            rm = _CALL_ROUTINE.match(statement)  # body has quoted names blanked
+            routine = _qualified_name(rm.group(1)) if rm else None
         for table, access in tables:
-            out.append(
-                {
-                    "ordinal": ordinal,
-                    "verb": verb,
-                    "table": table,
-                    "access": access,
-                    "cursor": cursor,
-                    "host_variables": ",".join(host) or None,
-                    "line": line,
-                    "statement": statement,
-                }
-            )
+            row = {
+                "ordinal": ordinal,
+                "verb": verb,
+                "table": table,
+                "access": access,
+                "cursor": cursor,
+                "host_variables": ",".join(host) or None,
+                "line": line,
+                "statement": statement,
+            }
+            if routine:  # only a CALL row carries the key
+                row["routine"] = routine
+            out.append(row)
     return out

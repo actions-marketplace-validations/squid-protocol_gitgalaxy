@@ -15,15 +15,17 @@ job -- that yields the transaction -> program map. It does NOT import the engine
 (`gitgalaxy.core.mainframe_boundary`) or the answer key, so the differential
 compares two independent parses of the same decks. The parse mirrors the engine's
 `_csd_transactions` reading (record splitting with no continuation character,
-paren-balanced attribute values, DB2TRAN exclusion, the `DEFINE PROGRAM ... TRANSID`
-autoinstall pairing) so a delta is a real disagreement, not a modelling choice.
+paren-balanced attribute values, DB2TRAN exclusion; a `DEFINE PROGRAM ... TRANSID`
+is the remote-DPL mirror attribute, not a route, #4503) so a delta is a real
+disagreement, not a modelling choice.
 
 Every regex is bounded and line/record-scoped (the #3200/#3201 forge discipline).
 """
 
 import re
 from pathlib import Path
-from typing import Optional
+
+from gitgalaxy.core.source_text import read_source
 
 # A CSD command opens a line (tolerating a leading blank column or JCL-inline
 # indentation). Only DEFINE carries a resource we keep; the rest merely terminate
@@ -40,7 +42,6 @@ _CSD_ATTR_SYNONYMS = {"DESC": "DESCRIPTION"}
 # A DFHCSDUP/CEDA deck runs DFHCSDUP; a JCL that does not is not a CSD deck.
 _DFHCSDUP = re.compile(r"\bPGM=DFHCSDUP\b", re.I)
 _TXN_RESOURCE = "TRANSACTION"
-_PGM_RESOURCE = "PROGRAM"
 # DEFINE DB2TRAN/DB2ENTRY/DB2CONN carry a TRANSID(...) that is a DB2 attribute, not
 # a CICS transaction definition, and must be excluded.
 _EXCLUDED_RESOURCES = frozenset({"DB2TRAN", "DB2ENTRY", "DB2CONN"})
@@ -56,7 +57,7 @@ def _csd_records(text: str) -> list[tuple[int, str]]:
     DEFINE records they surround).
     """
     records: list[tuple[int, list[str]]] = []
-    current: Optional[tuple[int, list[str]]] = None
+    current: tuple[int, list[str]] | None = None
 
     def _flush() -> None:
         nonlocal current
@@ -94,7 +95,7 @@ def _csd_attributes(record: str) -> dict[str, str]:
         key = _CSD_ATTR_SYNONYMS.get(key, key)
         depth = 1
         i = m.end()
-        quote: Optional[str] = None
+        quote: str | None = None
         chars: list[str] = []
         while i < len(record) and depth > 0:
             ch = record[i]
@@ -119,10 +120,10 @@ def _csd_attributes(record: str) -> dict[str, str]:
     return attrs
 
 
-def _deck_transactions(text: str) -> list[tuple[str, Optional[str]]]:
+def _deck_transactions(text: str) -> list[tuple[str, str | None]]:
     """The (transid, program) pairs in one CSD deck. `program` is None when a
     DEFINE TRANSACTION names no PROGRAM operand (a program-less transaction)."""
-    out: list[tuple[str, Optional[str]]] = []
+    out: list[tuple[str, str | None]] = []
     for _line, record in _csd_records(text):
         head = _CSD_DEFINE_HEAD.match(record)
         if not head:
@@ -134,8 +135,6 @@ def _deck_transactions(text: str) -> list[tuple[str, Optional[str]]]:
         attrs = _csd_attributes(record)
         if resource == _TXN_RESOURCE:
             out.append((name, (attrs.get("PROGRAM") or "").upper() or None))
-        elif resource == _PGM_RESOURCE and attrs.get("TRANSID"):
-            out.append((attrs["TRANSID"].upper(), name))
     return out
 
 
@@ -149,19 +148,19 @@ def extract_transactions(repo: Path) -> dict[str, set[str]]:
     """
     by_program: dict[str, set[str]] = {}
 
-    def _add(pairs: list[tuple[str, Optional[str]]]) -> None:
+    def _add(pairs: list[tuple[str, str | None]]) -> None:
         for transid, program in pairs:
             if program:
                 by_program.setdefault(program, set()).add(transid)
 
     for path in repo.rglob("*"):
-        if not path.is_file() or ".git" in path.parts:
+        if not path.is_file() or ".git" in path.relative_to(repo).parts:
             continue
         suffix = path.suffix.lower()
         if suffix in (".csd", ".rdo"):  # #3495: `.rdo` is a DFHCSDUP member too
-            _add(_deck_transactions(path.read_text(encoding="utf-8", errors="ignore")))
+            _add(_deck_transactions(read_source(path).text))
         elif suffix == ".jcl":
-            text = path.read_text(encoding="utf-8", errors="ignore")
+            text = read_source(path).text
             if _DFHCSDUP.search(text):
                 _add(_deck_transactions(text))
     return by_program

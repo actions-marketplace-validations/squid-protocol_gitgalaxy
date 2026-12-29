@@ -1,0 +1,681 @@
+{
+ "kind": "cics",
+ "corpus": "cics-banking-sample-application-cbsa",
+ "program": "CRECUST",
+ "program_source": "src/base/cobol_src/CRECUST.cbl",
+ "copy_dirs": [
+  "src/base/cobol_copy"
+ ],
+ "transid": "OCCS",
+ "clock": "2026/10/01 10:30:15.00",
+ "region": {
+  "applid": "CBSAREGN",
+  "sysid": "CICA"
+ },
+ "taskn": 4242,
+ "programs": [
+  {
+   "program": "CRDTAGY1",
+   "program_source": "src/base/cobol_src/CRDTAGY1.cbl"
+  },
+  {
+   "program": "CRDTAGY2",
+   "program_source": "src/base/cobol_src/CRDTAGY2.cbl"
+  },
+  {
+   "program": "CRDTAGY3",
+   "program_source": "src/base/cobol_src/CRDTAGY3.cbl"
+  },
+  {
+   "program": "CRDTAGY4",
+   "program_source": "src/base/cobol_src/CRDTAGY4.cbl"
+  },
+  {
+   "program": "CRDTAGY5",
+   "program_source": "src/base/cobol_src/CRDTAGY5.cbl"
+  },
+  {
+   "program": "ABNDPROC",
+   "program_source": "src/base/cobol_src/ABNDPROC.cbl"
+  }
+ ],
+ "transactions": [
+  "OCR1",
+  "OCR2",
+  "OCR3",
+  "OCR4",
+  "OCR5"
+ ],
+ "child_programs": {
+  "OCR1": "CRDTAGY1",
+  "OCR2": "CRDTAGY2",
+  "OCR3": "CRDTAGY3",
+  "OCR4": "CRDTAGY4",
+  "OCR5": "CRDTAGY5"
+ },
+ "datasets": {
+  "CBSA.CICSBSA.ABNDFILE": {
+   "input": "@case/abndfile.bin",
+   "entity": "WsAbndArea",
+   "copybook": "src/base/cobol_src/ABNDPROC.cbl",
+   "record": "WS-ABND-AREA",
+   "recovery": "NONE",
+   "recovery_why": "etc/install/base/installjcl/BANK.csd: DEFINE FILE(ABNDFILE) ... RECOVERY(NONE) -- the abend log a backout must not undo"
+  },
+  "CBSA.CICSBSA.CUSTOMER": {
+   "input": "@case/customer.txt",
+   "entity": "OutputData",
+   "copybook": "src/base/cobol_copy/CUSTOMER.cpy",
+   "record": "CUSTOMER-RECORD"
+  }
+ },
+ "db2": {
+  "ddl": [
+   "etc/install/base/db2jcl/CRETB01.jcl",
+   "etc/install/base/db2jcl/CREI101.jcl",
+   "etc/install/base/db2jcl/CRETB02.jcl",
+   "etc/install/base/db2jcl/CRETB03.jcl",
+   "etc/install/base/db2jcl/CREI301.jcl"
+  ],
+  "seed": "@case/seed.sql",
+  "compare": [
+   "IBMUSER.PROCTRAN"
+  ],
+  "qualifier": "IBMUSER"
+ },
+ "commarea": {
+  "segments": [
+   {
+    "copybook": "src/base/cobol_src/BNK1CCS.cbl",
+    "record": "SUBPGM-PARMS"
+   }
+  ]
+ },
+ "linked": true,
+ "screens": {},
+ "scenarios": [
+  {
+   "name": "create-customer",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "the credit check: PUT CONTAINERs CIPA-CIPE on CIPCREDCHANN, RUN TRANSID OCR1-OCR5 CHANNEL (each child a copy of the channel as it is at its RUN), DELAY FOR SECONDS(3) -- the wait at which the five children run, in RUN order, each DELAYing 1 or 2 seconds (FUNCTION RANDOM seeded by its EIBTASKN, 4243-4247) and scoring its own container -- then FETCH ANY NOSUSPEND five times (each child completed before the parent's 3 seconds: first to complete first, RUN order on a tie, X18) and GET CONTAINER of each reply channel, NOTFND RESP2 1 on the sixth, the average score and a review date; then the date of birth passes, ENQ, READ UPDATE / REWRITE of the CUSTOMER control record (customer 42 -> 43), WRITE CUSTOMER 9876540000000043, INSERT PROCTRAN 'OCC', DEQ; 'Y' with the new key"
+  },
+  {
+   "name": "born-before-1601",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mr Methuselah",
+    "SUBPGM-ADDRESS": "1 Ancient Way",
+    "SUBPGM-DATE-OF-BIRTH": "01011500",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "the same credit check (five children, FETCH ANY x6), then DATE-OF-BIRTH-CHECK refuses a year before 1601 ('O') BEFORE its CEEDAYS call: a path that never reaches the L1 CEEDAYS call (its 10-byte picture over 8-byte 'YYYYMMDD' has slack ruled blank, owner 2026-10-27); no customer written"
+  },
+  {
+   "name": "born-in-the-future",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mr Tomorrow",
+    "SUBPGM-ADDRESS": "1 Future Lane",
+    "SUBPGM-DATE-OF-BIRTH": "01012099",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "the same credit check (another five children), then DATE-OF-BIRTH-CHECK refuses a date of birth after today: 'N' / 'Y', no customer written, no PROCTRAN row"
+  },
+  {
+   "name": "born-30-feb",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mr Leapless",
+    "SUBPGM-ADDRESS": "1 Future Lane",
+    "SUBPGM-DATE-OF-BIRTH": "30021985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "the same credit check, then DATE-OF-BIRTH-CHECK's CEEDAYS refuses 30/02/1985 (L1: the picture's 2 slack bytes ruled blank, owner 2026-10-27): fail code 'Z', no customer written"
+  },
+  {
+   "name": "born-over-150",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mr Elderly",
+    "SUBPGM-ADDRESS": "1 Future Lane",
+    "SUBPGM-DATE-OF-BIRTH": "01011700",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "the same credit check, CEEDAYS accepts 01/01/1700 (L1 slack ruled blank), then DATE-OF-BIRTH-CHECK refuses an age over 150: no customer written"
+  },
+  {
+   "name": "control-read-sysiderr-retried",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "READ UPDATE of the CUSTOMER control record answers SYSIDERR once: the retry loop DELAYs and READs again, NORMAL (1298:true)",
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CUSTOMER",
+     "resp": "SYSIDERR",
+     "nth": 1,
+     "why": "130 on the first READ UPDATE of the control record"
+    }
+   ]
+  },
+  {
+   "name": "control-read-io-error",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "READ UPDATE of the control record answers IOERR: any RESP other than NORMAL and SYSIDERR gives 'N' '4' (1316:true)",
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CUSTOMER",
+     "resp": "IOERR",
+     "nth": 1,
+     "why": "17 on the READ UPDATE of the control record"
+    }
+   ]
+  },
+  {
+   "name": "control-rewrite-sysiderr-retried",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "REWRITE of the control record answers SYSIDERR once: the retry loop REWRITEs again, NORMAL (1332:true)",
+   "faults": [
+    {
+     "cmd": "REWRITE",
+     "file": "CUSTOMER",
+     "resp": "SYSIDERR",
+     "nth": 1,
+     "why": "130 on the first REWRITE"
+    }
+   ]
+  },
+  {
+   "name": "control-rewrite-io-error",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "REWRITE of the control record answers IOERR: 'N' '4' (1347:true)",
+   "faults": [
+    {
+     "cmd": "REWRITE",
+     "file": "CUSTOMER",
+     "resp": "IOERR",
+     "nth": 1,
+     "why": "17 on the REWRITE"
+    }
+   ]
+  },
+  {
+   "name": "write-sysiderr-retried",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "WRITE of the new CUSTOMER record answers SYSIDERR once: the retry loop WRITEs again, NORMAL (1039:true)",
+   "faults": [
+    {
+     "cmd": "WRITE",
+     "file": "CUSTOMER",
+     "resp": "SYSIDERR",
+     "nth": 1,
+     "why": "130 on the first WRITE"
+    }
+   ]
+  },
+  {
+   "name": "write-sysiderr-exhausted",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "WRITE of the new CUSTOMER record answers SYSIDERR on every try: the 100 retries end still SYSIDERR, so RESP is not NORMAL and the program reports 'N' '1' (1064:true)",
+   "faults": [
+    {
+     "cmd": "WRITE",
+     "file": "CUSTOMER",
+     "resp": "SYSIDERR",
+     "nth": "*",
+     "why": "130 on every WRITE"
+    }
+   ]
+  },
+  {
+   "name": "run-transid-first-transiderr",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The first RUN TRANSID (OCR1) answers TRANSIDERR RESP2 1 (X18): no child starts, the failure arm sets COMM-FAIL-CODE B and leaves",
+   "faults": [
+    {
+     "cmd": "RUN-TRANSID",
+     "resp": "TRANSIDERR",
+     "resp2": 1,
+     "nth": 1,
+     "why": "589 true on the first RUN"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-notfinished-nothing-retrieved",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The first FETCH ANY answers NOTFINISHED 52 with no reply retrieved: WS-CREDIT-CHECK-ERROR Y (657/664 true, 371 true)",
+   "faults": [
+    {
+     "cmd": "FETCH-ANY",
+     "resp": "NOTFINISHED",
+     "resp2": 52,
+     "nth": 1,
+     "why": "no reply yet"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-notfinished-after-a-reply",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The second FETCH ANY answers NOTFINISHED 52 after one reply was retrieved: the average of what came (664 false)",
+   "faults": [
+    {
+     "cmd": "FETCH-ANY",
+     "resp": "NOTFINISHED",
+     "resp2": 52,
+     "nth": 2,
+     "why": "one reply retrieved, none more in time"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-notfnd-nothing-retrieved",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The first FETCH ANY answers NOTFND RESP2 1 with no reply retrieved (780 true)",
+   "faults": [
+    {
+     "cmd": "FETCH-ANY",
+     "resp": "NOTFND",
+     "resp2": 1,
+     "nth": 1,
+     "why": "no unfetched child left"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-notfnd-after-a-reply",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The second FETCH ANY answers NOTFND RESP2 1 after one reply was retrieved (780 false)",
+   "faults": [
+    {
+     "cmd": "FETCH-ANY",
+     "resp": "NOTFND",
+     "resp2": 1,
+     "nth": 2,
+     "why": "no unfetched child left"
+    }
+   ]
+  },
+  {
+   "name": "put-container-first-containererr",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The first PUT CONTAINER (CIPA) answers CONTAINERERR RESP2 18 (X17): the command is not performed, the failure arm sets COMM-FAIL-CODE A and leaves (565 true)",
+   "faults": [
+    {
+     "cmd": "PUT-CONTAINER",
+     "resp": "CONTAINERERR",
+     "resp2": 18,
+     "nth": 1,
+     "why": "565 true on the first PUT"
+    }
+   ]
+  },
+  {
+   "name": "get-container-first-containererr",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The first GET CONTAINER of a reply channel answers CONTAINERERR RESP2 10 (X17): the score is 0 and the review date is the original date (900 true)",
+   "faults": [
+    {
+     "cmd": "GET-CONTAINER",
+     "resp": "CONTAINERERR",
+     "resp2": 10,
+     "nth": 1,
+     "why": "900 true on the first GET"
+    }
+   ]
+  },
+  {
+   "name": "ceeloct-local-time-unavailable",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "CEELOCT answers CEE2F3 (severity 3, message 2531: the local time was not available from the system, the one failure IBM lists): the call leaves its outputs, the DOB check refuses with WS-DATE-OF-BIRTH-ERROR Y and no COMM-FAIL-CODE (the DISPLAY 'CEEDLOCT failed' arm), no customer written",
+   "faults": [
+    {
+     "cmd": "CALL-CEELOCT",
+     "resp": "CEE2F3",
+     "nth": 1,
+     "why": "the IF NOT CEE000 OF FC after CEELOCT is true"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-first-child-abends",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The credit agency child OCR1 abends: FETCH ANY answers COMPSTATUS ABEND (853 WHEN DFHVALUE(ABEND))",
+   "faults": [
+    {
+     "cmd": "DELAY",
+     "child": "OCR1",
+     "resp": "INVREQ",
+     "resp2": 6,
+     "nth": 1,
+     "why": "CRDTAGY1's DELAY FOR SECONDS fails: its RESP NOT NORMAL arm runs"
+    },
+    {
+     "cmd": "LINK",
+     "child": "OCR1",
+     "program": "ABNDPROC",
+     "resp": "PGMIDERR",
+     "resp2": 3,
+     "nth": 1,
+     "why": "its LINK ABNDPROC (no RESP) fails, so the child abends and ABNDPROC writes nothing (R1)"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-first-child-secerror",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "FETCH ANY returns the first child with COMPSTATUS SECERROR (the child failed a security check): 853 WHEN DFHVALUE(SECERROR) (951) runs, COMM-FAIL-CODE 'G'",
+   "faults": [
+    {
+     "cmd": "FETCH-STATUS",
+     "resp": "SECERROR",
+     "nth": 1,
+     "why": "the first child FETCH ANY returns has COMPSTATUS SECERROR (X18, ASSUMED: the region's security manager refused the child; none is modelled)"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-third-child-secerror",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "the first two children FETCH ANY returns are NORMAL (GET CONTAINER reads their scores), the third has COMPSTATUS SECERROR: its reply to the parent is EMPTY (X18, owner-stated), the program never reads it, 951 runs, COMM-FAIL-CODE 'G' after two scores were summed",
+   "faults": [
+    {
+     "cmd": "FETCH-STATUS",
+     "resp": "SECERROR",
+     "nth": 3,
+     "why": "the third child FETCH ANY returns fails its security check (X18, owner-stated: the reply is empty; IBM says nothing about it)"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-first-child-abends-afcr",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The credit agency child OCR1 takes an injected abend AFCR (X70) at its LINK: FETCH ANY answers COMPSTATUS ABEND with ABCODE AFCR (853 WHEN DFHVALUE(ABEND))",
+   "faults": [
+    {
+     "cmd": "DELAY",
+     "child": "OCR1",
+     "resp": "INVREQ",
+     "resp2": 6,
+     "nth": 1,
+     "why": "OCR1's DELAY FOR SECONDS fails, so its RESP NOT NORMAL arm reaches the LINK ABNDPROC"
+    },
+    {
+     "cmd": "LINK",
+     "child": "OCR1",
+     "program": "ABNDPROC",
+     "resp": "ABEND",
+     "abcode": "AFCR",
+     "nth": 1,
+     "why": "#6967 (X70): the child's LINK to ABNDPROC abends AFCR (an injected abend, not the child's own ABEND): the child ends with that code and FETCH ANY answers COMPSTATUS ABEND"
+    }
+   ]
+  },
+  {
+   "name": "fetch-any-third-child-abends-afcs",
+   "commarea": {
+    "SUBPGM-EYECATCHER": "CUST",
+    "SUBPGM-SORTCODE": "987654",
+    "SUBPGM-NUMBER": "0000000000",
+    "SUBPGM-NAME": "Mrs Fiona K Laidlaw",
+    "SUBPGM-ADDRESS": "17 Abbey Road, Winchester, SO23 7AA",
+    "SUBPGM-DATE-OF-BIRTH": "12071985",
+    "SUBPGM-CREDIT-SCORE": "0",
+    "SUBPGM-CS-REVIEW-DATE": "0",
+    "SUBPGM-SUCCESS": " ",
+    "SUBPGM-FAIL-CODE": " "
+   },
+   "why": "The third child OCR3 takes an injected abend AFCS (X70) after two children completed: FETCH ANY answers COMPSTATUS ABEND for it",
+   "faults": [
+    {
+     "cmd": "DELAY",
+     "child": "OCR3",
+     "resp": "INVREQ",
+     "resp2": 6,
+     "nth": 1,
+     "why": "OCR3's DELAY FOR SECONDS fails, so its RESP NOT NORMAL arm reaches the LINK ABNDPROC"
+    },
+    {
+     "cmd": "LINK",
+     "child": "OCR3",
+     "program": "ABNDPROC",
+     "resp": "ABEND",
+     "abcode": "AFCS",
+     "nth": 1,
+     "why": "#6967 (X70): the child's LINK to ABNDPROC abends AFCS (an injected abend, not the child's own ABEND): the child ends with that code and FETCH ANY answers COMPSTATUS ABEND"
+    }
+   ]
+  }
+ ],
+ "notes": "CBSA's create-customer service (CRECUST, LINKed by BNK1CCS -- transaction OCCS -- with its SUBPGM-PARMS, the CRECUST copybook's layout). #4950: its credit check is the async API. It PUTs its COMMAREA into containers CIPA-CIPE of channel CIPCREDCHANN, RUNs transactions OCR1-OCR5 (\"child_programs\": CRDTAGY1-5, as the CSD's TRANSACTION definitions name them) with that channel, DELAYs 3 seconds, then FETCH ANY NOSUSPENDs the replies, GETs each child's container back from its reply channel, and averages the scores. The schedule is the harness's (oracle_assumptions.md X18, ASSUMED: a child runs at its parent's wait, in RUN order, and completes at its dispatch plus its own DELAYs; a task takes no processor time, X4); each child's events and the containers it leaves are compared (the CHILD event). FUNCTION RANDOM is the oracle's generator (C12) seeded by EIBTASKN: the parent's stated 4242 (X21), a child's 4242 plus its RUN number. Then the date-of-birth check, ENQ of the customer counter, the CUSTOMER control record READ UPDATE / REWRITE, the new CUSTOMER record, a PROCTRAN 'OCC' row (Db2), DEQ. CUSTOMER, ABNDFILE and PROCTRAN are compared after every scenario. Not reached: a child that does not complete within the 3 seconds (every CRDTAGY delays 1 or 2), a credit agency's failure paths, and the failures no fault can be injected on (#6271: a busy ENQ without NOSUSPEND, DEQ); PUT CONTAINER, GET CONTAINER, RUN TRANSID, FETCH ANY and CEELOCT (CEE2F3, #6882) are fault scenarios; so are the SYSIDERR retries and other RESPs of the CUSTOMER READ UPDATE, REWRITE and WRITE are fault scenarios. Data: seed.sql is cbsa-creacc's, customer.txt cbsa-custctrl's (the control record says 42 customers), both SYNTHETIC. Derived from the CICS Bank Sample Application (CBSA, github.com/cicsdev/cics-banking-sample-application-cbsa; Copyright IBM Corp. 2023), licensed under the Eclipse Public License 2.0: LICENSE here is the corpus's own; NOTICE says what is derived. #4952, #5089 -- ASSUMED (register): (1) L1: DATE-OF-BIRTH-CHECK's CEEDAYS call passes a length-10 picture and date over 8 'YYYYMMDD' bytes; the picture's 2 extra bytes are the storage after the item, which IBM does not specify: the owner ruled them blank (2026-10-23, restated 2026-10-27, CRECUST only, ASSUMED), as the blank picture tail (2026-10-14), so create-customer and born-in-the-future run; (2) X18: the child schedule is ASSUMED. L4 is settled: FC is the 12-byte token LE writes (its 8-byte CONDITION-TOKEN-VALUE is the group inside it). Not recorded as evidence here: a proof rests on those assumptions, so read its level from the evidence report, never from this note. Burned estate (CBSA)."
+}

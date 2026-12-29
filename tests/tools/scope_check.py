@@ -73,12 +73,14 @@ def _scan(py: Path, repo_root: Path, output_dir: Path) -> Path:
     env = crucible_check._venv_env(py)
     subprocess.run(
         [
-            str(py.parent / "galaxyscope"),
+            str(py.parent / "gitgalaxy"),
+            "scan",
             str(CRUCIBLE_PATH / "data"),
             "--output",
             str(output_dir) + "/",
             "--file-speed",
             "--splicing-speed",
+            "--emit-gpu",
         ],
         cwd=repo_root,
         env={**env, "GITGALAXY_LICENSE_KEY": "COMMUNITY_FREE_TIER"},

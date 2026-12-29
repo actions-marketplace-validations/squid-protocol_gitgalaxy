@@ -20,9 +20,16 @@ import logging
 import os
 import re
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any
 
-from gitgalaxy.core.source_text import read_source
+from gitgalaxy.core.aperture import (
+    EVIDENCE_DIRECTORY_NAMES,
+    VIRTUALENV_CANDIDATE_NAMES,
+    VendorDirectoryDetector,
+    is_noise_directory,
+    looks_like_virtualenv,
+)
+from gitgalaxy.core.source_text import open_source, read_source
 from gitgalaxy.standards.gitgalaxy_config import GUIDESTAR_CONFIG
 
 # ==============================================================================
@@ -46,18 +53,12 @@ class GuideStarLens:
     This guarantees accurate language detection and bypasses expensive inference checks.
     """
 
-    # Compiled regex for extracting target headers from README files
-    README_TARGET_HEADERS = re.compile(
-        r"^#+\s+(Usage|Structure|File|Layout|Getting\s+Started|Installation|Architecture|Scripts|CLI)",
-        re.I | re.MULTILINE,
-    )
-
     def __init__(
         self,
-        root_path: Union[str, Path],
-        priority_whitelist: Optional[list[str]] = None,
-        parent_logger: Optional[logging.Logger] = None,
-        guidestar_config: Optional[dict[str, Any]] = None,
+        root_path: str | Path,
+        priority_whitelist: list[str] | None = None,
+        parent_logger: logging.Logger | None = None,
+        guidestar_config: dict[str, Any] | None = None,
     ):
         """Initializes the Intelligence Engine and calibrates the lock maps."""
         if parent_logger:
@@ -77,7 +78,6 @@ class GuideStarLens:
         self._gs_config = guidestar_config if guidestar_config is not None else GUIDESTAR_CONFIG
         self.MANIFEST_MAP = self._gs_config.get("MANIFEST_MAP", {})
         self.INTENT_BIASED_SECTORS = set(self._gs_config.get("INTENT_BIASED_SECTORS", []))
-        self.EXEC_PREFIX_MAP = self._gs_config.get("EXEC_PREFIX_MAP", {})
 
         # Internal Lock Map: Dict[filename, {lang, confidence, proof}]
         self.intent_locks: dict[str, dict[str, Any]] = {}
@@ -120,7 +120,7 @@ class GuideStarLens:
             f"{len(self.pattern_locks)} pattern rules, and {len(self.documentation_coverage)} documentation shields."
         )
 
-    def get_intent_status(self, path: Union[str, Path]) -> tuple[bool, dict[str, Any]]:
+    def get_intent_status(self, path: str | Path) -> tuple[bool, dict[str, Any]]:
         """Returns the specific Intent Lock for a given file path based on strict, pattern, or sector match."""
         path_obj = Path(path)
         filename = path_obj.name
@@ -143,7 +143,9 @@ class GuideStarLens:
 
         # 4. Sector Bias: If the file lives in an intentional folder, it gets a base lock
         if not lock:
-            parts = set(p.lower() for p in path_obj.parts)
+            # #4058: the parts of the path under the scan root only. An absolute path's
+            # parents (`/home/me/src/...`) say where the checkout sits, not what the file is.
+            parts = {p.lower() for p in Path(rel_path).parts}
             if parts.intersection(self.INTENT_BIASED_SECTORS):
                 return True, {
                     "lang_id": "unknown",
@@ -266,7 +268,7 @@ class GuideStarLens:
     def _parse_package_json(self, path: Path):
         """Extracts 'main', 'bin', and 'scripts' from Node/JS manifests."""
         try:
-            with open(path, encoding="utf-8") as f:
+            with open_source(path) as f:
                 data = json.load(f)
 
                 # Main Entry Point
@@ -284,7 +286,7 @@ class GuideStarLens:
                 # Scripts (Finding secondary logic)
                 scripts = data.get("scripts", {})
                 for name, cmd in scripts.items():
-                    files = re.findall(r"([a-zA-Z0-9_\-\./]+\.(?:js|ts|mjs|cjs))", cmd)
+                    files = re.findall(r"((?<![a-zA-Z0-9_\-\./])[a-zA-Z0-9_\-\./]+\.(?:js|ts|mjs|cjs))", cmd)
                     for file_path in files:
                         self._inject_intent_lock(
                             file_path, "javascript", 0.85, f"Manifest Script (package.json:scripts:{name})"
@@ -295,7 +297,7 @@ class GuideStarLens:
     def _parse_makefile(self, path: Path):
         """Parses Makefiles to find source variables and targets."""
         try:
-            with open(path, encoding="utf-8") as f:
+            with open_source(path) as f:
                 content = f.read()
 
                 # Strategy 1: Find variable assignments like SRCS = main.c ...
@@ -317,7 +319,7 @@ class GuideStarLens:
     def _parse_toml_style_manifest(self, path: Path, lang: str):
         """Simple regex-based TOML parser for script/entry points."""
         try:
-            with open(path, encoding="utf-8") as f:
+            with open_source(path) as f:
                 content = f.read()
 
                 matches = re.findall(r'path\s*=\s*"(.*)"', content)
@@ -328,22 +330,6 @@ class GuideStarLens:
                         self._inject_intent_lock(m, lang, 0.95, f"Manifest Roadmap ({path.name})")
         except Exception as e:
             self.logger.debug(f"GuideStar: failed to parse TOML-style manifest '{path}': {e}")
-
-    def _extract_execution_triggers(self, text: str):
-        """Finds extensionless files used in command-line examples and infers exact language."""
-        exec_matches = re.findall(
-            r"(\.\/|python3?\s+|node\s+|sh\s+|bash\s+|cargo\s+run\s+|go\s+run\s+)([a-zA-Z0-9_\-\./]+)",
-            text,
-        )
-        for prefix, filename in exec_matches:
-            prefix_clean = prefix.strip().split()[0]
-            predicted_lang = self.EXEC_PREFIX_MAP.get(prefix_clean, "unknown")
-
-            if prefix.strip() == "./":
-                predicted_lang = "unknown"
-
-            self.logger.debug(f"GuideStar: Contextual hint found via execution trigger: '{filename}'")
-            self._inject_intent_lock(filename, predicted_lang, 0.85, f"Execution Trigger ({prefix_clean})")
 
     # ==============================================================================
 
@@ -374,7 +360,7 @@ class GuideStarLens:
         }
 
         try:
-            with open(gitattr_path, encoding="utf-8") as f:
+            with open_source(gitattr_path) as f:
                 for line in f:
                     line = line.strip()
                     if not line or line.startswith("#"):
@@ -427,7 +413,7 @@ class GuideStarLens:
         hostile_bins = {".so", ".dll", ".exe", ".dylib", ".bin", ".xz", ".gz", ".zip"}
 
         try:
-            with open(gitignore_path, encoding="utf-8") as f:
+            with open_source(gitignore_path) as f:
                 for line in f:
                     line = line.strip()
 
@@ -485,13 +471,33 @@ class GuideStarLens:
         }
 
         ignored_directories_lower = {d.lower() for d in self._gs_config.get("IGNORED_DIRECTORIES", set())}
+        include_vendor = bool(self._gs_config.get("INCLUDE_VENDOR", False))
 
+        vendor_dirs = VendorDirectoryDetector(self.root)
         for root_dir, dirs, files in os.walk(self.root):
-            dirs[:] = [d for d in dirs if d.lower() not in ignored_directories_lower]
+            # #4542: an `env`/`virtualenv` directory is pruned only when it is a real virtualenv.
+            # #4545: vendored copies of other projects are pruned as the aperture excludes them.
+            dirs[:] = [
+                d
+                for d in dirs
+                if d.lower() not in ignored_directories_lower
+                and not (d.lower() in VIRTUALENV_CANDIDATE_NAMES and looks_like_virtualenv(Path(root_dir) / d))
+                and not (
+                    d.lower() in EVIDENCE_DIRECTORY_NAMES
+                    and is_noise_directory(Path(root_dir) / d, ignored_directories_lower)
+                )
+                and (
+                    include_vendor
+                    or not vendor_dirs.is_vendored((Path(root_dir) / d).relative_to(self.root).as_posix())
+                )
+            ]
 
             dir_path = Path(root_dir)
+            rel_dir_path = dir_path.relative_to(self.root)
 
-            if any(part.lower() in ignored_directories_lower for part in dir_path.parts):
+            # #4058: test the parts under the scan root, never the absolute path. A checkout
+            # under `/tmp/...` or `.../docs/...` must project the same coverage as anywhere else.
+            if any(part.lower() in ignored_directories_lower for part in rel_dir_path.parts):
                 continue
 
             local_shield_footprint = 0
@@ -512,7 +518,7 @@ class GuideStarLens:
                 # 3000+ bytes of documentation provides a 100% (1.0) shield for this folder.
                 shield_strength = min(local_shield_footprint / 3000.0, 1.0)
 
-                rel_dir = str(dir_path.relative_to(self.root)).replace("\\", "/")
+                rel_dir = str(rel_dir_path).replace("\\", "/")
                 if rel_dir == ".":
                     rel_dir = "__root__"
 

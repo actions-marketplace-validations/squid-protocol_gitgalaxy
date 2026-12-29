@@ -1,0 +1,2642 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "carddemo-paudbunl",
+ "survivors": [
+  {
+   "id": "079cfc8015",
+   "op": "LIT",
+   "line": 48,
+   "before": "public static final String COBOLRT_VERSION = \"0.1.0\";",
+   "after": "public static final String COBOLRT_VERSION = \"X.1.0\";",
+   "verdict": "equivalent",
+   "reason": "LIT at Java line 48: COBOLRT_VERSION is declared and never read",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "2afebf32e7",
+   "op": "LIT",
+   "line": 49,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, true, false, false, \"IBM037\", CobolProfile.ZonedataMode.PFD);",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, true, false, false, \"XBM037\", CobolProfile.ZonedataMode.PFD);",
+   "verdict": "equivalent",
+   "reason": "LIT at Java line 49: PROFILE is declared and never read",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "e2dd7715f3",
+   "op": "LIT",
+   "line": 54,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "PAUDBUNL.CBL line 227-233: every WRITE OPFIL1-REC (X(100)) follows MOVE PENDING-AUTH-SUMMARY TO OPFIL1-REC, a group move of equal length (IBM Enterprise COBOL Language Reference, MOVE statement: group moves are alphanumeric moves; equal sizes leave no padding), so all 100 bytes are set before any write; the record area is never read or written before that, so its initial image (the VALUE-less buffer's starting bytes) cannot show in the output file. Attacked on 5 fault-run inputs (survived).",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "1fadbbed67",
+   "op": "LIT",
+   "line": 56,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "verdict": "equivalent",
+   "reason": "PAUDBUNL.CBL line 228-230, 270-271: before every WRITE OPFIL2-REC, ROOT-SEG-KEY is set (INITIALIZE, then MOVE PA-ACCT-ID) and CHILD-SEG-REC is set by a 200-byte group MOVE (IBM Language Reference, MOVE and INITIALIZE): the 206 bytes are all written before any write, so the record area's initial image cannot show in OPFILE2. Attacked on 5 fault-run inputs (survived).",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "4549bce576",
+   "op": "LIT",
+   "line": 58,
+   "before": "\"SU1TVU5MT0QwMDAwMDAwMDAwMDAwMDAwAAAAAAAAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwAAAAAAAAAAAAAAAAAAAAAAAAAABOTk4gICAgICAgICAgUk1BRDAwMDA=\"));",
+   "after": "\"XU1TVU5MT0QwMDAwMDAwMDAwMDAwMDAwAAAAAAAAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwAAAAAAAAAAAAAAAAAAAAAAAAAABOTk4gICAgICAgICAgUk1BRDAwMDA=\"));",
+   "verdict": "equivalent",
+   "reason": "LIT at Java line 58: image byte(s) [0] of s_WS_VARIABLES lie in no item the program names",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "9e7e0444b8",
+   "op": "LIT",
+   "line": 60,
+   "before": "\"ICAg\"));",
+   "after": "\"XCAg\"));",
+   "verdict": "equivalent",
+   "reason": "LIT at Java line 60: image byte(s) [0] of s_WS_IMS_VARIABLES lie in no item the program names",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "627fb962c1",
+   "op": "LIT",
+   "line": 66,
+   "before": "\"MDAgICAgICAgICAgICAgICA=\"));",
+   "after": "\"XDAgICAgICAgICAgICAgICA=\"));",
+   "verdict": "equivalent",
+   "reason": "LIT at Java line 66: image byte(s) [0] of s_PRM_INFO lie in no item the program names",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "2b1764c84f",
+   "op": "LIT",
+   "line": 68,
+   "before": "\"R1UgIEdIVSBHTiAgR0hOIEdOUCBHSE5QUkVQTElTUlRETEVUAAAABA==\"));",
+   "after": "\"X1UgIEdIVSBHTiAgR0hOIEdOUCBHSE5QUkVQTElTUlRETEVUAAAABA==\"));",
+   "verdict": "equivalent",
+   "reason": "LIT at Java line 68: image byte(s) [0] of s_FUNC_CODES lie in no item the program names",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "fdb60eb831",
+   "op": "LIT",
+   "line": 70,
+   "before": "\"AAAAAAAMMDAwMDAwMDAwICAgICAgICAgICAAAAAAAAwAAAAAAAwAAAAAAAwAAAAAAAwAAAAAAAAAAAAMAAAAAAAMICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XAAAAAAMMDAwMDAwMDAwICAgICAgICAgICAAAAAAAAwAAAAAAAwAAAAAAAwAAAAAAAwAAAAAAAAAAAAMAAAAAAAMICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "the initial image of PENDING-AUTH-SUMMARY (first byte) is overwritten before any read: PAUDBUNL reads it only under PAUT-PCB-STATUS = SPACES, after the DL/I GN call has filled the I/O area; 'tried' a GN/GNP fault sweep (II, GB, GE nth 1 and 3) and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "c857308472",
+   "op": "LIT",
+   "line": 72,
+   "before": "\"AAAMAAAAAAwgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAwMDAwMDAAAAAAAAAMAAAAAAAADCAgICAgICAwMCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "after": "\"XAAMAAAAAAwgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAwMDAwMDAAAAAAAAAMAAAAAAAADCAgICAgICAwMCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "verdict": "equivalent",
+   "reason": "the initial image of PENDING-AUTH-SUMMARY (body) is overwritten before any read: PAUDBUNL reads it only under PAUT-PCB-STATUS = SPACES, after the DL/I GN call has filled the I/O area; 'tried' a GN/GNP fault sweep (II, GB, GE nth 1 and 3) and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "6dd027e0b4",
+   "op": "LIT",
+   "line": 74,
+   "before": "\"ICAgICAgICAgICAgICAgIAAAAAAgICAgICAgIAAAAAAAAAAAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "after": "\"XCAgICAgICAgICAgICAgIAAAAAAgICAgICAgIAAAAAAAAAAAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "verdict": "equivalent",
+   "reason": "the initial image of PENDING-AUTH-DETAILS (body) is overwritten before any read: PAUDBUNL reads it only under PAUT-PCB-STATUS = SPACES, after the DL/I GNP call has filled the I/O area; 'tried' a GN/GNP fault sweep (II, GB, GE nth 1 and 3) and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "8586f87662",
+   "op": "LIT",
+   "line": 76,
+   "before": "\"AAA=\"));",
+   "after": "\"XAA=\"));",
+   "verdict": "equivalent",
+   "reason": "the initial image of PENDING-AUTH-DETAILS (tail) is overwritten before any read: PAUDBUNL reads it only under PAUT-PCB-STATUS = SPACES, after the DL/I GNP call has filled the I/O area; 'tried' a GN/GNP fault sweep (II, GB, GE nth 1 and 3) and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "4d9e9e3b45",
+   "op": "CON",
+   "line": 94,
+   "before": "private final Field f8_CURRENT_YYDDD = Field.zoned(s_WS_VARIABLES, 14, 5, 0, false, false, false);",
+   "after": "private final Field f8_CURRENT_YYDDD = Field.zoned(s_WS_VARIABLES, 15, 5, 0, false, false, false);",
+   "verdict": "equivalent",
+   "reason": "CURRENT-YYDDD (WS-VARIABLES bytes 14-18) is written once, by ACCEPT CURRENT-YYDDD FROM DAY (PAUDBUNL.CBL:177), and no statement reads it: no MOVE, IF, DISPLAY or CALL names it, and the next field WS-AUTH-DATE, which a wider or shifted field would overlap, is declared and never referenced. A different offset, length or scale changes bytes of WS-VARIABLES no output depends on. Attack: committed run plus PARM and fault runs on the real oracle (attempt 2026-12-18) all equal with the mutant.",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "80b8c5b842",
+   "op": "CON",
+   "line": 94,
+   "before": "private final Field f8_CURRENT_YYDDD = Field.zoned(s_WS_VARIABLES, 14, 5, 0, false, false, false);",
+   "after": "private final Field f8_CURRENT_YYDDD = Field.zoned(s_WS_VARIABLES, 14, 6, 0, false, false, false);",
+   "verdict": "equivalent",
+   "reason": "CURRENT-YYDDD (WS-VARIABLES bytes 14-18) is written once, by ACCEPT CURRENT-YYDDD FROM DAY (PAUDBUNL.CBL:177), and no statement reads it: no MOVE, IF, DISPLAY or CALL names it, and the next field WS-AUTH-DATE, which a wider or shifted field would overlap, is declared and never referenced. A different offset, length or scale changes bytes of WS-VARIABLES no output depends on. Attack: committed run plus PARM and fault runs on the real oracle (attempt 2026-12-18) all equal with the mutant.",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "dac3a72a92",
+   "op": "CON",
+   "line": 94,
+   "before": "private final Field f8_CURRENT_YYDDD = Field.zoned(s_WS_VARIABLES, 14, 5, 0, false, false, false);",
+   "after": "private final Field f8_CURRENT_YYDDD = Field.zoned(s_WS_VARIABLES, 14, 5, 1, false, false, false);",
+   "verdict": "equivalent",
+   "reason": "CURRENT-YYDDD (WS-VARIABLES bytes 14-18) is written once, by ACCEPT CURRENT-YYDDD FROM DAY (PAUDBUNL.CBL:177), and no statement reads it: no MOVE, IF, DISPLAY or CALL names it, and the next field WS-AUTH-DATE, which a wider or shifted field would overlap, is declared and never referenced. A different offset, length or scale changes bytes of WS-VARIABLES no output depends on. Attack: committed run plus PARM and fault runs on the real oracle (attempt 2026-12-18) all equal with the mutant.",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "c96e594c96",
+   "op": "CON",
+   "line": 95,
+   "before": "private final Field f27_WS_OUTFL1_STATUS = Field.alphanumeric(s_WS_VARIABLES, 84, 2, false);",
+   "after": "private final Field f27_WS_OUTFL1_STATUS = Field.alphanumeric(s_WS_VARIABLES, 85, 2, false);",
+   "verdict": "equivalent",
+   "reason": "the status field is rewritten by Cobol.move(status, field) straight after each file verb, before every IF / DISPLAY that reads it; offset 85 only shifts the field over the first byte of WS-OUTFL2-STATUS, which is itself rewritten before its own read; 'tried' OPEN/CLOSE faults on OUTFIL1 and OUTFIL2 with statuses 05 41 90 and 00, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "d01d8c42e2",
+   "op": "CON",
+   "line": 95,
+   "before": "private final Field f27_WS_OUTFL1_STATUS = Field.alphanumeric(s_WS_VARIABLES, 84, 2, false);",
+   "after": "private final Field f27_WS_OUTFL1_STATUS = Field.alphanumeric(s_WS_VARIABLES, 84, 3, false);",
+   "verdict": "equivalent",
+   "reason": "the status field is rewritten by Cobol.move(status, field) straight after each file verb, before every IF / DISPLAY that reads it; length 3 only spills into the first byte of WS-OUTFL2-STATUS, rewritten before its own read; 'tried' OPEN/CLOSE faults on OUTFIL1 and OUTFIL2 with statuses 05 41 90 and 00, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "182ecb3875",
+   "op": "CON",
+   "line": 96,
+   "before": "private final Field f28_WS_OUTFL2_STATUS = Field.alphanumeric(s_WS_VARIABLES, 86, 2, false);",
+   "after": "private final Field f28_WS_OUTFL2_STATUS = Field.alphanumeric(s_WS_VARIABLES, 87, 2, false);",
+   "verdict": "equivalent",
+   "reason": "the status field is rewritten by Cobol.move(status, field) straight after each file verb, before every IF / DISPLAY that reads it; offset 87 only moves the field onto WS-CUSTID-STATUS, which the program never references; 'tried' OPEN/CLOSE faults on OUTFIL1 and OUTFIL2 with statuses 05 41 90 and 00, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "4e41dc13de",
+   "op": "CON",
+   "line": 96,
+   "before": "private final Field f28_WS_OUTFL2_STATUS = Field.alphanumeric(s_WS_VARIABLES, 86, 2, false);",
+   "after": "private final Field f28_WS_OUTFL2_STATUS = Field.alphanumeric(s_WS_VARIABLES, 86, 3, false);",
+   "verdict": "equivalent",
+   "reason": "the status field is rewritten by Cobol.move(status, field) straight after each file verb, before every IF / DISPLAY that reads it; length 3 only spills into WS-CUSTID-STATUS, which the program never references; 'tried' OPEN/CLOSE faults on OUTFIL1 and OUTFIL2 with statuses 05 41 90 and 00, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "b15d238388",
+   "op": "CON",
+   "line": 97,
+   "before": "private final Field f36_ROOT_UNQUAL_SSA = Field.group(s_ROOT_UNQUAL_SSA, 0, 9);",
+   "after": "private final Field f36_ROOT_UNQUAL_SSA = Field.group(s_ROOT_UNQUAL_SSA, 0, 10);",
+   "verdict": "equivalent",
+   "reason": "the Field length is never read: DetDli.parseSsas reads the SSA name (8 bytes) and qualifier byte at offset 8 from the Field's storage and offset, not its length, and the program never MOVEs to or from ROOT-UNQUAL-SSA; 'tried' GN/GNP faults and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "32f0a3b31c",
+   "op": "CON",
+   "line": 98,
+   "before": "private final Field f39_CHILD_UNQUAL_SSA = Field.group(s_CHILD_UNQUAL_SSA, 0, 9);",
+   "after": "private final Field f39_CHILD_UNQUAL_SSA = Field.group(s_CHILD_UNQUAL_SSA, 0, 10);",
+   "verdict": "equivalent",
+   "reason": "the Field length is never read: DetDli.parseSsas reads the SSA name (8 bytes) and qualifier byte at offset 8 from the Field's storage and offset, not its length, and the program never MOVEs to or from CHILD-UNQUAL-SSA; 'tried' GN/GNP faults and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "3bc74c110e",
+   "op": "CON",
+   "line": 99,
+   "before": "private final Field f54_FUNC_GN = Field.alphanumeric(s_FUNC_CODES, 8, 4, false);",
+   "after": "private final Field f54_FUNC_GN = Field.alphanumeric(s_FUNC_CODES, 8, 5, false);",
+   "verdict": "equivalent",
+   "reason": "DetDli.call reads exactly four bytes of the function code at the Field's offset, never its length, and the program never MOVEs to or from FUNC-GN; 'tried' GN/GNP faults and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "9507bb6966",
+   "op": "CON",
+   "line": 100,
+   "before": "private final Field f56_FUNC_GNP = Field.alphanumeric(s_FUNC_CODES, 16, 4, false);",
+   "after": "private final Field f56_FUNC_GNP = Field.alphanumeric(s_FUNC_CODES, 16, 5, false);",
+   "verdict": "equivalent",
+   "reason": "DetDli.call reads exactly four bytes of the function code at the Field's offset, never its length, and the program never MOVEs to or from FUNC-GNP; 'tried' GN/GNP faults and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "60d573908f",
+   "op": "CON",
+   "line": 110,
+   "before": "private final Field f116_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f116_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "GG-RETURN-CODE is written only by Cobol.store of 0 and Cobol.move of 16 and read only by Cobol.num(...).intValue(); a scale of 1 stores 0.0 and 16.0, which read back as the same ints 0 and 16; 'tried' normal and abend runs, same exit codes",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "2e769260f4",
+   "op": "CON",
+   "line": 151,
+   "before": "Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 8, 4, false), f54_FUNC_GN, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 8, 5, false), f54_FUNC_GN, CS);",
+   "verdict": "equivalent",
+   "reason": "bytes 12-12 of s_FUNC_CODES that the changed pack of f54_FUNC_GN reaches are in no item the program reads (solver-unobservable)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "f5bd5d87d4",
+   "op": "DEL",
+   "line": 151,
+   "before": "Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 8, 4, false), f54_FUNC_GN, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 8, 4, false), f54_FUNC_GN, CS); */",
+   "verdict": "equivalent",
+   "reason": "s_FUNC_CODES already holds 'GN  ' there from its initial image and the program never stores into FUNC-CODES, so packing the text again changes no byte",
+   "tried": [
+    "gn-fail-second",
+    "gnp-fail-third"
+   ]
+  },
+  {
+   "id": "6ae8666f95",
+   "op": "CON",
+   "line": 152,
+   "before": "return Field.alphanumeric(s_FUNC_CODES, 8, 4, false);",
+   "after": "return Field.alphanumeric(s_FUNC_CODES, 8, 5, false);",
+   "verdict": "equivalent",
+   "reason": "FUNC-GN is the only DL/I function code this statement passes, and the DL/I runtime takes the function as exactly the 4 bytes at the field's offset, so a returned view of length 5 is read the same as one of length 4",
+   "tried": [
+    "gn-fail-second",
+    "gnp-fail-third"
+   ]
+  },
+  {
+   "id": "0b556c1cb4",
+   "op": "CON",
+   "line": 157,
+   "before": "f54_FUNC_GN = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 8, 4, false), CS);",
+   "after": "f54_FUNC_GN = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 8, 5, false), CS);",
+   "verdict": "unreachable",
+   "reason": "unpack_f54_FUNC_GN() is reached from no entry point of the program (no-entry-path)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "1068db7acf",
+   "op": "CON",
+   "line": 157,
+   "before": "f54_FUNC_GN = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 8, 4, false), CS);",
+   "after": "f54_FUNC_GN = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 9, 4, false), CS);",
+   "verdict": "unreachable",
+   "reason": "unpack_f54_FUNC_GN() is reached from no entry point of the program (no-entry-path)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "f0d00ae85c",
+   "op": "DEL",
+   "line": 157,
+   "before": "f54_FUNC_GN = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 8, 4, false), CS);",
+   "after": "/* f54_FUNC_GN = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 8, 4, false), CS); */",
+   "verdict": "unreachable",
+   "reason": "unpack_f54_FUNC_GN() is reached from no entry point of the program (no-entry-path)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "31e162b4ce",
+   "op": "DEL",
+   "line": 162,
+   "before": "Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 16, 4, false), f56_FUNC_GNP, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 16, 4, false), f56_FUNC_GNP, CS); */",
+   "verdict": "equivalent",
+   "reason": "s_FUNC_CODES already holds 'GNP ' there from its initial image and the program never stores into FUNC-CODES, so packing the text again changes no byte",
+   "tried": [
+    "gn-fail-second",
+    "gnp-fail-third"
+   ]
+  },
+  {
+   "id": "470f072bc5",
+   "op": "CON",
+   "line": 162,
+   "before": "Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 16, 4, false), f56_FUNC_GNP, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_FUNC_CODES, 16, 5, false), f56_FUNC_GNP, CS);",
+   "verdict": "equivalent",
+   "reason": "bytes 20-20 of s_FUNC_CODES that the changed pack of f56_FUNC_GNP reaches are in no item the program reads (solver-unobservable)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "078800d62e",
+   "op": "CON",
+   "line": 163,
+   "before": "return Field.alphanumeric(s_FUNC_CODES, 16, 4, false);",
+   "after": "return Field.alphanumeric(s_FUNC_CODES, 16, 5, false);",
+   "verdict": "equivalent",
+   "reason": "FUNC-GNP is the only DL/I function code this statement passes, and the DL/I runtime takes the function as exactly the 4 bytes at the field's offset, so the fifth byte of a longer returned view is never looked at",
+   "tried": [
+    "gn-fail-second",
+    "gnp-fail-third"
+   ]
+  },
+  {
+   "id": "c3aaf021dc",
+   "op": "DEL",
+   "line": 165,
+   "before": "System.arraycopy(IMAGE_s_OPFIL1_REC, 0, s_OPFIL1_REC.bytes, 0, IMAGE_s_OPFIL1_REC.length);",
+   "after": "/* System.arraycopy(IMAGE_s_OPFIL1_REC, 0, s_OPFIL1_REC.bytes, 0, IMAGE_s_OPFIL1_REC.length); */",
+   "verdict": "equivalent",
+   "reason": "PAUDBUNL.CBL line 227-233: every WRITE OPFIL1-REC (X(100)) follows MOVE PENDING-AUTH-SUMMARY TO OPFIL1-REC, a group move of equal length (IBM Enterprise COBOL Language Reference, MOVE statement: group moves are alphanumeric moves; equal sizes leave no padding), so all 100 bytes are set before any write; the record area is never read or written before that, so its initial image (the VALUE-less buffer's starting bytes) cannot show in the output file. Attacked on 5 fault-run inputs (survived).",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "2b29873cfc",
+   "op": "DEL",
+   "line": 166,
+   "before": "System.arraycopy(IMAGE_s_OPFIL2_REC, 0, s_OPFIL2_REC.bytes, 0, IMAGE_s_OPFIL2_REC.length);",
+   "after": "/* System.arraycopy(IMAGE_s_OPFIL2_REC, 0, s_OPFIL2_REC.bytes, 0, IMAGE_s_OPFIL2_REC.length); */",
+   "verdict": "equivalent",
+   "reason": "PAUDBUNL.CBL line 228-230, 270-271: before every WRITE OPFIL2-REC, ROOT-SEG-KEY is set (INITIALIZE, then MOVE PA-ACCT-ID) and CHILD-SEG-REC is set by a 200-byte group MOVE (IBM Language Reference, MOVE and INITIALIZE): the 206 bytes are all written before any write, so the record area's initial image cannot show in OPFILE2. Attacked on 5 fault-run inputs (survived).",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "76b8b9e98b",
+   "op": "DEL",
+   "line": 167,
+   "before": "System.arraycopy(IMAGE_s_WS_VARIABLES, 0, s_WS_VARIABLES.bytes, 0, IMAGE_s_WS_VARIABLES.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_VARIABLES, 0, s_WS_VARIABLES.bytes, 0, IMAGE_s_WS_VARIABLES.length); */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 167: every read of s_WS_VARIABLES's items follows a top-level Cobol.store in its own method; initial image is never read",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "3f2e173a84",
+   "op": "CON",
+   "line": 168,
+   "before": "f56_FUNC_GNP = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 16, 4, false), CS);",
+   "after": "f56_FUNC_GNP = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 16, 5, false), CS);",
+   "verdict": "unreachable",
+   "reason": "unpack_f56_FUNC_GNP() is reached from no entry point of the program (no-entry-path)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "6a11b09e2f",
+   "op": "CON",
+   "line": 168,
+   "before": "f56_FUNC_GNP = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 16, 4, false), CS);",
+   "after": "f56_FUNC_GNP = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 17, 4, false), CS);",
+   "verdict": "unreachable",
+   "reason": "unpack_f56_FUNC_GNP() is reached from no entry point of the program (no-entry-path)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "77dad6e0a3",
+   "op": "DEL",
+   "line": 168,
+   "before": "System.arraycopy(IMAGE_s_WS_IMS_VARIABLES, 0, s_WS_IMS_VARIABLES.bytes, 0, IMAGE_s_WS_IMS_VARIABLES.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_IMS_VARIABLES, 0, s_WS_IMS_VARIABLES.bytes, 0, IMAGE_s_WS_IMS_VARIABLES.length); */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 168: every read of s_WS_IMS_VARIABLES's items follows a top-level Cobol.store in its own method; initial image is never read",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "d4cbb1b253",
+   "op": "DEL",
+   "line": 168,
+   "before": "f56_FUNC_GNP = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 16, 4, false), CS);",
+   "after": "/* f56_FUNC_GNP = Cobol.text(Field.alphanumeric(s_FUNC_CODES, 16, 4, false), CS); */",
+   "verdict": "unreachable",
+   "reason": "unpack_f56_FUNC_GNP() is reached from no entry point of the program (no-entry-path)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "1009ee0957",
+   "op": "DEL",
+   "line": 171,
+   "before": "System.arraycopy(IMAGE_s_PRM_INFO, 0, s_PRM_INFO.bytes, 0, IMAGE_s_PRM_INFO.length);",
+   "after": "/* System.arraycopy(IMAGE_s_PRM_INFO, 0, s_PRM_INFO.bytes, 0, IMAGE_s_PRM_INFO.length); */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 171: every read of s_PRM_INFO's items follows a top-level Cobol.store in its own method; initial image is never read",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "9242d4ffae",
+   "op": "DEL",
+   "line": 173,
+   "before": "System.arraycopy(IMAGE_s_PENDING_AUTH_SUMMARY, 0, s_PENDING_AUTH_SUMMARY.bytes, 0, IMAGE_s_PENDING_AUTH_SUMMARY.length);",
+   "after": "/* System.arraycopy(IMAGE_s_PENDING_AUTH_SUMMARY, 0, s_PENDING_AUTH_SUMMARY.bytes, 0, IMAGE_s_PENDING_AUTH_SUMMARY.length); */",
+   "verdict": "equivalent",
+   "reason": "the initial image of PENDING-AUTH-SUMMARY is overwritten before any read: PAUDBUNL reads it only under PAUT-PCB-STATUS = SPACES, after the DL/I GN call has filled the I/O area; 'tried' a GN/GNP fault sweep (II, GB, GE nth 1 and 3) and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "c1b37b849d",
+   "op": "DEL",
+   "line": 174,
+   "before": "System.arraycopy(IMAGE_s_PENDING_AUTH_DETAILS, 0, s_PENDING_AUTH_DETAILS.bytes, 0, IMAGE_s_PENDING_AUTH_DETAILS.length);",
+   "after": "/* System.arraycopy(IMAGE_s_PENDING_AUTH_DETAILS, 0, s_PENDING_AUTH_DETAILS.bytes, 0, IMAGE_s_PENDING_AUTH_DETAILS.length); */",
+   "verdict": "equivalent",
+   "reason": "the initial image of PENDING-AUTH-DETAILS is overwritten before any read: PAUDBUNL reads it only under PAUT-PCB-STATUS = SPACES, after the DL/I GNP call has filled the I/O area; 'tried' a GN/GNP fault sweep (II, GB, GE nth 1 and 3) and the case's scenarios, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "faa2212ba0",
+   "op": "DEL",
+   "line": 175,
+   "before": "System.arraycopy(IMAGE_s_PAUTBPCB, 0, s_PAUTBPCB.bytes, 0, IMAGE_s_PAUTBPCB.length);",
+   "after": "/* System.arraycopy(IMAGE_s_PAUTBPCB, 0, s_PAUTBPCB.bytes, 0, IMAGE_s_PAUTBPCB.length); */",
+   "verdict": "equivalent",
+   "reason": "the initial image of PAUTBPCB is replaced by DetDli.enter(PAUTBPCB) at the start of runBatch and then written by every DL/I call before the program reads PAUT-PCB-STATUS or PAUT-KEYFB; 'tried' GN/GNP faults II, GB, GE (nth 1 and 3) that reach the abend DISPLAY of the key feedback area, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "c422fae63a",
+   "op": "DEL",
+   "line": 176,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "the initial image of GG-RETURN-CODE is never read: the program stores 0 into it on the first GN and every later GNP/GN, and MOVEs 16 into it on the abend path, before runBatch reads it back; 'tried' OPEN and DL/I faults reaching the abend path and the normal path, none differ",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "87a02be6ba",
+   "op": "LIT",
+   "line": 177,
+   "before": "f6_WS_PGMNAME = \"IMSUNLOD\";",
+   "after": "f6_WS_PGMNAME = \"XMSUNLOD\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-PGMNAME (Java 177): WS-PGMNAME is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "890caf6d94",
+   "op": "DEL",
+   "line": 179,
+   "before": "f10_WS_EXPIRY_DAYS = 0L;",
+   "after": "/* f10_WS_EXPIRY_DAYS = 0L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 179: every read of f10_WS_EXPIRY_DAYS follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "d3c493bfe7",
+   "op": "DEL",
+   "line": 180,
+   "before": "f11_WS_DAY_DIFF = 0L;",
+   "after": "/* f11_WS_DAY_DIFF = 0L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 180: every read of f11_WS_DAY_DIFF follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "96f6803496",
+   "op": "DEL",
+   "line": 181,
+   "before": "f12_IDX = 0L;",
+   "after": "/* f12_IDX = 0L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 181: every read of f12_IDX follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "1499567b09",
+   "op": "DEL",
+   "line": 185,
+   "before": "f16_WS_TOT_REC_WRITTEN = 0L;",
+   "after": "/* f16_WS_TOT_REC_WRITTEN = 0L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 185: every read of f16_WS_TOT_REC_WRITTEN follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "d238be9a90",
+   "op": "DEL",
+   "line": 186,
+   "before": "f17_WS_NO_SUMRY_READ = 0L;",
+   "after": "/* f17_WS_NO_SUMRY_READ = 0L; */",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-NO-SUMRY-READ (PAUDBUNL line 66, Java 186): the item is only the target of ADD 1 at lines 225 and 268 and is never displayed or compared, and the field defaults to 0L anyway.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "085a406e9e",
+   "op": "DEL",
+   "line": 187,
+   "before": "f18_WS_NO_SUMRY_DELETED = 0L;",
+   "after": "/* f18_WS_NO_SUMRY_DELETED = 0L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 187: every read of f18_WS_NO_SUMRY_DELETED follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "335ab81a7b",
+   "op": "DEL",
+   "line": 188,
+   "before": "f19_WS_NO_DTL_READ = 0L;",
+   "after": "/* f19_WS_NO_DTL_READ = 0L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 188: every read of f19_WS_NO_DTL_READ follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "14b4164641",
+   "op": "DEL",
+   "line": 189,
+   "before": "f20_WS_NO_DTL_DELETED = 0L;",
+   "after": "/* f20_WS_NO_DTL_DELETED = 0L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 189: every read of f20_WS_NO_DTL_DELETED follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "d39cb81a69",
+   "op": "LIT",
+   "line": 190,
+   "before": "f21_WS_ERR_FLG = \"N\";",
+   "after": "f21_WS_ERR_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-ERR-FLG (Java 190): WS-ERR-FLG is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "c5624b62a7",
+   "op": "LIT",
+   "line": 191,
+   "before": "f22_WS_END_OF_AUTHDB_FLAG = \"N\";",
+   "after": "f22_WS_END_OF_AUTHDB_FLAG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-END-OF-AUTHDB-FLAG (Java 191): WS-END-OF-AUTHDB-FLAG is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "551b0c85c8",
+   "op": "LIT",
+   "line": 192,
+   "before": "f23_WS_MORE_AUTHS_FLAG = \"N\";",
+   "after": "f23_WS_MORE_AUTHS_FLAG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-MORE-AUTHS-FLAG (Java 192): WS-MORE-AUTHS-FLAG is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "b362baa748",
+   "op": "LIT",
+   "line": 193,
+   "before": "f24_WS_END_OF_ROOT_SEG = \" \";",
+   "after": "f24_WS_END_OF_ROOT_SEG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-END-OF-ROOT-SEG (Java 193): its only reads are `UNTIL WS-END-OF-ROOT-SEG = 'Y'` and the MOVE 'Y' that ends the loop, so a first value of X and of space both test not-Y; the 8 new inputs did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "b8cacd89e3",
+   "op": "LIT",
+   "line": 194,
+   "before": "f25_WS_END_OF_CHILD_SEG = \" \";",
+   "after": "f25_WS_END_OF_CHILD_SEG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "WS-END-OF-CHILD-SEG (line 81, Java 194 and 381): its only reads are UNTIL = 'Y' at line 236 and the child loop resets it by INITIALIZE at line 234, so 'X' and ' ' both mean not-yet-Y.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "6e1a0fa8c1",
+   "op": "LIT",
+   "line": 195,
+   "before": "f26_WS_INFILE_STATUS = \"  \";",
+   "after": "f26_WS_INFILE_STATUS = \"X \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-INFILE-STATUS (Java 195): WS-INFILE-STATUS is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "cbc716374d",
+   "op": "LIT",
+   "line": 196,
+   "before": "f29_WS_CUSTID_STATUS = \"  \";",
+   "after": "f29_WS_CUSTID_STATUS = \"X \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-CUSTID-STATUS (Java 196): WS-CUSTID-STATUS is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "b1f455c0f4",
+   "op": "LIT",
+   "line": 198,
+   "before": "f34_IMS_RETURN_CODE = \"  \";",
+   "after": "f34_IMS_RETURN_CODE = \"X \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of IMS-RETURN-CODE (Java 198): IMS-RETURN-CODE is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "b6cda4d75a",
+   "op": "LIT",
+   "line": 199,
+   "before": "f35_WS_IMS_PSB_SCHD_FLG = \" \";",
+   "after": "f35_WS_IMS_PSB_SCHD_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of WS-IMS-PSB-SCHD-FLG (Java 199): WS-IMS-PSB-SCHD-FLG is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "4a134d144a",
+   "op": "LIT",
+   "line": 201,
+   "before": "f45_P_CHKP_FREQ = \"     \";",
+   "after": "f45_P_CHKP_FREQ = \"X    \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of P-CHKP-FREQ (Java 201): P-CHKP-FREQ is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "ad371157ee",
+   "op": "LIT",
+   "line": 202,
+   "before": "f47_P_CHKP_DIS_FREQ = \"     \";",
+   "after": "f47_P_CHKP_DIS_FREQ = \"X    \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of P-CHKP-DIS-FREQ (Java 202): P-CHKP-DIS-FREQ is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "ba60613444",
+   "op": "LIT",
+   "line": 203,
+   "before": "f49_P_DEBUG_FLAG = \" \";",
+   "after": "f49_P_DEBUG_FLAG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of P-DEBUG-FLAG (Java 203): P-DEBUG-FLAG is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "5bc80aa1d7",
+   "op": "LIT",
+   "line": 204,
+   "before": "f52_FUNC_GU = \"GU  \";",
+   "after": "f52_FUNC_GU = \"XU  \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of FUNC-GU (Java 204): FUNC-GU is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "ef29e8c7b7",
+   "op": "LIT",
+   "line": 205,
+   "before": "f53_FUNC_GHU = \"GHU \";",
+   "after": "f53_FUNC_GHU = \"XHU \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of FUNC-GHU (Java 205): FUNC-GHU is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "92c25e177f",
+   "op": "LIT",
+   "line": 206,
+   "before": "f55_FUNC_GHN = \"GHN \";",
+   "after": "f55_FUNC_GHN = \"XHN \";",
+   "verdict": "equivalent",
+   "reason": "Initial value of FUNC-GHN (Java 206): FUNC-GHN is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "4ed59f60db",
+   "op": "LIT",
+   "line": 207,
+   "before": "f57_FUNC_GHNP = \"GHNP\";",
+   "after": "f57_FUNC_GHNP = \"XHNP\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of FUNC-GHNP (Java 207): FUNC-GHNP is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "4e121277eb",
+   "op": "LIT",
+   "line": 208,
+   "before": "f58_FUNC_REPL = \"REPL\";",
+   "after": "f58_FUNC_REPL = \"XEPL\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of FUNC-REPL (Java 208): FUNC-REPL is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "50a4d8e568",
+   "op": "LIT",
+   "line": 209,
+   "before": "f59_FUNC_ISRT = \"ISRT\";",
+   "after": "f59_FUNC_ISRT = \"XSRT\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of FUNC-ISRT (Java 209): FUNC-ISRT is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "e74e7b583d",
+   "op": "LIT",
+   "line": 210,
+   "before": "f60_FUNC_DLET = \"DLET\";",
+   "after": "f60_FUNC_DLET = \"XLET\";",
+   "verdict": "equivalent",
+   "reason": "Initial value of FUNC-DLET (Java 210): FUNC-DLET is never named in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the initial value reaches no output; the new fault inputs (DL/I and file status faults, all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "bc3f3ea7eb",
+   "op": "DEL",
+   "line": 211,
+   "before": "f61_PARMCOUNT = 4L;",
+   "after": "/* f61_PARMCOUNT = 4L; */",
+   "verdict": "equivalent",
+   "reason": "DEL at Java line 211: every read of f61_PARMCOUNT follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "5ab1ae7906",
+   "op": "DEL",
+   "line": 217,
+   "before": "initialState();",
+   "after": "/* initialState(); */",
+   "verdict": "unreachable",
+   "reason": "runProgram() is the standalone entry (initialState();); the batch case enters through runBatch, which does its own initialState, DetDli.enter, files and perform(0, 10), and never calls runProgram, so the line never runs under this case; 'tried' the case's scenarios and fault inputs, all enter via runBatch",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "5e763d7906",
+   "op": "DEL",
+   "line": 218,
+   "before": "resetPerform();",
+   "after": "/* resetPerform(); */",
+   "verdict": "unreachable",
+   "reason": "runProgram() is the standalone entry (resetPerform();); the batch case enters through runBatch, which does its own initialState, DetDli.enter, files and perform(0, 10), and never calls runProgram, so the line never runs under this case; 'tried' the case's scenarios and fault inputs, all enter via runBatch",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "15e76d60ad",
+   "op": "CON",
+   "line": 220,
+   "before": "perform(0, 10);",
+   "after": "perform(1, 10);",
+   "verdict": "unreachable",
+   "reason": "runProgram() is the standalone entry (perform(0, 10) -> perform(1, 10)); the batch case enters through runBatch, which does its own initialState, DetDli.enter, files and perform(0, 10), and never calls runProgram, so the line never runs under this case; 'tried' the case's scenarios and fault inputs, all enter via runBatch",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "61114fce66",
+   "op": "DEL",
+   "line": 220,
+   "before": "perform(0, 10);",
+   "after": "/* perform(0, 10); */",
+   "verdict": "unreachable",
+   "reason": "runProgram() is the standalone entry (perform(0, 10);); the batch case enters through runBatch, which does its own initialState, DetDli.enter, files and perform(0, 10), and never calls runProgram, so the line never runs under this case; 'tried' the case's scenarios and fault inputs, all enter via runBatch",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "d8e73be677",
+   "op": "CON",
+   "line": 220,
+   "before": "perform(0, 10);",
+   "after": "perform(0, 11);",
+   "verdict": "unreachable",
+   "reason": "runProgram() is the standalone entry (perform(0, 10) -> perform(0, 11)); the batch case enters through runBatch, which does its own initialState, DetDli.enter, files and perform(0, 10), and never calls runProgram, so the line never runs under this case; 'tried' the case's scenarios and fault inputs, all enter via runBatch",
+   "tried": [
+    "dli-gn-gb-n1",
+    "dli-gn-gb-n3",
+    "dli-gn-ii-n1",
+    "dli-gn-ii-n3",
+    "dli-gnp-ge-n1",
+    "dli-gnp-ge-n3",
+    "dli-gnp-ii-n1",
+    "dli-gnp-ii-n3",
+    "outfil1-close-st00",
+    "outfil1-close-st05",
+    "outfil1-close-st41",
+    "outfil1-close-st90",
+    "outfil1-open-st05",
+    "outfil1-open-st41",
+    "outfil1-open-st90",
+    "outfil2-close-st00",
+    "outfil2-close-st05",
+    "outfil2-close-st41",
+    "outfil2-close-st90",
+    "outfil2-open-st05",
+    "outfil2-open-st41",
+    "outfil2-open-st90"
+   ]
+  },
+  {
+   "id": "ae8e01a603",
+   "op": "CON",
+   "line": 243,
+   "before": "perform(0, 10);",
+   "after": "perform(0, 11);",
+   "verdict": "equivalent",
+   "reason": "perform(0, 10) is the batch entry's range over the paragraphs; its end bound is tested only after run(0) returns normally (DetProgram.perform, DetProgram.java:100-103), and MAIN-PARA ends in GOBACK (PAUDBUNL.CBL), which the port throws as Goback from p0 (the `return 1` after it is dead), so the bound 11 is never compared. Attack: committed run plus PARM and fault runs on the real oracle (attempt 2026-12-18) equal with the mutant.",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "c76b90d1b9",
+   "op": "CON",
+   "line": 257,
+   "before": "protected int paragraphCount() { return 11; }",
+   "after": "protected int paragraphCount() { return 12; }",
+   "verdict": "equivalent",
+   "reason": "CON at Java line 257: `next == 11` never reaches `next >= paragraphCount()`: flow is only sequential (no GO TO, no handler label) and every PERFORM has from <= thru, so paragraph 10 is reached only as a PERFORM's thru, which returns before the count is read",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "5890bb5478",
+   "op": "CON",
+   "line": 272,
+   "before": "case 10: return p10();",
+   "after": "case 11: return p10();",
+   "verdict": "unreachable",
+   "reason": "run() dispatch of paragraph 10 (Java 272): p10 is only reachable through perform(9,10) or perform(0,10) stepping past p0, and p0 and p9 both end in GOBACK, so run(10) is never called.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "06424aea7d",
+   "op": "LIT",
+   "line": 273,
+   "before": "default: throw new IllegalStateException(\"paragraph \" + i);",
+   "after": "default: throw new IllegalStateException(\"Xaragraph \" + i);",
+   "verdict": "unreachable",
+   "reason": "The default arm of the paragraph switch in run(): the only callers are perform(0, 10) in runProgram() and runBatch(), and the switch has a case for every index 0-10, so no input makes it throw (PAUDBUNL has paragraphs 0-10 only). Attacked on 5 fault-run inputs (survived).",
+   "tried": [
+    "gn-1-gb2",
+    "gn-2-ge",
+    "gnp-3-ge",
+    "outfil1-write-1",
+    "outfil2-write-1"
+   ]
+  },
+  {
+   "id": "23db037ff4",
+   "op": "CON",
+   "line": 282,
+   "before": "perform(1, 2);",
+   "after": "perform(1, 3);",
+   "verdict": "equivalent",
+   "reason": "perform(1,3) for 1000-INITIALIZE THRU 1000-EXIT (Java 282): p3 then runs once ahead of the UNTIL WS-END-OF-ROOT-SEG loop, which repeats p3 then p4 (a bare EXIT), so the same GN calls happen in the same order.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "a6ff5b9e58",
+   "op": "CON",
+   "line": 291,
+   "before": "return 1;",
+   "after": "return 2;",
+   "verdict": "equivalent",
+   "reason": "CON at Java line 291: line 291 follows an unconditional `if (true) throw new Goback();`: it is never reached",
+   "tried": [
+    "dead-after-throw"
+   ]
+  },
+  {
+   "id": "f0437bf577",
+   "op": "LIT",
+   "line": 310,
+   "before": "String st1 = OPFILE1.open(\"OUTPUT\");",
+   "after": "String st1 = OPFILE1.open(\"XUTPUT\");",
+   "verdict": "equivalent",
+   "reason": "OPEN OUTPUT mode string for OPFILE1 and OPFILE2 (Java 310, 322): DetFiles.Sequential.open and DatasetResolver treat only INPUT, I-O and EXTEND specially, so 'XUTPUT' opens the same output file.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "4abfe92940",
+   "op": "CON",
+   "line": 319,
+   "before": "perform(9, 9);",
+   "after": "perform(9, 10);",
+   "verdict": "equivalent",
+   "reason": "perform(9,10) for 9999-ABEND (Java 319, 331, 402, 455): p9 ends in GOBACK (line 314) before the step to p10, so widening the thru to 10 never changes what runs.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "bf491f4e3b",
+   "op": "LIT",
+   "line": 322,
+   "before": "String st2 = OPFILE2.open(\"OUTPUT\");",
+   "after": "String st2 = OPFILE2.open(\"XUTPUT\");",
+   "verdict": "equivalent",
+   "reason": "OPEN OUTPUT mode string for OPFILE1 and OPFILE2 (Java 310, 322): DetFiles.Sequential.open and DatasetResolver treat only INPUT, I-O and EXTEND specially, so 'XUTPUT' opens the same output file.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "0c1a6c1492",
+   "op": "CON",
+   "line": 323,
+   "before": "f7_CURRENT_DATE = Cobol.zoned(Cobol.num(Accept.from(clock.currentDate(), \"DATE\"), CS), 6, 0, false, false, CS);",
+   "after": "f7_CURRENT_DATE = Cobol.zoned(Cobol.num(Accept.from(clock.currentDate(), \"DATE\"), CS), 7, 0, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "CURRENT-DATE (f7) is read only by DISPLAY 'TODAYS DATE', which edits it back to 6 digits, and a YYMMDD value never has more than 6; PAUDBUNL's extra high-order digit position stays zero and is cut off before printing",
+   "tried": [
+    "other-sysin",
+    "second-write-fails"
+   ]
+  },
+  {
+   "id": "21fff5250d",
+   "op": "CON",
+   "line": 325,
+   "before": "f8_CURRENT_YYDDD = Cobol.zoned(Cobol.num(Accept.from(clock.currentDate(), \"DAY\"), CS), 5, 0, false, false, CS);",
+   "after": "f8_CURRENT_YYDDD = Cobol.zoned(Cobol.num(Accept.from(clock.currentDate(), \"DAY\"), CS), 6, 0, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "CURRENT-YYDDD (f8) is only assigned from ACCEPT ... FROM DAY: no statement reads it, so the wider day field never reaches PAUDBUNL's unload files or SYSOUT",
+   "tried": [
+    "other-sysin",
+    "second-write-fails"
+   ]
+  },
+  {
+   "id": "3148a8cbe3",
+   "op": "CON",
+   "line": 325,
+   "before": "f8_CURRENT_YYDDD = Cobol.zoned(Cobol.num(Accept.from(clock.currentDate(), \"DAY\"), CS), 5, 0, false, false, CS);",
+   "after": "f8_CURRENT_YYDDD = Cobol.zoned(Cobol.num(Accept.from(clock.currentDate(), \"DAY\"), CS), 5, 1, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "CURRENT-YYDDD (f8) is only assigned from ACCEPT ... FROM DAY: no statement reads it, so the added scale is never formatted, compared or written by the unload",
+   "tried": [
+    "other-sysin",
+    "second-write-fails"
+   ]
+  },
+  {
+   "id": "5f019ae4be",
+   "op": "CON",
+   "line": 331,
+   "before": "perform(9, 9);",
+   "after": "perform(9, 10);",
+   "verdict": "equivalent",
+   "reason": "perform(9,10) for 9999-ABEND (Java 319, 331, 402, 455): p9 ends in GOBACK (line 314) before the step to p10, so widening the thru to 10 never changes what runs.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "5aa7b74b16",
+   "op": "CON",
+   "line": 339,
+   "before": "return 3;",
+   "after": "return 4;",
+   "verdict": "equivalent",
+   "reason": "Return value of an EXIT paragraph (Java 339, 410, 465, 498): each is the thru of its only PERFORM, and DetProgram.perform stops at i == thru without reading the next value.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "7bc2042370",
+   "op": "CON",
+   "line": 347,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 2, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 1, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE PAUT-PCB-STATUS (Java 347, 458): the next statement is a CBLTDLI call and DetDli.status rewrites bytes 10-11 on every call; bytes 12 on are write-only mask bytes, so the clear leaves no trace.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "871a8665c5",
+   "op": "CON",
+   "line": 347,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 2, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 3, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE PAUT-PCB-STATUS (Java 347, 458): the next statement is a CBLTDLI call and DetDli.status rewrites bytes 10-11 on every call; bytes 12 on are write-only mask bytes, so the clear leaves no trace.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "c37f0e2c00",
+   "op": "AOR",
+   "line": 347,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 2, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() - 0, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE PAUT-PCB-STATUS (Java 347, 458): the next statement is a CBLTDLI call and DetDli.status rewrites bytes 10-11 on every call; bytes 12 on are write-only mask bytes, so the clear leaves no trace.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "e6d2d86f81",
+   "op": "DEL",
+   "line": 347,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 2, false), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 2, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE PAUT-PCB-STATUS (Java 347, 458): the next statement is a CBLTDLI call and DetDli.status rewrites bytes 10-11 on every call; bytes 12 on are write-only mask bytes, so the clear leaves no trace.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "e5b5f0c00b",
+   "op": "DEL",
+   "line": 350,
+   "before": "Cobol.store(f116_GG_RETURN_CODE, BigDecimal.ZERO, false, CS);",
+   "after": "/* Cobol.store(f116_GG_RETURN_CODE, BigDecimal.ZERO, false, CS); */",
+   "verdict": "equivalent",
+   "reason": "Store of 0 to RETURN-CODE after a CBLTDLI call (Java 350, 418): RETURN-CODE is already 0 and is only moved to 16 in 9999-ABEND at line 313, which ends in GOBACK at line 314.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "4be3d46c48",
+   "op": "CON",
+   "line": 362,
+   "before": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t3), 8, true, false, CS);",
+   "after": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t3), 9, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-NO-SUMRY-READ (Java 362, 430): the counter is named only in its own two ADDs (lines 225, 268), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "5725120e2b",
+   "op": "BDM",
+   "line": 362,
+   "before": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t3), 8, true, false, CS);",
+   "after": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).subtract(t3), 8, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-NO-SUMRY-READ (Java 362, 430): the counter is named only in its own two ADDs (lines 225, 268), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "ab7c1ac597",
+   "op": "DEL",
+   "line": 362,
+   "before": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t3), 8, true, false, CS);",
+   "after": "/* f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t3), 8, true, false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-NO-SUMRY-READ (Java 362, 430): the counter is named only in its own two ADDs (lines 225, 268), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "2a58e3b5e0",
+   "op": "CON",
+   "line": 365,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t5), 8, 0, false, false, CS);",
+   "after": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t5), 9, 0, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "711c478d03",
+   "op": "CON",
+   "line": 365,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t5), 8, 0, false, false, CS);",
+   "after": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t5), 8, 1, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "84ba166a1b",
+   "op": "BDM",
+   "line": 365,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t5), 8, 0, false, false, CS);",
+   "after": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.subtract(t5), 8, 0, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "bc207a2dc5",
+   "op": "DEL",
+   "line": 365,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t5), 8, 0, false, false, CS);",
+   "after": "/* f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t5), 8, 0, false, false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "1915865915",
+   "op": "CON",
+   "line": 369,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 11, 0, true), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 12, 0, true), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE ROOT-SEG-KEY or CHILD-SEG-REC (Java 369, 371): the key is fully overwritten by the numeric MOVE and the child record by MOVE PENDING-AUTH-DETAILS before the only OPFILE2 write at p5.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "1f24a7b0bd",
+   "op": "CON",
+   "line": 369,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 11, 0, true), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 11, 1, true), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE ROOT-SEG-KEY or CHILD-SEG-REC (Java 369, 371): the key is fully overwritten by the numeric MOVE and the child record by MOVE PENDING-AUTH-DETAILS before the only OPFILE2 write at p5.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "27d0dfea71",
+   "op": "AOR",
+   "line": 369,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 11, 0, true), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() - 0, 11, 0, true), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE ROOT-SEG-KEY or CHILD-SEG-REC (Java 369, 371): the key is fully overwritten by the numeric MOVE and the child record by MOVE PENDING-AUTH-DETAILS before the only OPFILE2 write at p5.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "5f2483f68c",
+   "op": "DEL",
+   "line": 369,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 11, 0, true), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 11, 0, true), CS); */",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE ROOT-SEG-KEY or CHILD-SEG-REC (Java 369, 371): the key is fully overwritten by the numeric MOVE and the child record by MOVE PENDING-AUTH-DETAILS before the only OPFILE2 write at p5.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "f4f3feeaa5",
+   "op": "CON",
+   "line": 369,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 0, 11, 0, true), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.packed(f3_ROOT_SEG_KEY.storage(), f3_ROOT_SEG_KEY.offset() + 1, 11, 0, true), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE ROOT-SEG-KEY or CHILD-SEG-REC (Java 369, 371): the key is fully overwritten by the numeric MOVE and the child record by MOVE PENDING-AUTH-DETAILS before the only OPFILE2 write at p5.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "34a9d55631",
+   "op": "AOR",
+   "line": 371,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f4_CHILD_SEG_REC.storage(), f4_CHILD_SEG_REC.offset() + 0, 200, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f4_CHILD_SEG_REC.storage(), f4_CHILD_SEG_REC.offset() - 0, 200, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE ROOT-SEG-KEY or CHILD-SEG-REC (Java 369, 371): the key is fully overwritten by the numeric MOVE and the child record by MOVE PENDING-AUTH-DETAILS before the only OPFILE2 write at p5.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "a1b8d684f4",
+   "op": "DEL",
+   "line": 371,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f4_CHILD_SEG_REC.storage(), f4_CHILD_SEG_REC.offset() + 0, 200, false), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f4_CHILD_SEG_REC.storage(), f4_CHILD_SEG_REC.offset() + 0, 200, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE ROOT-SEG-KEY or CHILD-SEG-REC (Java 369, 371): the key is fully overwritten by the numeric MOVE and the child record by MOVE PENDING-AUTH-DETAILS before the only OPFILE2 write at p5.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "acd2184f90",
+   "op": "CON",
+   "line": 378,
+   "before": "String st7 = OPFILE1.write(100);",
+   "after": "String st7 = OPFILE1.write(101);",
+   "verdict": "equivalent",
+   "reason": "OPFILE1.write(100) and OPFILE2.write(206) length argument (Java 378, 437): DetFiles.Sequential.write ignores it and copies reclen bytes, so 101 and 207 write the same record.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "35a044e440",
+   "op": "DEL",
+   "line": 379,
+   "before": "Cobol.move(st7, f27_WS_OUTFL1_STATUS, CS);",
+   "after": "/* Cobol.move(st7, f27_WS_OUTFL1_STATUS, CS); */",
+   "verdict": "equivalent",
+   "reason": "MOVE of the write status to WS-OUTFL1-STATUS and WS-OUTFL2-STATUS (Java 379, 438): the next read is after CLOSE (lines 291, 298), whose own file status overwrites the item first.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "e2d054e311",
+   "op": "LIT",
+   "line": 381,
+   "before": "f25_WS_END_OF_CHILD_SEG = \" \";",
+   "after": "f25_WS_END_OF_CHILD_SEG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "WS-END-OF-CHILD-SEG (line 81, Java 194 and 381): its only reads are UNTIL = 'Y' at line 236 and the child loop resets it by INITIALIZE at line 234, so 'X' and ' ' both mean not-yet-Y.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "8315f51427",
+   "op": "LIT",
+   "line": 391,
+   "before": "f22_WS_END_OF_AUTHDB_FLAG = \"Y\";",
+   "after": "f22_WS_END_OF_AUTHDB_FLAG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "MOVE 'Y' TO WS-END-OF-AUTHDB-FLAG (Java 391): WS-END-OF-AUTHDB-FLAG is never named elsewhere in PAUDBUNL's PROCEDURE DIVISION and no group holding it is, so the stored value reaches no output; the new GN / GNP / write fault inputs (all fired and equal) did not kill it",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "b219967826",
+   "op": "CON",
+   "line": 402,
+   "before": "perform(9, 9);",
+   "after": "perform(9, 10);",
+   "verdict": "equivalent",
+   "reason": "perform(9,10) for 9999-ABEND (Java 319, 331, 402, 455): p9 ends in GOBACK (line 314) before the step to p10, so widening the thru to 10 never changes what runs.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "7c92f96f36",
+   "op": "CON",
+   "line": 410,
+   "before": "return 5;",
+   "after": "return 6;",
+   "verdict": "equivalent",
+   "reason": "Return value of an EXIT paragraph (Java 339, 410, 465, 498): each is the thru of its only PERFORM, and DetProgram.perform stops at i == thru without reading the next value.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "f80f9f0cbc",
+   "op": "DEL",
+   "line": 418,
+   "before": "Cobol.store(f116_GG_RETURN_CODE, BigDecimal.ZERO, false, CS);",
+   "after": "/* Cobol.store(f116_GG_RETURN_CODE, BigDecimal.ZERO, false, CS); */",
+   "verdict": "equivalent",
+   "reason": "Store of 0 to RETURN-CODE after a CBLTDLI call (Java 350, 418): RETURN-CODE is already 0 and is only moved to 16 in 9999-ABEND at line 313, which ends in GOBACK at line 314.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "2d1532f02a",
+   "op": "LIT",
+   "line": 427,
+   "before": "f23_WS_MORE_AUTHS_FLAG = \"Y\";",
+   "after": "f23_WS_MORE_AUTHS_FLAG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "SET MORE-AUTHS TO TRUE (PAUDBUNL line 267, Java 427): the level-88 MORE-AUTHS and WS-MORE-AUTHS-FLAG (line 77) are set but no statement tests them, so 'X' is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "887420cd38",
+   "op": "CON",
+   "line": 430,
+   "before": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t8), 8, true, false, CS);",
+   "after": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t8), 9, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-NO-SUMRY-READ (Java 362, 430): the counter is named only in its own two ADDs (lines 225, 268), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "900aca421a",
+   "op": "BDM",
+   "line": 430,
+   "before": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t8), 8, true, false, CS);",
+   "after": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).subtract(t8), 8, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-NO-SUMRY-READ (Java 362, 430): the counter is named only in its own two ADDs (lines 225, 268), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "e006d429a4",
+   "op": "DEL",
+   "line": 430,
+   "before": "f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t8), 8, true, false, CS);",
+   "after": "/* f17_WS_NO_SUMRY_READ = Cobol.binary(BigDecimal.valueOf(f17_WS_NO_SUMRY_READ).add(t8), 8, true, false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-NO-SUMRY-READ (Java 362, 430): the counter is named only in its own two ADDs (lines 225, 268), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "1357a5d00e",
+   "op": "DEL",
+   "line": 433,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t10), 8, 0, false, false, CS);",
+   "after": "/* f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t10), 8, 0, false, false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "533f7d093b",
+   "op": "BDM",
+   "line": 433,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t10), 8, 0, false, false, CS);",
+   "after": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.subtract(t10), 8, 0, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "650a2f0a7c",
+   "op": "CON",
+   "line": 433,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t10), 8, 0, false, false, CS);",
+   "after": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t10), 8, 1, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "682e483de0",
+   "op": "CON",
+   "line": 433,
+   "before": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t10), 8, 0, false, false, CS);",
+   "after": "f15_WS_AUTH_SMRY_PROC_CNT = Cobol.zoned(f15_WS_AUTH_SMRY_PROC_CNT.add(t10), 9, 0, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "ADD 1 TO WS-AUTH-SMRY-PROC-CNT (Java 365, 433): the counter is named only in its own two ADDs (lines 226, 269), never displayed or compared, so any change to its value is invisible.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "01158dd54a",
+   "op": "CON",
+   "line": 437,
+   "before": "String st12 = OPFILE2.write(206);",
+   "after": "String st12 = OPFILE2.write(207);",
+   "verdict": "equivalent",
+   "reason": "OPFILE1.write(100) and OPFILE2.write(206) length argument (Java 378, 437): DetFiles.Sequential.write ignores it and copies reclen bytes, so 101 and 207 write the same record.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "23b7c06f3c",
+   "op": "DEL",
+   "line": 438,
+   "before": "Cobol.move(st12, f28_WS_OUTFL2_STATUS, CS);",
+   "after": "/* Cobol.move(st12, f28_WS_OUTFL2_STATUS, CS); */",
+   "verdict": "equivalent",
+   "reason": "MOVE of the write status to WS-OUTFL1-STATUS and WS-OUTFL2-STATUS (Java 379, 438): the next read is after CLOSE (lines 291, 298), whose own file status overwrites the item first.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "7c8fabd1d5",
+   "op": "CON",
+   "line": 455,
+   "before": "perform(9, 9);",
+   "after": "perform(9, 10);",
+   "verdict": "equivalent",
+   "reason": "perform(9,10) for 9999-ABEND (Java 319, 331, 402, 455): p9 ends in GOBACK (line 314) before the step to p10, so widening the thru to 10 never changes what runs.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "3007dbc053",
+   "op": "CON",
+   "line": 458,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 2, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 3, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE PAUT-PCB-STATUS (Java 347, 458): the next statement is a CBLTDLI call and DetDli.status rewrites bytes 10-11 on every call; bytes 12 on are write-only mask bytes, so the clear leaves no trace.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "345a7410fc",
+   "op": "AOR",
+   "line": 458,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() + 0, 2, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f109_PAUT_PCB_STATUS.storage(), f109_PAUT_PCB_STATUS.offset() - 0, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE PAUT-PCB-STATUS (Java 347, 458): the next statement is a CBLTDLI call and DetDli.status rewrites bytes 10-11 on every call; bytes 12 on are write-only mask bytes, so the clear leaves no trace.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "ccf9a0d751",
+   "op": "CON",
+   "line": 465,
+   "before": "return 7;",
+   "after": "return 8;",
+   "verdict": "equivalent",
+   "reason": "Return value of an EXIT paragraph (Java 339, 410, 465, 498): each is the thru of its only PERFORM, and DetProgram.perform stops at i == thru without reading the next value.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "d2f65f9fdc",
+   "op": "CON",
+   "line": 498,
+   "before": "return 9;",
+   "after": "return 10;",
+   "verdict": "equivalent",
+   "reason": "Return value of an EXIT paragraph (Java 339, 410, 465, 498): each is the thru of its only PERFORM, and DetProgram.perform stops at i == thru without reading the next value.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  },
+  {
+   "id": "5bee26746d",
+   "op": "CON",
+   "line": 509,
+   "before": "return 10;",
+   "after": "return 11;",
+   "verdict": "equivalent",
+   "reason": "CON at Java line 509: line 509 follows an unconditional `if (true) throw new Goback();`: it is never reached",
+   "tried": [
+    "dead-after-throw"
+   ]
+  },
+  {
+   "id": "242d57b711",
+   "op": "CON",
+   "line": 515,
+   "before": "return 11;",
+   "after": "return 12;",
+   "verdict": "unreachable",
+   "reason": "p10 return value (PAUDBUNL Java 515, paragraph 9999-EXIT): p10 is never dispatched, because p9 (9999-ABEND) ends in GOBACK before the step to it, so its return is never read.",
+   "tried": [
+    "child-gnp-gb",
+    "child-gnp-ge-first",
+    "child-gnp-ge-later",
+    "outfil1-write-error",
+    "outfil2-write-error",
+    "root-gn-gb-first",
+    "root-gn-gb-later",
+    "root-gn-ge-later"
+   ]
+  }
+ ]
+}

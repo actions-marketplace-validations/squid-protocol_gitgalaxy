@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ==============================================================================
-# GitGalaxy Tool: Zero-Trust JCL Generator
+# GitGalaxy Tool: JCL Generator
 #
 # PURPOSE:
 # Generates deterministic Job Control Language (JCL) scripts directly from
@@ -9,25 +9,39 @@
 # ARCHITECTURAL DECISION:
 # Modernizing mainframe workloads requires mapping legacy file assignments
 # (SELECT/ASSIGN) to modern cloud infrastructure. This generator enforces
-# a Zero-Trust data allocation model by strictly matching the JCL definitions
+# a least-privilege data allocation model by strictly matching the JCL definitions
 # to the mathematically verified I/O intent extracted during static analysis,
 # preventing over-permissioned datasets.
 # ==============================================================================
 import argparse
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
+from gitgalaxy.core.source_text import read_source
+
+# #3815: a COBOL word may carry national letters (`SELECT KUNDER-ÆØÅ`, a CP277 DD name); `_W` is one name
+# character, ASCII exactly as before or any non-ASCII letter or digit. Missing such a SELECT turned the program
+# from batch into transactional and its controller named a DTO nothing generates, so the Java did not compile.
+_W = r"(?:[A-Z0-9\-]|[^\W\x00-\x7f])"
+# #3992: the ASSIGN operand may be a literal (`ASSIGN "TEST-FILE"`, `ASSIGN TO "./input.txt"`: GnuCOBOL,
+# opensourcecobol4j, Micro Focus) and the file OPTIONAL, as the engine's own SELECT reader has them
+# (mainframe_boundary._SELECT_ASSIGN). Missing the literal form made a batch program transactional (a DTO nothing
+# generates); `ASSIGN TO "x"` backtracked to read `TO` as the DD name. A literal is bounded, so an unclosed quote
+# cannot run on; the word form never takes the `TO` keyword itself.
 _FILE_ASSIGN_ANCHOR = re.compile(
-    r"SELECT\s+([A-Z0-9\-]+)\s+ASSIGN\s+(?:TO\s+)?([A-Z0-9\-]+)",
+    rf"SELECT\s+(?:OPTIONAL\s+)?({_W}+)\s+ASSIGN\s+(?:TO\s+)?"
+    rf"(?:\"([^\"]{{1,1024}})\"|'([^']{{1,1024}})'|(?!TO\s)({_W}+))",
     re.IGNORECASE,
 )
 
 
-def analyze_cobol_intent(filepath: Path) -> dict:
-    """Extracts execution intent and data boundaries from legacy source code."""
+def analyze_cobol_intent(filepath: Path, declared: str | None = None) -> dict:
+    """Extracts execution intent and data boundaries from legacy source code.
+    #3909: `declared` is the estate's code page for the file (a raw EBCDIC download); None reads it unaided.
+    """
     intent: dict[str, Any] = {
         "program_id": "UNKNOWN",
         "files_requested": [],
@@ -38,7 +52,7 @@ def analyze_cobol_intent(filepath: Path) -> dict:
     }
 
     try:
-        raw_content = filepath.read_text(encoding="utf-8", errors="ignore")
+        raw_content = read_source(filepath, declared=declared).text
 
         # 1. FORMAT NORMALIZER: Strip legacy margin formatting
         clean_lines = []
@@ -56,7 +70,7 @@ def analyze_cobol_intent(filepath: Path) -> dict:
         # A COBOL user-defined word contains a letter; a digits-only token is a
         # sequence number, never the name.
         prog_id_match = re.search(
-            r'PROGRAM-ID\.\s+[\'"]?([0-9\-]*[A-Z][A-Z0-9\-]*)[\'"]?', monolith_code, re.IGNORECASE
+            rf'PROGRAM-ID\.\s+[\'"]?([0-9\-]*(?:[A-Z]|[^\W\d_\x00-\x7f]){_W}*)[\'"]?', monolith_code, re.IGNORECASE
         )
         if prog_id_match:
             intent["program_id"] = prog_id_match.group(1).strip()
@@ -78,7 +92,9 @@ def analyze_cobol_intent(filepath: Path) -> dict:
                 continue
             consumed = stop + 1
             internal_name = match.group(1).strip()
-            raw_dd = match.group(2).strip()
+            raw_dd = next(g for g in match.groups()[1:] if g is not None).strip()
+            if not raw_dd:
+                continue
             clean_dd = re.sub(r"^(?:UT|UR)-S-", "", raw_dd)
             intent["files_requested"].append({"internal": internal_name, "dd_name": clean_dd})
 
@@ -106,7 +122,7 @@ def generate_zero_trust_jcl(
     intent: dict,
     job_name: str,
     account_code: str,
-    lineage: Optional[dict] = None,
+    lineage: dict | None = None,
     corporate_header: str = "",
 ) -> str:
     """Generates a strict, permission-bounded JCL deployment script."""
@@ -172,10 +188,11 @@ def generate_zero_trust_jcl(
 
 def main():
     from gitgalaxy.licensing import enforce_licensing_guard
+    from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
-    enforce_licensing_guard("Zero-Trust JCL Generator")
+    enforce_licensing_guard("JCL Generator")
 
-    parser = argparse.ArgumentParser(description="GitGalaxy Zero-Trust JCL Generator (v5)")
+    parser = argparse.ArgumentParser(description="GitGalaxy JCL Generator (v5)")
     parser.add_argument("target", help="Target directory or specific COBOL file")
     parser.add_argument("--job", default="GITGJOB", help="Job name for the generated JCL")
     parser.add_argument("--acct", default="12345", help="Account code for the generated JCL")
@@ -184,7 +201,9 @@ def main():
         type=str,
         help="Output directory (default: isolated timestamped folder)",
     )
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     target_path = Path(args.target).resolve()
 
@@ -204,7 +223,7 @@ def main():
     if args.out:
         out_dir = Path(args.out).resolve()
     else:
-        timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         if target_path.is_dir():
             out_dir = target_path.parent / f"{target_path.name}_generated_{timestamp}"
         else:
@@ -213,7 +232,7 @@ def main():
     out_dir.mkdir(parents=True, exist_ok=True)
 
     print("\n==============================================================")
-    print(" 🚀 GitGalaxy Tool: Zero-Trust JCL Generator (v5)")
+    print(" 🚀 GitGalaxy Tool: JCL Generator (v5)")
     print("==============================================================")
     print(f" [*] Target Path : {target_path}")
     print(f" [*] Output Dir  : {out_dir}")

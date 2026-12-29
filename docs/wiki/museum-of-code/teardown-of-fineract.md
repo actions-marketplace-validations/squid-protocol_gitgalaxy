@@ -1,3 +1,7 @@
+---
+description: "A static analysis of Apache Fineract's 594,000 lines of Java: coupling between loans and savings, its largest hub classes, and where the technical debt sits."
+title: "Apache Fineract Architecture: A Code Structure Teardown"
+---
 # The Architecture of Apache Fineract: A Structural Physics Teardown of a Core Banking Monolith
 
 **Executive Summary:** We performed a deep **static code analysis** on Apache Fineract. By mapping its structural physics, we uncover the extreme **technical debt**, tightly coupled **software architecture**, and massive "God Nodes" that power one of the world's most widely adopted open-source core banking platforms. This teardown exposes the raw **code smells**, domain coupling, and structural realities hiding within a half-million lines of enterprise Java.
@@ -60,10 +64,10 @@ Enterprise repositories often suffer from "Bus Factor" risks, where massive file
 
 ### The Security Perimeter (Zero-Trust & X-Ray)
 
-For a core banking platform, the security perimeter is paramount. GitGalaxy's rule-based lenses and XGBoost models revealed a mixed security posture:
+For a core banking platform, the security perimeter is paramount. GitGalaxy's rule-based lenses revealed a mixed security posture:
 
-* **Autonomous AI Threats & Malware:** **0 detected**. The codebase is secure against recognized structural malware and Agentic RCE.
-* **Supply Chain Firewall:** **0 Blacklisted / 0 Unknown Dependencies**. The dependency tree is immaculate, relying strictly on known, trusted packages.
+* **Autonomous AI Threats:** **0 detected** by the rule-based lenses (Agentic RCE). The malware classifier that once reported here was removed on 2026-11-19 (research pending, #8430); its "0 malware" line was not evidence.
+* **Import Policy Gate:** **0 Blacklisted / 0 Unknown Dependencies**. The dependency tree is immaculate, relying strictly on known, trusted packages.
 * **Binary Anomalies (X-Ray):** **8 hits**. Flagged for high entropy, likely tied to compressed test payloads or keystores.
 * **Weaponizable Surface Exposures:** * `LocalContentStorageUtil.java` and `ReportsTest.java` both triggered **100.0% Weaponizable Injection Vectors**, indicating external I/O flows directly into dynamic execution contexts without sufficient static safety nets.
   * `keystore.jks` triggered **100.0% Hardcoded Payload Artifacts**, confirming the presence of embedded cryptographic material in the repository source.
@@ -78,7 +82,7 @@ This architectural teardown was generated using **GitGalaxy**, an AST-free struc
 
 * 🌌 **Explore the 3D WebGPU Galaxy:** Upload your own repo's JSON payload securely in your browser at [gitgalaxy.io](https://gitgalaxy.io/).
 * ⚙️ **View the Source:** GitGalaxy is open-source. Check out the blAST engine at [github.com/squid-protocol/gitgalaxy](https://github.com/squid-protocol/gitgalaxy).
-* 🚀 **Automate your Security:** Deploy the GitGalaxy Supply Chain Firewall and X-Ray Inspector directly into your CI/CD pipeline using our [GitHub Actions](#).
+* 🚀 **Automate your Security:** Deploy the GitGalaxy Import Policy Gate and X-Ray Inspector directly into your CI/CD pipeline using our [GitHub Actions](#).
 
 ---
 

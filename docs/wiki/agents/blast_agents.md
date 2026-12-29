@@ -1,3 +1,6 @@
+---
+description: "You are operating within blast, the NCBI Basic Local Alignment Search Tool repository, primarily composed of C++ (40.1%) and C (11.6%)."
+---
 # AGENTS.md: blast Architectural Context & Engagement Rules
 
 ## 1. System Context & Paradigm
@@ -21,7 +24,7 @@ The following files are load-bearing "God Nodes." They possess extreme cumulativ
 * `src/algo/blast/gumbel_params/sls_alp_data.hpp` (Severe Blind Bottleneck - High Blast Radius with 100% Documentation Risk)
 
 ## 4. Threat & Security Boundaries
-**Status: SECURE PERIMETER (WITH RAW MEMORY CAVEATS).** Structural XGBoost Threat Intelligence audits have flagged 0 malicious artifacts and 0 Agentic RCE funnels. 
+**Status: SECURE PERIMETER (WITH RAW MEMORY CAVEATS).** Structural audits have flagged 0 Agentic RCE funnels. No malware claim: the malware classifier never ran with a trained model and was removed (2026-11-19, research pending, #8430). 
 
 **CRITICAL WARNINGS:**
 1. **Raw Memory Manipulation:** Files within `src/algo/blast/api/` (e.g., `magicblast.cpp`, `split_query_cxx.cpp`) and `src/algo/blast/gumbel_params/` rely heavily on raw pointer manipulation (`10.0% Exposure`). Any `memcpy`, pointer arithmetic, or buffer logic here must be rigorously scrutinized for out-of-bounds access or segmentation faults.

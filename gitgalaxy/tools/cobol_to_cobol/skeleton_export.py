@@ -87,7 +87,10 @@ ESTATE_JOINS = {
     "job_steps": "JCL job flow",
     "job_dataset_flow": "JCL job flow",
     "job_dds": "JCL job flow",  # #3622: each job step's DD statements (PROC steps expanded)
+    "job_sysin": "JCL job flow",  # #4268: each job step's in-stream SYSIN / SYMNAMES / SORTCNTL / DFSPARM deck
+    "job_submissions": "job submissions",  # #11323: the DDs routed to the internal reader, and the job each submits
     "csd_resources": "CSD resources",
+    "job_macro_tables": "CSD resources",  # #5218: each assembler step's SYSIN member -> its CICS macro-table rows
     "cics_file_datasets": "CSD resources",
     "tdqueue_datasets": "CSD resources",
     "transaction_db2_plans": "CSD resources",
@@ -99,6 +102,7 @@ ESTATE_JOINS = {
     "ims_segment_access": "IMS segment access",
     "vsam_stores": "VSAM defines",  # #3617: each cluster with its CSD files, AIXs and CICS + batch users
     "db2_tables": "DB2 table access",  # #3618: each table's DECLARE + every statement against it
+    "db2_values": "DB2 table access",  # SET :H = expr: the statements that name no table
 }
 
 
@@ -133,8 +137,14 @@ def _section(field: str, rows: Any, confidence: dict[str, dict[str, Any]]) -> di
     }
 
 
-def _names(row: dict[str, Any], path: str) -> bool:
-    return any(row.get(key) == path for key in _PROGRAM_KEYS)
+def _by_program(rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Each program path -> the rows naming it under any of `_PROGRAM_KEYS`, in join order, a row once per path.
+    Indexed once per join: slicing per program by scanning every row is programs x rows (118 s on DSF, #5142)."""
+    index: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        for path in {v for key in _PROGRAM_KEYS if isinstance(v := row.get(key), str)}:
+            index.setdefault(path, []).append(row)
+    return index
 
 
 class SkeletonExporter:
@@ -153,6 +163,7 @@ class SkeletonExporter:
                 if "language" in inspect.signature(fn).parameters:
                     self._joins[name] = list(self._joins[name]) + list(fn(language="pli"))
             self._interfaces = {**self._interfaces, **ir.program_interfaces(language="pli")}
+        self._by_program = {name: _by_program(rows) for name, rows in self._joins.items()}
 
     def program(self, ef: EngineFile) -> dict[str, Any]:
         path = ef.file_path
@@ -160,7 +171,7 @@ class SkeletonExporter:
             name: _section(field, getattr(ef, attr), self.confidence) for name, (attr, field) in FILE_CHANNELS.items()
         }
         for name, (_, field) in PROGRAM_JOINS.items():
-            rows = [row for row in self._joins[name] if _names(row, path)]
+            rows = self._by_program[name].get(path, [])
             sections[name] = _section(field, rows, self.confidence)
         # #3615: the COMMAREA layout the program receives and the containers it reads / writes.
         # One mapping, not rows: `facts` is the program_interfaces() entry.
@@ -175,6 +186,10 @@ class SkeletonExporter:
                 "program_ids": list(ef.program_ids),
                 "total_loc": ef.total_loc,
                 "copybooks": list(ef.copy_deps),
+                # #4468: every COPY the program reaches, as the engine resolved it (the det translator takes it)
+                **{f"copy_{k}": v for k, v in self.ir.copy_resolution(path).items()},
+                # #4462: the code pages the scan decoded them with (only where the estate declares one)
+                **({"copy_pages": pages} if (pages := self.ir.copy_pages(path)) else {}),
                 "program_id_field_testing": self.confidence.get("program_id", {}).get("status", "untested"),
             },
             "sections": sections,

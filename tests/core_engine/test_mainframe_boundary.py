@@ -14,6 +14,7 @@ first draft of this module.
 """
 
 import pytest
+from _timing import assert_cpu_below
 
 from gitgalaxy.core.mainframe_boundary import BOUNDARY_DIALECTS, extract_boundary
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
@@ -342,12 +343,9 @@ _PATHOLOGICAL = {
 @pytest.mark.parametrize("shape", sorted(_PATHOLOGICAL))
 def test_pathological_input_is_bounded(dialect, shape):
     """No input may take super-linear time: every scan here is a bounded one."""
-    import time
-
     payload = _PATHOLOGICAL[shape]()
-    start = time.perf_counter()
-    extract_boundary(dialect, payload)
-    assert time.perf_counter() - start < 2.0, f"{dialect}/{shape} took too long on {len(payload)} chars"
+    # CPU time, best of 3 (#4477): ~10 ms honest; a quadratic scan of these 40k-char payloads costs many seconds
+    assert_cpu_below(lambda: extract_boundary(dialect, payload), 2.0, what=f"{dialect}/{shape} on {len(payload)} chars")
 
 
 def test_an_unterminated_exec_cics_cannot_scan_the_whole_file():
@@ -415,13 +413,12 @@ JCL_INLINE_CSD = """\
 """
 
 
-def test_csd_extract_dump_reads_transaction_and_program_autoinstall():
-    """A CEDA EXTRACT dump yields the TRANSACTION->PROGRAM edge and the PROGRAM
-    record's autoinstall TRANSID pairing, with GROUP/PROFILE attributes."""
+def test_csd_extract_dump_reads_transaction_and_ignores_program_transid():
+    """A CEDA EXTRACT dump yields the TRANSACTION->PROGRAM edge with GROUP/PROFILE
+    attributes; the PROGRAM record's TRANSID is the remote-DPL mirror, not a route (#4503)."""
     txns = _transactions("csd", CSD_EXTRACT)
     assert txns == [
         {"transid": "CAUP", "program": "COACTUPC", "group": "CARDDEMO", "profile": "DFHCICST", "line": 1},
-        {"transid": "CC00", "program": "COSGN00C", "group": "CARDDEMO", "profile": None, "line": 6},
     ]
 
 
@@ -445,7 +442,6 @@ def test_jcl_inline_dfhcsdup_deck_is_read_and_a_commented_define_is_skipped():
     attrs and SET lines do not interfere); a `*`-commented DEFINE draws nothing."""
     txns = _transactions("jcl", JCL_INLINE_CSD)
     assert txns == [
-        {"transid": "CC00", "program": "COSGN00C", "group": "CARDDEMO", "profile": None, "line": 5},
         {"transid": "CCDM", "program": "COADM00C", "group": "CARDDEMO", "profile": None, "line": 7},
     ]
 
@@ -498,3 +494,36 @@ def test_plain_cics_return_without_transid_is_not_a_routing_site():
     assert _calls("cobol", "       EXEC CICS RETURN END-EXEC.") == []
     browse = [c for c in _calls("cobol", "       EXEC CICS STARTBR FILE('CUST') END-EXEC.") if "TRANSID" in c["verb"]]
     assert browse == []
+
+
+def test_cobol_level_77_is_always_a_root():
+    """A level-77 entry is always a root and nothing nests under it except 88s, even after an open 01."""
+    from gitgalaxy.core.mainframe_boundary import extract_boundary
+
+    src = (
+        "       WORKING-STORAGE SECTION.\n"
+        "       01  OPEN-GROUP.\n"
+        "           05  SUB-ITEM   PIC X.\n"
+        "       77  ROOT-ITEM-1    PIC X.\n"
+        "       88  IS-ROOT        VALUE 'Y'.\n"
+        "       LINKAGE SECTION.\n"
+        "       77  ROOT-ITEM-2    PIC 9.\n"
+    )
+    records = extract_boundary("cobol", src)["records"]
+    assert len(records) == 5
+
+    # 01 OPEN-GROUP
+    assert records[0]["level"] == 1
+    assert records[0]["parent_ordinal"] is None
+    # 05 SUB-ITEM
+    assert records[1]["level"] == 5
+    assert records[1]["parent_ordinal"] == 0
+    # 77 ROOT-ITEM-1
+    assert records[2]["level"] == 77
+    assert records[2]["parent_ordinal"] is None
+    # 88 IS-ROOT
+    assert records[3]["level"] == 88
+    assert records[3]["parent_ordinal"] == 2
+    # 77 ROOT-ITEM-2
+    assert records[4]["level"] == 77
+    assert records[4]["parent_ordinal"] is None

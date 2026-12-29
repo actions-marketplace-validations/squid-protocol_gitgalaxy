@@ -2,6 +2,7 @@ import re
 from unittest.mock import patch
 
 import pytest
+from _timing import assert_cpu_below, assert_scales_linearly
 
 # Adjust this import to match your project structure
 from gitgalaxy.core.prism import Prism, PrismError
@@ -113,6 +114,17 @@ def test_prism_metadata_guard(prism_engine):
     assert "print('Hello')" in result["code_stream"]
     assert "# This is a comment" not in result["code_stream"]
     assert "This is a comment" in result["comment_stream"]
+
+
+def test_prism_shell_shebang_is_a_comment(prism_engine):
+    """#9462: a shell `#!` line is a comment, so its text is not in the code stream."""
+    result = prism_engine.split_streams("#!/bin/sh set -euo pipefail\nrun\n", primary_lang="shell")
+
+    assert "pipefail" not in result["code_stream"]
+    assert "pipefail" in result["comment_stream"]
+    assert "run" in result["code_stream"]
+    assert result["coding_loc"] == 1
+    assert result["code_stream"].split("\n")[1] == "run"  # line numbers stay aligned
 
 
 # ==============================================================================
@@ -281,6 +293,51 @@ def test_prism_positional_abap_quote_inside_string_literal_is_shielded(prism_eng
     assert "trailing comment" in lits
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        '    ri_html->add( |<td class="num" line-num="{ <ls_line>-new_num }"></td>| ).',  # `"` in template text
+        '    rv = |say \\| "hi" \\{ x|.',  # escaped `|` and `{` in template text
+        "    rv = `he said \"hi\"` && 'it''s \"x\"'.",  # backtick string and a doubled-quote text field
+    ],
+)
+def test_prism_positional_abap_quote_inside_a_string_template_is_not_a_comment(prism_engine, line):
+    """A `"` in a `|...|` string template's text (or a `` `...` `` string) is a character, not the inline comment
+    marker: abapGit's `|<td class="num" line-num="{ <ls_diff_line>-new_num }">|` lines were cut at `class=`, losing
+    the hole's field symbol and the statement period."""
+    code, lits = prism_engine._strip_positional_comments(line + ' " real comment', abap_mode=True)
+    assert code.rstrip() == line
+    assert lits.strip() == '" real comment'
+
+
+def test_prism_positional_abap_template_hole_spans_lines(prism_engine):
+    """A template's `{ }` hole is code and may continue onto the next line: a `"` there is a comment again, and the
+    template's text resumes after the hole closes on the later line."""
+    src = (
+        '    lv = |{ is_x-name " first part\n'
+        '            } <b "y">|.\n'
+        '    lv2 = 1. " end\n'
+        "* full-line comment with |\n"
+        "    lv3 = 'a'. \" c"
+    )
+    code, lits = prism_engine._strip_positional_comments(src, abap_mode=True)
+    lines = code.split("\n")
+    assert lines[0].rstrip() == "    lv = |{ is_x-name"
+    assert lines[1].rstrip() == '            } <b "y">|.'
+    assert lines[2].rstrip() == "    lv2 = 1."
+    assert lines[3] == ""
+    assert lines[4].rstrip() == "    lv3 = 'a'."
+    assert "first part" in lits and '" end' in lits and "full-line comment" in lits
+
+
+def test_prism_positional_abap_template_text_does_not_run_past_its_line(prism_engine):
+    """An unclosed `|` (template text can not span lines) does not swallow the next line's comment."""
+    code, lits = prism_engine._strip_positional_comments('    lv = |open "x\n    lv2 = 2. " c', abap_mode=True)
+    assert code.split("\n")[0].rstrip() == '    lv = |open "x'
+    assert code.split("\n")[1].rstrip() == "    lv2 = 2."
+    assert '" c' in lits
+
+
 # ==============================================================================
 # TEST 5: HARDENED PYTHON DOCSTRINGS
 # ==============================================================================
@@ -318,7 +375,7 @@ def test_prism_format_and_xml_bypass(prism_engine):
 # TEST 7: PHP HEREDOC STRINGS
 # ==============================================================================
 def test_prism_php_string_extraction(prism_engine):
-    """Proves PHP Heredoc strings are stripped to the documentation stream."""
+    """Proves PHP Heredoc strings leave the code stream and (#9640) do NOT reach the comment stream: a heredoc is data."""
     prism_engine.languages["php"] = {"lexical_family": "standard_block"}
     prism_engine.PHP_HEREDOC_PATTERN = re.compile(r"<<<[\'\"]?([a-zA-Z0-9_]+)[\'\"]?\n(?:.*\n)*?\s*\1;?", re.M)
 
@@ -327,7 +384,8 @@ def test_prism_php_string_extraction(prism_engine):
 
     assert "<<<EOT" not in res["code_stream"]
     assert '""' in res["code_stream"]
-    assert "Massive Text" in res["comment_stream"]
+    assert "Massive Text" not in res["comment_stream"]
+    assert "comment" in res["comment_stream"]
 
 
 # ==============================================================================
@@ -740,6 +798,45 @@ def test_prism_dash_comment_string_literal_shielding():
     assert "this -- is not a comment" in result["code_stream"]
 
 
+@pytest.mark.parametrize("level", [0, 1, 2, 3])
+def test_prism_lua_leveled_long_comment_is_stripped_9449(level):
+    """#9449: a multi-line `--[=*[ ... ]=*]` comment is comment text; only a same-level closer ends it."""
+    from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS
+    from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+
+    real_prism = Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS)
+    eq = "=" * level
+    src = f"local a = 1\n--[{eq}[\nSECRET_BODY ]] \n]{eq}]\nlocal b = 2\n"
+    if level == 0:
+        src = "local a = 1\n--[[\nSECRET_BODY\n]]\nlocal b = 2\n"
+    result = real_prism.split_streams(src, "lua")
+    assert "SECRET_BODY" not in result["code_stream"]
+    assert "SECRET_BODY" in result["comment_stream"]
+    assert result["code_stream"].count("\n") == src.count("\n")
+    assert "local b = 2" in result["code_stream"]
+
+
+def test_prism_lua_leveled_comment_edges_9449():
+    from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS
+    from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+
+    real_prism = Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS)
+    # after code on the same line, and a shorter closer inside a deeper comment
+    after = real_prism.split_streams("local a = 1 --[=[\nBODY\n]=]\nlocal b = 2\n", "lua")
+    assert "BODY" not in after["code_stream"] and "local a = 1" in after["code_stream"]
+    short = real_prism.split_streams("--[==[\n]=] BODY\n]==]\nx = 1\n", "lua")
+    assert "BODY" not in short["code_stream"]
+    # an opener inside a string is not a comment
+    quoted = real_prism.split_streams("local s = '--[==[ '\nCODE_LINE()\n", "lua")
+    assert "CODE_LINE" in quoted["code_stream"]
+    # an unclosed opener falls back to a line comment; the next line stays code
+    unclosed = real_prism.split_streams("--[=[ never closed\nCODE_LINE()\n", "lua")
+    assert "CODE_LINE" in unclosed["code_stream"]
+    # long comments do not nest: text after the first same-level closer is code again
+    nested = real_prism.split_streams("--[=[ a --[=[ b ]=] CODE_LINE() ]=]\n", "lua")
+    assert "CODE_LINE" in nested["code_stream"]
+
+
 def test_prism_haskell_and_powershell_string_literal_shielding():
     """
     Extends the #621 shielding guard to the other two new families:
@@ -840,8 +937,6 @@ def test_prism_real_family_patterns_are_redos_immune():
     pathological payload. This does, using the same "must resolve well
     under a generous timeout" bar as test_prism_suppression_regex_bomb.
     """
-    import time
-
     from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS
     from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 
@@ -864,10 +959,12 @@ def test_prism_real_family_patterns_are_redos_immune():
         "scheme": "#| " * 5000 + "unterminated",
     }
     for lang, payload in poison_cases.items():
-        start = time.perf_counter()
-        real_prism.split_streams(payload, lang)
-        duration = time.perf_counter() - start
-        assert duration < 2.0, f"{lang}: real family pattern took {duration:.2f}s on a pathological payload"
+        # CPU time, best of 3 (#4477): ~10 ms honest, catastrophic backtracking is minutes
+        assert_cpu_below(
+            lambda payload=payload, lang=lang: real_prism.split_streams(payload, lang),
+            2.0,
+            what=f"{lang}: real family pattern on a pathological payload",
+        )
 
 
 # ==============================================================================
@@ -912,9 +1009,6 @@ def test_prism_inline_suppression_extraction(prism_engine):
 # ==============================================================================
 # TEST 11: THE SUPPRESSION REGEX BOMB (Memory / ReDoS Exhaustion)
 # ==============================================================================
-import time
-
-
 def test_prism_suppression_regex_bomb(prism_engine):
     """
     DEVIOUS EDGE CASE: An attacker uploads a file with 100,000 inline suppressions
@@ -924,14 +1018,18 @@ def test_prism_suppression_regex_bomb(prism_engine):
     # Generate a massive file with 100,000 suppression tags
     massive_content = "// galaxyscope:ignore everything \n" * 100000
 
-    start_time = time.time()
     result = prism_engine.split_streams(massive_content, primary_lang="javascript")
-    duration = time.time() - start_time
-
     mitigations = result.get("mitigations", [])
 
-    # Assert it processed the 100k tags in under 1 second (proving O(N) linear time)
-    assert duration < 1.0, f"Suppression regex triggered ReDoS! Took {duration}s"
+    # Proving O(N) as a SCALING RATIO of CPU time (#4477), not a wall-clock bound that measures the runner:
+    # 4x the tags must cost ~4x (linear), nowhere near 16x (quadratic / backtracking).
+    assert_scales_linearly(
+        lambda n: prism_engine.split_streams("// galaxyscope:ignore everything \n" * n, primary_lang="javascript"),
+        150_000,
+        600_000,
+        repeats=3,
+        what="suppression tags",
+    )
 
     # Assert the array handled the mass allocation without dropping data
     assert len(mitigations) == 100000, "Failed to allocate massive mitigation array."
@@ -1092,10 +1190,8 @@ def test_prism_single_line_delimiter_pattern_redos_immune():
 
     real_prism = Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS)
     poison = "x" * 80000 + "#" * 20000
-    start = time.time()
-    real_prism.split_streams(poison, "python")
-    duration = time.time() - start
-    assert duration < 2.0, f"line_exclusive delimiter pattern shows non-linear scaling: {duration}s"
+    # CPU time, best of 3 (#4477): ~10 ms honest, catastrophic backtracking is minutes
+    assert_cpu_below(lambda: real_prism.split_streams(poison, "python"), 2.0, what="line_exclusive delimiter pattern")
 
 
 # ==============================================================================
@@ -1256,10 +1352,8 @@ def test_prism_recursive_block_lisp_redos_immunity():
 
     real_prism = Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS)
     poison = "#| " * 20000 + "unterminated"
-    start = time.time()
-    real_prism.split_streams(poison, "scheme")
-    duration = time.time() - start
-    assert duration < 2.0, f"recursive_block_lisp took {duration:.2f}s on a pathological unterminated payload"
+    # CPU time, best of 3 (#4477): ~10 ms honest, catastrophic backtracking is minutes
+    assert_cpu_below(lambda: real_prism.split_streams(poison, "scheme"), 2.0, what="recursive_block_lisp")
 
 
 def test_prism_assembly_strips_c_style_block_comments(prism_engine):
@@ -1308,6 +1402,63 @@ def test_prism_assembly_block_comment_shields_string_literals(prism_engine):
     assert "real_func:" in res["code_stream"]
 
 
+def test_prism_assembly_gas_slash_comments_leave_the_code_stream(prism_engine):
+    """GAS (arm / aarch64, any `.S` file): `//` at a line start or after a complete statement is a comment; a `//`
+    inside a string stays code. 2,476 such comments reached the code stream on language-crucible v1.9.0."""
+    src = '.globl f\n// header: call me\nf:  mov x0, x1   // and copy\n  .ascii "a // b"\n  ret\n'
+    res = prism_engine.split_streams(src, primary_lang="assembly")
+    assert "header" not in res["code_stream"] and "and copy" not in res["code_stream"]
+    assert "mov x0, x1" in res["code_stream"] and '"a // b"' in res["code_stream"]
+    assert "// header: call me" in res["comment_stream"] and "// and copy" in res["comment_stream"]
+
+
+def _real_prism() -> Prism:
+    """The engine's own Prism (the `prism_engine` fixture's reduced config has no `;` / `#` delimiters)."""
+    from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS
+    from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+
+    return Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS)
+
+
+def test_prism_assembly_nasm_slash_is_signed_division():
+    """NASM / YASM: `//` is signed division and `;` the comment, so a NASM file keeps every `//` as code."""
+    src = "bits 16\nsection .text\n  mov ax, a // b ; real comment\n"
+    res = _real_prism().split_streams(src, primary_lang="assembly")
+    assert "mov ax, a // b" in res["code_stream"]
+    assert "; real comment" in res["comment_stream"]
+
+
+@pytest.mark.parametrize(
+    ("src", "kept"),
+    [
+        ("  mov ax, a // b\n", "a // b"),  # unknown dialect: only a line-start `//` is a comment
+        (".text\n  .word a, // b\n", "a, // b"),  # after a comma: an operand position, never a comment
+        (".text\n  .word a + // b\n", "a + // b"),  # after an operator
+    ],
+)
+def test_prism_assembly_slash_between_operands_stays_code(prism_engine, src, kept):
+    assert kept in prism_engine.split_streams(src, primary_lang="assembly")["code_stream"]
+
+
+def test_prism_assembly_apostrophe_in_prose_does_not_hide_a_block_comment(prism_engine):
+    """An assembly string never spans lines: an apostrophe in a `;` comment or a gas `'c` constant used to pair with
+    a quote lines later (the shared SHIELD_PATTERN) and hide the `/* */` blocks between (ape.S
+    `testb $1/*don't ignore*/,8(%di)`)."""
+    src = "; don't\nmovb $'A, %al\n/* call me */\ntestb $1/*don't ignore*/,8(%di)\n; it's\n"
+    res = prism_engine.split_streams(src, primary_lang="assembly")
+    assert "call me" not in res["code_stream"] and "ignore" not in res["code_stream"]
+    assert "testb $1" in res["code_stream"] and ",8(%di)" in res["code_stream"]
+
+
+def test_prism_assembly_positional_stream_holds_every_comment_kind():
+    src = ".text\n/* blk\n   two */\nf: ret // done\n  nop ; semi\n"
+    pos = _real_prism().split_positional_comment_stream(src, "assembly").split("\n")
+    assert len(pos) == len(src.split("\n"))
+    assert pos[1] == "/* blk" and pos[2] == "two */"
+    assert pos[3] == "// done" and pos[4] == "; semi"
+    assert pos[0] == ""
+
+
 def test_prism_assembly_block_comment_redos_immunity():
     """ReDoS check: an adversarial payload with a `/*` opener and no closing `*/` must
     resolve well under the generous timeout used throughout this suite -- same
@@ -1318,7 +1469,5 @@ def test_prism_assembly_block_comment_redos_immunity():
 
     real_prism = Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS)
     poison = "/* " + ("a" * 50000) + "\nreal_func:\n\tret\n"
-    start = time.time()
-    real_prism.split_streams(poison, "assembly")
-    duration = time.time() - start
-    assert duration < 2.0, f"assembly block-comment stripping took {duration:.2f}s on an unterminated payload"
+    # CPU time, best of 3 (#4477): ~10 ms honest, catastrophic backtracking is minutes
+    assert_cpu_below(lambda: real_prism.split_streams(poison, "assembly"), 2.0, what="assembly block-comment stripping")

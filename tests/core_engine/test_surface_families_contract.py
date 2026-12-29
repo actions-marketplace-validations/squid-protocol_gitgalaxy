@@ -144,6 +144,12 @@ def test_new_tier_columns_do_not_collide_with_existing_file_data_columns():
         "ownership_entropy",
         "silo_risk",
         "raw_churn_freq",
+        "change_entropy",
+        "commits_365d",
+        "commits_90d",
+        "days_since_last_change",
+        "authors_365d",
+        "top_author_share_365d",
         "popularity",
         "import_count",
         "internal_dependency_links",
@@ -166,8 +172,6 @@ def test_new_tier_columns_do_not_collide_with_existing_file_data_columns():
         "dependency_density",
         "encapsulation_ratio",
         "author",
-        "ai_threat_class",
-        "ai_threat_confidence",
         "func_z_max",
         "func_z_mean",
         "func_z_median",
@@ -177,8 +181,6 @@ def test_new_tier_columns_do_not_collide_with_existing_file_data_columns():
         "file_fingerprint",
         "ecosystem_baseline",
         "repo_z_score",
-        "ai_threat_score",
-        "is_malware",
         "has_credentials",
         "binary_anomaly",
         "obfuscation_flag",
@@ -202,7 +204,7 @@ def test_new_tier_columns_do_not_collide_with_existing_file_data_columns():
 
 def test_family_count_and_member_totals_match_the_reconciled_design():
     """Pins the reconciliation performed for gitgalaxy#2994: 22 families
-    covering 63 of SIGNAL_SCHEMA's 97 names, the remaining 34 exempt. A
+    covering 62 of SIGNAL_SCHEMA's 98 names, the remaining 36 exempt. A
     change to either number is a deliberate edit to the taxonomy, not an
     accident -- update this pin alongside the map.
 
@@ -212,8 +214,16 @@ def test_family_count_and_member_totals_match_the_reconciled_design():
     over api + that sink rather than a raw sensor count.
 
     97 -> 98 / 63 -> 64 (#3084): system_config_mutation joined SIGNAL_SCHEMA
-    as a raw domain sensor and the mutation family."""
+    as a raw domain sensor and the mutation family.
+
+    98 -> 97 / 64 -> 63 (#4111): feature_flags (no detector in any language)
+    left SIGNAL_SCHEMA and the debt family.
+
+    63 -> 62 / 34 -> 35 (#4548): pointers (a dereference count) left the memory family for exempt.
+
+    97 -> 98 / 35 -> 36 (#8862): short_circuit joined SIGNAL_SCHEMA beside branch (boolean operators split out of
+    branch), and is exempt as a structural-shape leaf like branch."""
     assert len(SIGNAL_SCHEMA) == 98, f"SIGNAL_SCHEMA grew/shrank ({len(SIGNAL_SCHEMA)}); re-reconcile the tier map"
     assert len(SURFACE_FAMILIES) == 22
-    assert len(_all_family_members()) == 64
-    assert len(SURFACE_FAMILY_EXEMPT) == 34
+    assert len(_all_family_members()) == 62
+    assert len(SURFACE_FAMILY_EXEMPT) == 36

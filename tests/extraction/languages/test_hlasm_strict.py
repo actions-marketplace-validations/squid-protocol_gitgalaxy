@@ -32,16 +32,19 @@ from pathlib import Path
 
 import pytest
 
+from gitgalaxy.core.detector import StructuralExtractor
 from gitgalaxy.core.prism import Prism
 from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS
 from gitgalaxy.standards.language_lens import LanguageDetector
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS, LENS_CONFIG
+from gitgalaxy.standards.language_standards._lazy_re import is_pattern  # #3914: rules compile lazily
 
 _LANGUAGES_DIR = str(Path(__file__).resolve().parent)
 if _LANGUAGES_DIR not in sys.path:
     sys.path.insert(0, _LANGUAGES_DIR)
 
 from _strict_harness import assert_redos_immune  # noqa: E402 # type: ignore
+from _timing import assert_cpu_below  # noqa: E402
 
 HLASM = LANGUAGE_DEFINITIONS["hlasm"]
 HLASM_RULES = HLASM["rules"]
@@ -173,6 +176,8 @@ _HLASM_SIMPLE_CASES = [
     ("auth_middleware", "         RACROUTE REQUEST=AUTH,CLASS='FACILITY'", "         MVC   RACROUTED,=C'X'"),
     ("auth_middleware", "         EXEC CICS SIGNON USERID(USER1)", "SIGNONFL DS    C"),
     ("ipc_rpc_bridges", "         LINK  EP=NEXTPGM", "         LR    2,3"),
+    ("ipc_rpc_bridges", "         LINKX EP=NEXTPGM", "         LINKXX EP=NEXTPGM"),
+    ("ipc_rpc_bridges", "         XCTLX EP=NEXTPGM", "         XCTLXX EP=NEXTPGM"),
     ("ipc_rpc_bridges", "         EXEC CICS XCTL PROGRAM('NEXTPGM')", None),
 ]
 
@@ -233,7 +238,7 @@ def test_hlasm_schema_completeness():
     baseline = set(_BASELINE_KEYS)
     missing = baseline - set(HLASM_RULES)
     assert not missing, f"hlasm rules dict is missing baseline keys entirely (not even None): {missing}"
-    extra = set(HLASM_RULES) - baseline - {"_visibility_export_list"}
+    extra = set(HLASM_RULES) - baseline - {"_visibility_export_list", "_calls_out_file_pass"}
     assert extra == set(), f"unexpected non-baseline keys: {extra}"
 
 
@@ -321,6 +326,84 @@ def test_asm_extension_with_masm_equ_stays_assembly():
     assert lang == "assembly", f"MASM file with EQU must keep resolving to assembly (got {lang!r})"  # noqa: S101
 
 
+# #7064: ARM armasm shares MACRO..MEND and LTORG with HLASM; `.mac` is NASM / MASM / troff macro files as often as HLASM.
+_ARMASM64 = (
+    "        TTL  arm64 helpers\n"
+    "        MACRO\n"
+    "        LEAF_ENTRY $name\n"
+    "        AREA |.text|,ALIGN=2,CODE,READONLY\n"
+    "$name\n"
+    "        MEND\n"
+    "        LEAF_ENTRY GcProbe\n"
+    "        stp fp, lr, [sp, #-16]!\n"
+    "        ldr x0, =GcProbeData\n"
+    "        add x1, x0, #8\n"
+    "        cbz x1, done\n"
+    "        bl  RhpGcPoll\n"
+    "        ldp fp, lr, [sp], #16\n"
+    "        ret\n"
+    "        LTORG\n"
+    "        END\n"
+)
+_HLASM_MACRO_ONLY = "         MACRO\n&NAME    ASMWAIT &B\n         STIMER WAIT,BINTVL=&B\n         MEND\n"
+_HLASM_MACRO_CRLF = "    MACRO\r\n    MAC &VAR,&VAR2\r\n    LR &VAR,R2\r\n    MEND\r\n"
+_HLASM_CONDASM = "&N       SETA  3\n.LOOP    AIF   (&N EQ 0).DONE\n.DONE    ANOP\n"
+_NASM_MAC = "; nasm macros\n%macro  proc 1\n%1:\n  push ebp\n%endmacro\n"
+_MASM_MAC = "PUSHALL MACRO\n   push ax\n   push bx\nENDM\n\nPOPALL macro\n  pop bx\nendm\n"
+_DSP_MAC = '; DSP\nname "emu"\nGPR a,b,c\nmacs a, b, c, d\nEND\n'
+_TROFF_MAC = '.\\" troff macros\n.de PP\n.sp .5v\n.ne 2\n..\n.de SH\n.sp 1\n.ft B\n..\n'
+
+
+def test_armasm_mend_and_ltorg_do_not_lock_hlasm():
+    assert not HLASM["internal_discriminator"].search(_ARMASM64)
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus("src/arm64/GcProbe.asm", _ARMASM64)[0] == "assembly"
+
+
+@pytest.mark.parametrize("text", [_HLASM_MACRO_ONLY, _HLASM_MACRO_CRLF, _HLASM_CONDASM])
+def test_hlasm_macro_members_still_prove_hlasm_without_csect(text):
+    assert HLASM["internal_discriminator"].search(text)
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus("lib/MEMBER.asm", text)[0] == "hlasm"
+    assert detector.focus("maclib/MEMBER.mac", text)[0] == "hlasm"
+
+
+@pytest.mark.parametrize("text", [_NASM_MAC, _MASM_MAC, _DSP_MAC])
+def test_mac_files_with_no_hlasm_evidence_are_not_hlasm(text):
+    assert ".mac" in HLASM["extensions_needing_discriminator"]
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus("macros/other.mac", text)[0] != "hlasm"
+
+
+@pytest.mark.parametrize("path", ["dos/INCLUDE/MACROS.MAC", "share/doc/usd/21.troff/m.mac", "src/Troff.mac"])
+@pytest.mark.parametrize("text", [_NASM_MAC, _MASM_MAC, _TROFF_MAC])
+def test_uppercase_and_troff_mac_files_are_not_hlasm(path, text):
+    # #7064: MS-DOS `.MAC` (uppercase) and troff `.mac` were labelled hlasm in the corpus DB.
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus(path, text)[0] != "hlasm"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["PAYR.ASM/ACCTPGM", "apps/sys1.maclib/GETIT", "export/USER.PROD.ASM/WORK/MEMB1"],
+)
+@pytest.mark.parametrize("text", [_REAL_MEMBER, _HLASM_MACRO_ONLY, _HLASM_EQU_COPYBOOK])
+def test_extensionless_pds_members_under_asm_and_maclib_route_hlasm(path, text):
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus(path, text)[0] == "hlasm"
+
+
+def test_extensionless_member_outside_a_library_directory_is_not_claimed():
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus("src/ACCTPGM", _REAL_MEMBER)[0] != "hlasm"
+
+
+@pytest.mark.parametrize("text", ["Notes on the build\nrun it twice.\n", _NASM_MAC])
+def test_extensionless_non_hlasm_text_in_a_library_directory_is_not_claimed(text):
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus("PAYR.ASM/README", text)[0] != "hlasm"
+
+
 # ==============================================================================
 # TEST 4: LEXICAL-FAMILY SANITY (Step 4 item 8), through the real Prism
 # ==============================================================================
@@ -371,7 +454,7 @@ def test_hlasm_debt_rules_fire_on_the_comment_stream():
 # TEST 5: REALISTIC-FORM & BOUNDARY AUDIT (Rules 9/10/15/18)
 # ==============================================================================
 def test_hlasm_counts_on_the_real_member_are_exact():
-    counts = {k: len(list(HLASM_RULES[k].finditer(_REAL_MEMBER))) for k, v in HLASM_RULES.items() if v is not None}
+    counts = {k: len(list(HLASM_RULES[k].finditer(_REAL_MEMBER))) for k, v in HLASM_RULES.items() if is_pattern(v)}
     assert counts["func_start"] == 2  # ACCTPGM CSECT + SUBRTN RSECT
     assert counts["class_start"] == 1  # WSAREA DSECT
     assert counts["branch"] == 2  # BE + BCT; BALR/BR are structural
@@ -406,14 +489,15 @@ def test_hlasm_remarks_after_operands_do_not_fire_rules():
     assert not HLASM_RULES["concurrency"].search(line2)
 
 
-def test_hlasm_exec_cics_alternations_do_fire_mid_line():
-    # The one deliberate exception to statement anchoring: the CICS/SQL
-    # command surface matches at the translator level wherever it appears --
-    # which is also why a danger phrase inside a C'...' literal counts
-    # (gitgalaxy#2535; the rosetta shell's string decoy pins the same fact).
+def test_hlasm_exec_cics_inside_a_quoted_operand_does_not_fire():
+    # Owner 2026-11-29/30 reversed gitgalaxy#2535 (strings counted by design): `EXEC` counts only in operation
+    # position, so a danger phrase inside a C'...' literal is text, not a command.
     lit = "DECOY    DC    C'EXEC CICS ABEND decoy text'\n"
-    assert HLASM_RULES["high_risk_execution"].search(lit)
-    assert HLASM_RULES["panics_and_aborts"].search(lit), "EXEC CICS ABEND is the #2878 termination dual"
+    assert not HLASM_RULES["high_risk_execution"].search(lit)
+    assert not HLASM_RULES["panics_and_aborts"].search(lit)
+    stmt = "         EXEC CICS ABEND ABCODE('X')\n"
+    assert HLASM_RULES["high_risk_execution"].search(stmt)
+    assert HLASM_RULES["panics_and_aborts"].search(stmt), "EXEC CICS ABEND is the #2878 termination dual"
 
 
 def test_hlasm_abend_dual_is_deliberate():
@@ -472,7 +556,7 @@ def test_hlasm_lowercase_source_still_matches():
 # ==============================================================================
 def test_hlasm_caret_anchored_rules_all_set_multiline_flag():
     for key, pattern in HLASM_RULES.items():
-        if pattern is None or not isinstance(pattern, re.Pattern):
+        if pattern is None or not is_pattern(pattern):
             continue
         if "^" in pattern.pattern.replace("[^", ""):
             assert pattern.flags & re.M, f"hlasm {key!r} uses '^' without re.M"
@@ -574,7 +658,7 @@ def test_hlasm_dsect_is_class_start_not_func_start():
 
 def test_hlasm_calls_out_strict():
     """
-    Epic #3264: Asserts that HLASM extracts targets from =V() constants only.
+    Epic #3264 / #7063: calls_out names the callee of `=V(name)`, the CALL macro and `LINK`/`XCTL EP=`.
     """
     hlasm = LANGUAGE_DEFINITIONS["hlasm"]
     calls_out = hlasm["rules"]["calls_out"]
@@ -592,3 +676,391 @@ def test_hlasm_calls_out_strict():
     # 3. ReDoS Scale Testing
     payload = "=V(" + ("A" * 10000) + ")"
     assert_redos_immune(calls_out, payload)
+    for payload in (
+        "         LINK  " + "A," * 5000 + "EP=",
+        "         LINKX " + "A," * 5000 + "EP=",
+        "         ATTACHX " + "A" * 10000,
+        "         LINK  " + "A" * 10000,
+        "         CALL  " + "A" * 10000,
+        " " * 10000 + "CALL X",
+        "N" * 10000 + " CALL",
+    ):
+        assert_redos_immune(calls_out, payload)
+
+
+_CALLS_OUT_FORMS = [
+    # (source, expected callees)
+    ("         CALL  PAYCALC", ["PAYCALC"]),
+    ("         CALL  PAYCALC,(PARMS,RESULT),VL", ["PAYCALC"]),
+    ("MYLAB    CALL  PAYCALC,MF=(E,PLIST)", ["PAYCALC"]),
+    ("         call  paycalc,(parms)", ["paycalc"]),
+    ("         CALL  @SUB#1,(P)", ["@SUB#1"]),
+    ("         LINK  EP=PAYCALC", ["PAYCALC"]),
+    ("         LINK  EP=PAYCALC,PARAM=(PARMS),VL=1", ["PAYCALC"]),
+    ("         LINK  PARAM=(A,B),EP=PAYCALC", ["PAYCALC"]),
+    ("LNK      LINK  EP=PAYCALC,SF=(E,LIST)", ["PAYCALC"]),
+    ("         XCTL  EP=NEXTPGM", ["NEXTPGM"]),
+    ("         xctl  ep=nextpgm,param=(x)", ["nextpgm"]),
+    ("         XCTL  (2,12),EP=NEXTPGM", ["NEXTPGM"]),
+    # all three forms in one member, in source order
+    (
+        "         L     15,=V(SUBA)\n         CALL  SUBB\n         LINK  EP=SUBC\n         XCTL  EP=SUBD\n",
+        ["SUBA", "SUBB", "SUBC", "SUBD"],
+    ),
+    ("         LOAD  EP=BPX1GLG", ["BPX1GLG"]),
+    ("         LOAD  EP=PAYCALC,ERRET=NOLOAD", ["PAYCALC"]),
+    ("         LOAD  ERRET=NOLOAD,EP=PAYCALC", ["PAYCALC"]),
+    ("LD       load  ep=paycalc", ["paycalc"]),
+    ("         ATTACH EP=SUBTASK,ECB=ECB1", ["SUBTASK"]),
+    ("         ATTACH ECB=ECB1,EP=SUBTASK", ["SUBTASK"]),
+    ("         LOAD  DE=DIRENT", []),
+    ("         LOAD  EPLOC=NAMEFLD", []),
+    ("         LOAD  (2)", []),
+    ("         ATTACH EPLOC=NAMEFLD,ECB=ECB1", []),
+    ("         DELETE EP=PAYCALC", []),
+    ("         LOADX EP=PAYCALC", []),
+    # #7064: the extended (31-bit / AR-mode) forms name their callee like the base forms
+    ("         ATTACHX EP=SUBTASK", ["SUBTASK"]),
+    ("         ATTACHX ECB=ECB1,EP=SUBTASK", ["SUBTASK"]),
+    ("         attachx ep=subtask,ecb=ecb1", ["subtask"]),
+    ("         ATTACHX EPLOC=NAMEFLD,ECB=ECB1", []),
+    ("         LINKX EP=PAYCALC", ["PAYCALC"]),
+    ("         LINKX EP=PAYCALC,PARAM=(PARMS),VL=1", ["PAYCALC"]),
+    ("         LINKX PARAM=(A,B),EP=PAYCALC", ["PAYCALC"]),
+    ("LNK      linkx ep=paycalc,sf=(e,list)", ["paycalc"]),
+    ("         XCTLX EP=NEXTPGM", ["NEXTPGM"]),
+    ("         XCTLX (2,12),EP=NEXTPGM", ["NEXTPGM"]),
+    ("         xctlx ep=nextpgm,param=(x)", ["nextpgm"]),
+    ("         LINKX EPLOC=NAMEFLD", []),
+    ("         LINKX DE=DIRENT", []),
+    ("         XCTLX (2,12),EPLOC=NAMEFLD", []),
+    ("         LINKXX EP=PAYCALC", []),
+    ("         XCTLXX EP=NEXTPGM", []),
+    ("         LINKY EP=PAYCALC", []),
+    ("         DELETEX EP=PAYCALC", []),
+    ("* LOAD  EP=PAYCALC", []),
+    ("         MVC   WSNAME,=C'LOAD  EP=PAYCALC'", []),
+    # --- near-misses that name no literal program ---
+    ("         CALL  (15)", []),
+    ("         CALL  (15),(PARMS)", []),
+    ("         CALL  &TARGET", []),
+    ("         CALL  =V(X)", ["X"]),  # the V-constant is still its own form
+    ("         LINK  EPLOC=NAMEFLD", []),
+    ("         LINK  EPLOC=NAMEFLD,PARAM=(P)", []),
+    ("         LINK  SF=L", []),
+    ("         LINK  DE=DIRENT", []),
+    ("         XCTL  (2,12),EPLOC=NAMEFLD", []),
+    ("         LINK  XEP=PAYCALC", []),
+    # not an operation field: a remark, a comment line, a keyword operand, a longer mnemonic
+    ("* CALL  PAYCALC", []),
+    ("         MVC   WSNAME,=C'CALL  PAYCALC'", []),
+    ("               CALL=PAYCALC", []),
+    ("         CALLX PAYCALC", []),
+    ("         BAL   14,PAYCALC", []),
+    ("         BASR  14,15", []),
+    # macro-level CICS LINK has no EP= operand
+    ("         DFHPC TYPE=LINK,PROGRAM=PAYCALC", []),
+    ("         EXEC CICS LINK PROGRAM('PAYCALC')", []),
+]
+
+
+@pytest.mark.parametrize(("source", "expected"), _CALLS_OUT_FORMS)
+def test_hlasm_calls_out_forms(source, expected):
+    """#7063: one case per call form, the whole near-miss class beside it."""
+    calls_out = LANGUAGE_DEFINITIONS["hlasm"]["rules"]["calls_out"]
+    assert calls_out.findall(source) == expected
+
+
+def test_hlasm_calls_out_is_not_the_assembly_profile():
+    """#7063: the x86/ARM `assembly` profile gains no call edge from the HLASM macro forms."""
+    assert (
+        LANGUAGE_DEFINITIONS["assembly"]["rules"].get("calls_out")
+        != LANGUAGE_DEFINITIONS["hlasm"]["rules"]["calls_out"]
+    )
+
+
+# ==============================================================================
+# #7063: LINK / XCTL EPLOC=field through an in-file DC CL8'name' (`_calls_out_file_pass`)
+# The `calls_out` regex cannot see the constant (the literal shield blanks it), so a whole-segment pass resolves it.
+# Driven through `StructuralExtractor.splice()`, the path a scan takes.
+# ==============================================================================
+
+
+def _eploc_units(code: str) -> dict[str, list[str]]:
+    functions = StructuralExtractor("hlasm", LANGUAGE_DEFINITIONS).splice(code, "")["functions"]
+    return {f["name"]: f["calls_out_to"] for f in functions}
+
+
+def _eploc_calls(code: str, unit: str = "MAIN") -> list[str]:
+    return _eploc_units(code)[unit]
+
+
+def _eploc_program(*lines: str, dc: str = "PGMFLD   DC    CL8'PAYCALC'") -> str:
+    return "\n".join(["MAIN     CSECT", *lines, dc, "         END"]) + "\n"
+
+
+@pytest.mark.parametrize("verb", ["LINK", "XCTL", "link", "xctl", "LINKX", "XCTLX", "linkx"])
+def test_eploc_names_the_constant_eploc_program(verb):
+    assert _eploc_calls(_eploc_program(f"         {verb}  EPLOC=PGMFLD")) == ["PAYCALC"]
+
+
+@pytest.mark.parametrize("verb", ["LOAD", "load", "ATTACH", "ATTACHX", "attachx"])
+def test_eploc_names_the_constant_for_load_and_attach(verb):
+    # #7100: the same field-through-constant form as LINK/XCTL
+    assert _eploc_calls(_eploc_program(f"         {verb}  EPLOC=PGMFLD,ECB=ECB1")) == ["PAYCALC"]
+    assert _eploc_calls(_eploc_program(f"         {verb}  ERRET=NOLOAD,EPLOC=PGMFLD")) == ["PAYCALC"]
+
+
+@pytest.mark.parametrize(
+    "stmt",
+    [
+        "         LOAD  DE=PGMFLD",
+        "         LOAD  EPLOC=(2)",
+        "         ATTACH EPLOC=(2),ECB=ECB1",
+        "         LOAD  EPLOC=OTHERFLD",
+        "* LOAD  EPLOC=PGMFLD",
+        "         MVC   WSNAME,=C'LOAD  EPLOC=PGMFLD'",
+    ],
+)
+def test_load_attach_eploc_negatives(stmt):
+    assert _eploc_calls(_eploc_program(stmt)) == []
+
+
+@pytest.mark.parametrize(
+    "operands",
+    [
+        "EPLOC=PGMFLD,PARAM=(PARMS),VL=1",
+        "PARAM=(A,B),EPLOC=PGMFLD",
+        "EPLOC=PGMFLD,SF=(E,LIST)",
+        "(2,12),EPLOC=PGMFLD",
+        "eploc=pgmfld",
+    ],
+)
+def test_eploc_among_other_operands(operands):
+    assert _eploc_calls(_eploc_program(f"         LINK  {operands}")) == ["PAYCALC"]
+
+
+@pytest.mark.parametrize(
+    ("dc", "expected"),
+    [
+        ("PGMFLD   DC    CL8'PAYCALC'", ["PAYCALC"]),
+        ("PGMFLD   DC    CL8'A'", ["A"]),
+        ("PGMFLD   DC    CL8'@SUB#1'", ["@SUB#1"]),
+        ("PGMFLD   DC    C'PAYCALC '", ["PAYCALC"]),
+        ("PGMFLD   DC    CL8'PAYCALC '", ["PAYCALC"]),
+        ("pgmfld   dc    cl8'paycalc'", ["paycalc"]),
+        # not an 8-byte program name
+        ("PGMFLD   DC    CL8' '", []),
+        ("PGMFLD   DC    CL8'PAY CALC'", []),
+        ("PGMFLD   DC    CL8'1ABC'", []),
+        ("PGMFLD   DC    C'PAYCALC'", []),
+        ("PGMFLD   DC    CL5'PAYCALC'", []),
+        ("PGMFLD   DC    CL8'PAY''CAL'", []),
+        ("PGMFLD   DC    A(PAYCALC)", []),
+        ("PGMFLD   DS    CL8", []),
+        ("         DC    CL8'PAYCALC'", []),
+    ],
+)
+def test_the_constant_forms(dc, expected):
+    assert _eploc_calls(_eploc_program("         LINK  EPLOC=PGMFLD", dc=dc)) == expected
+
+
+def test_the_constant_may_come_before_the_use_or_in_another_csect():
+    before = "PGMFLD   DC    CL8'PAYCALC'\nMAIN     CSECT\n         LINK  EPLOC=PGMFLD\n         END\n"
+    assert _eploc_calls(before) == ["PAYCALC"]
+    split = "MAIN     CSECT\n         XCTL  EPLOC=PGMFLD\nDATA     CSECT\nPGMFLD   DC    CL8'NEXTPGM'\n         END\n"
+    units = _eploc_units(split)
+    assert units["MAIN"] == ["NEXTPGM"] and units["DATA"] == []
+
+
+def test_a_field_defined_twice_is_ambiguous_unless_the_names_agree():
+    clash = _eploc_program("         LINK  EPLOC=PGMFLD", dc="PGMFLD   DC    CL8'ONE'\nPGMFLD   DC    CL8'TWO'")
+    assert _eploc_calls(clash) == []
+    same = _eploc_program("         LINK  EPLOC=PGMFLD", dc="PGMFLD   DC    CL8'ONE'\nPGMFLD   DC    CL8'ONE'")
+    assert _eploc_calls(same) == ["ONE"]
+    # character constants are case-sensitive: `one` is another name than `ONE`
+    case = _eploc_program("         LINK  EPLOC=PGMFLD", dc="PGMFLD   DC    CL8'ONE'\nPGMFLD   DC    CL8'one'")
+    assert _eploc_calls(case) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "         LINK  EPLOC=(2)",
+        "         LINK  EPLOC=NOFIELD",
+        "         LINK  EPLOC=PGMFLDX",
+        "         LINK  EP=",
+        "         LINK  XEPLOC=PGMFLD",
+        "* LINK EPLOC=PGMFLD",
+        "         MVC   WSNAME,=C'LINK EPLOC=PGMFLD'",
+        "         LINK  SF=L",
+        "         DFHPC TYPE=LINK,PROGRAM=PAYCALC",
+    ],
+)
+def test_near_misses_add_no_edge(line):
+    assert _eploc_calls(_eploc_program(line)) == []
+
+
+def test_eploc_keeps_the_other_forms_and_adds_no_duplicate():
+    code = _eploc_program(
+        "         L     15,=V(SUBA)",
+        "         LINK  EP=PAYCALC",
+        "         LINK  EPLOC=PGMFLD",
+        "         XCTL  EPLOC=PGMFLD",
+    )
+    assert _eploc_calls(code) == ["SUBA", "PAYCALC"]
+
+
+def test_the_edge_belongs_to_the_unit_that_links():
+    code = "ONE      CSECT\n         LINK  EPLOC=F\nTWO      CSECT\n         BR    14\nF        DC    CL8'PGMX'\n         END\n"
+    units = _eploc_units(code)
+    assert units["ONE"] == ["PGMX"] and units["TWO"] == []
+
+
+def test_a_language_without_the_pass_is_unchanged():
+    assert "_calls_out_file_pass" not in LANGUAGE_DEFINITIONS["assembly"]["rules"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "MAIN     CSECT\n         LINK  " + "A," * 5000 + "EPLOC=X\n",
+        "MAIN     CSECT\n         LINK  " + "A" * 10000 + "\n",
+        "MAIN     CSECT\n" + "X" * 10000 + "  DC  CL8'" + "A" * 8 + "'\n",
+        "MAIN     CSECT\n" + "F        DC    CL8'ABCDEFGH'\n" * 2000 + "         LINK  EPLOC=F\n",
+        "MAIN     CSECT\n" + "         LINK  EPLOC=" + "N" * 10000 + "\n",
+    ],
+)
+def test_eploc_scan_is_redos_immune(payload):
+    assert_cpu_below(lambda: _eploc_units(payload), 5.0, what="EPLOC scan")
+
+
+_NASM_DIRECTIVE_LINES = [
+    "%macro  proc 1",
+    "%define BUF 16",
+    "%include 'inc.mac'",
+    "%ifdef DEBUG",
+    "%assign n 1",
+    "%rep 3",
+    "%1:",
+]
+
+
+@pytest.mark.parametrize("path", ["macros/nasm.mac", "dos/NASM.MAC", "std/macros.Mac"])
+@pytest.mark.parametrize("line", _NASM_DIRECTIVE_LINES)
+@pytest.mark.parametrize("case", [str.lower, str.upper])
+def test_nasm_mac_files_route_to_no_mainframe_language(path, line, case):
+    # #7064: NASM `%` directives matched easytrieve's `%name` macro-call branch.
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    text = "; nasm\n" + case(line) + "\n  push ebp\n"
+    assert detector.focus(path, text)[0] not in {"hlasm", "easytrieve"}
+
+
+_FOREIGN_MAC_BODIES = {
+    "troff-de": ".de AB\n.ie \\n(.$ .nr x 1\n.el .nr x 0\n.sp\n..\n.TH FOO 1\n.SH NAME\nfoo \\- bar\n",
+    "troff-nr": '.\\" macro file\n.de PP\n.sp .5v\n.ne 2\n..\n.nr PS 10\n.ds CH foo\n',
+    "dsp": "{ DSP macros }\n#define FOO 1\nmacro_loop: MOV R0, R1\n  ADD R1, R2\n",
+    "masm": "MYMAC MACRO a,b\n  mov ax,a\n  mov bx,b\n  ENDM\n",
+}
+
+
+@pytest.mark.parametrize("path", ["lib/foreign.mac", "DOS/FOREIGN.MAC"])
+@pytest.mark.parametrize("body", list(_FOREIGN_MAC_BODIES.values()), ids=list(_FOREIGN_MAC_BODIES))
+def test_foreign_mac_files_are_not_claimed_by_easytrieve_hlasm_or_plaintext(path, body):
+    # #7100: NASM / troff `.mac` landed in easytrieve and DSP `.mac` in plaintext; MASM and DSP have no owner.
+    detector = LanguageDetector(LANGUAGE_DEFINITIONS, {})
+    assert detector.focus(path, body)[0] not in {"hlasm", "easytrieve", "plaintext"}
+
+
+# #7064: debt markers count on a full-line comment only; operand text is not debt.
+_DEBT_COMMENTS = [
+    ("planned_debt", "* TODO: widen the field\n"),
+    ("planned_debt", "*  todo widen\n"),
+    ("planned_debt", ".* TODO macro comment\n"),
+    ("fragile_debt", "* HACK: self-modifying length byte\n"),
+    ("fragile_debt", "* fixme later\n"),
+    ("fragile_debt", ".* XXX revisit\n"),
+    ("fragile_debt", "*XXX\n"),
+]
+_DEBT_OPERANDS = [
+    "MSG      DC    CL20'RETURN CODE xxx'\n",
+    "T1       DS    CL3'xxx'\n",
+    "         LR    1,1          MESSAGE xxx\n",
+    "         LOAD  EP=BPX1GLG   STUB LOADER\n",
+    "         LR    1,1          TODO later\n",
+    "LABEL    DS    0H\n",
+]
+
+
+@pytest.mark.parametrize(("key", "text"), _DEBT_COMMENTS)
+def test_hlasm_debt_fires_on_a_full_line_comment(key, text):
+    other = "fragile_debt" if key == "planned_debt" else "planned_debt"
+    assert len(HLASM_RULES[key].findall(text + text)) == 2
+    assert not HLASM_RULES[other].search(text)
+
+
+@pytest.mark.parametrize("text", _DEBT_OPERANDS)
+def test_hlasm_debt_ignores_operand_text(text):
+    assert not HLASM_RULES["planned_debt"].search(text)
+    assert not HLASM_RULES["fragile_debt"].search(text)
+
+
+_IMS_DBD_MEMBER = (
+    "* KEEP DATABASE\n"
+    "         DBD    NAME=HKEPDB,ACCESS=(HDAM,VSAM)\n"
+    "         SEGM   NAME=KEEP,BYTES=40\n"
+    "         DBDGEN\n"
+    "         FINISH\n"
+    "         END\n"
+)
+_IMS_PSB_MEMBER = (
+    "         PCB    TYPE=DB,DBDNAME=HKEPDB,PROCOPT=G,KEYLEN=16\n"
+    "         SENSEG NAME=KEEP\n"
+    "         PSBGEN PSBNAME=HKEPPSB,LANG=COBOL\n"
+    "         END\n"
+)
+
+
+@pytest.mark.parametrize("member", [_IMS_DBD_MEMBER, _IMS_PSB_MEMBER, _IMS_PSB_MEMBER.replace("PSBGEN", "psbgen")])
+def test_an_ims_generation_member_named_asm_resolves_to_hlasm(member):
+    # #7065 (HKEP): a DBD / PSB source has no CSECT or USING; PSBGEN / DBDGEN alone prove it is HLASM.
+    lang, _conf, _family = LanguageDetector(LANGUAGE_DEFINITIONS, {}).focus("asm/HKEPPSB.asm", member)
+    assert lang == "hlasm", f"an IMS generation member named .asm must resolve to hlasm (got {lang!r})"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "* PSBGEN is only named in this comment\n",
+        "section .text\n; DBDGEN\nglobal _start\n_start:\n    mov eax, 1\n",
+        "section .data\nmsg db 'PSBGEN here', 0\n",
+    ],
+)
+def test_psbgen_outside_the_operation_field_is_not_hlasm_evidence(text):
+    assert not HLASM["internal_discriminator"].search(text)
+
+
+def test_hlasm_debt_marker_must_be_on_the_comment_line():
+    # the marker on the next statement, or a `*` that is not in column 1
+    assert not HLASM_RULES["fragile_debt"].search("* note\nX DC CL3'xxx'\n")
+    assert not HLASM_RULES["fragile_debt"].search("   * HACK\n")
+
+
+# #9422: the remarks field (after the first blank outside quotes) is a comment for every EXEC rule, not just
+# ssr_boundaries. Owner 2026-11-29/30 (#2535 reversed): a quoted operand does not count either.
+_EXEC_REMARK_RULES = {
+    "events": "EXEC CICS SIGNAL EVENT(E1)",
+    "listeners": "EXEC CICS RECEIVE INTO(X)",
+    "serialization_parsing": "EXEC CICS TRANSFORM DATATOXML",
+    "ui_framework": "EXEC CICS SEND MAP('M')",
+    "memory_alloc": "EXEC CICS GETMAIN SET(P)",
+}
+
+
+@pytest.mark.parametrize(("rule", "stmt"), sorted(_EXEC_REMARK_RULES.items()))
+def test_hlasm_exec_rule_counts_in_operation_not_in_remarks(rule: str, stmt: str):
+    pat = LANGUAGE_DEFINITIONS["hlasm"]["rules"][rule]
+    assert len(pat.findall(f"         {stmt}\n")) == 1
+    assert len(pat.findall(f"         LR    R1,R2      {stmt}\n")) == 0
+    assert len(pat.findall(f"         WTO   'a b'   {stmt}\n")) == 0
+    assert len(pat.findall(f"         MVC   OUT,=C'{stmt}'\n")) == 0

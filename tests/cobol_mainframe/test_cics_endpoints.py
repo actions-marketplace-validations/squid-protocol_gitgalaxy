@@ -18,7 +18,8 @@ from unittest.mock import patch
 import pytest
 
 import gitgalaxy.cobol_refractor_controller as refractor
-from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir, scan_to_db
+from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir
+from scan_server import scan_to_db
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_transaction_forge import CicsForge, java_type, load_skeletons
 from gitgalaxy.tools.cobol_to_java.java_target import target_from_dict
 
@@ -182,14 +183,14 @@ def test_a_transaction_becomes_an_endpoint_and_a_link_target_takes_the_commarea(
 
     acct = (src / "controller/AcctinqController.java").read_text(encoding="utf-8")
     assert '@PostMapping("/link")' in acct and "LINK at cbl/MENU.cbl:8" in acct
-    assert "public ResponseEntity<AcctCommarea> link(@RequestBody AcctCommarea request)" in acct
-    dto = (src / "dto/contract/AcctCommarea.java").read_text(encoding="utf-8")
+    assert "public ResponseEntity<AcctinqDfhcommarea> link(@RequestBody AcctinqDfhcommarea request)" in acct
+    dto = (src / "dto/contract/AcctinqDfhcommarea.java").read_text(encoding="utf-8")
     assert "// CA-ACCT-ID: PIC 9(11), offset 0, 11 bytes (cpy/ACCTCOM.cpy)" in dto
     assert "private Long caAcctId;" in dto and "private BigDecimal caBalance;" in dto
     assert "private String caName;" in dto and "filler" not in dto.lower().split("*/")[1]
     assert "as passed by LINK at cbl/MENU.cbl:8" in dto
     service = (src / "service/AcctinqService.java").read_text(encoding="utf-8")
-    assert "public AcctCommarea handleLink(AcctCommarea request) {" in service
+    assert "public AcctinqDfhcommarea handleLink(AcctinqDfhcommarea request) {" in service
 
     chan = (src / "controller/ChanpgmController.java").read_text(encoding="utf-8")
     assert "ResponseEntity<ChanpgmChannelOut> transactionCHAN(@RequestBody ChanpgmChannelIn request)" in chan
@@ -200,9 +201,23 @@ def test_a_transaction_becomes_an_endpoint_and_a_link_target_takes_the_commarea(
     menu_service = (src / "service/MenuService.java").read_text(encoding="utf-8")
     assert "public void runTask(CicsTask task) {" in menu_service
     assert "import com.gitgalaxy.modernized.cics.CicsTask;" in menu_service
-    assert "public void runTask" not in service  # ACCTINQ is only LINKed to: no transaction, no task
+    # #4004: ACCTINQ is only LINKed to -- no transaction, but a runTask the harness drives at its LINK level
+    assert "public void runTask(CicsTask task) {" in service and "LINK / XCTL level (#4004)" in service
     task = (src / "cics/CicsTask.java").read_text(encoding="utf-8")
-    assert "public void returnTransid(String transid, Object commarea)" in task and "public void xctl(" in task
+    assert "public void returnTransid(String transid, Object commarea)" in task and "public String xctl(" in task
+    # #4009: what the CICS crucible compares -- SEND TEXT's LENGTH and options, RECEIVE MAP as an event,
+    # and EIBCALEN beside the DTO (a short or long COMMAREA), both on a task and on RETURN ... LENGTH
+    assert "public void sendText(String text, int length, String... options)" in task
+    assert "public <T> Optional<T> receive(String map, String mapset, Class<T> type)" in task
+    assert 'event("RECEIVE-MAP", "map", map, "mapset", mapset, "resp",' in task
+    assert "public void returnTransid(String transid, Object commarea, Integer length)" in task
+    assert "Integer eibcalen, Map<String, Object> received)" in task and "public Integer eibcalen()" in task
+    # #4001: SEND MAP carries the mapset, options, and the symbolic map's other subfields (A, C, H, L)
+    assert (
+        "public void sendMap(String map, String mapset, Object screen, MapSubfields subfields, String... options)"
+        in task
+    )
+    assert "public static final class MapSubfields" in task and "public MapSubfields cursor(String field)" in task
 
     assert not (src / "controller/BatchController.java").exists()  # batch: the generic path, unchanged
     audit = (src.parents[5] / "java_migration_audit.txt").read_text(encoding="utf-8")
@@ -212,8 +227,8 @@ def test_a_transaction_becomes_an_endpoint_and_a_link_target_takes_the_commarea(
 
 def test_the_target_style_reaches_the_cics_dtos(scanned, tmp_path):
     _, src = _java(scanned, tmp_path, {"java": {"data_classes": "plain", "dto_style": "record"}})
-    dto = (src / "dto/contract/AcctCommarea.java").read_text(encoding="utf-8")
-    assert "public record AcctCommarea(" in dto and "lombok" not in dto
+    dto = (src / "dto/contract/AcctinqDfhcommarea.java").read_text(encoding="utf-8")
+    assert "public record AcctinqDfhcommarea(" in dto and "lombok" not in dto
     acct = (src / "controller/AcctinqController.java").read_text(encoding="utf-8")
     assert "public AcctinqController(AcctinqService acctinqService)" in acct
 
@@ -248,3 +263,25 @@ def test_one_dto_serves_every_program_passed_the_same_copybook_record():
     assert [forge.programs[k].commarea_dto for k in ("P1", "P2", "P3")] == ["SharedArea", "SharedArea", "SharedArea2"]
     shared = forge.dto_sources()["SharedArea"]
     assert "The COMMAREA P1 receives" in shared and "The COMMAREA P2 receives" in shared
+
+
+def test_a_called_programs_dto_is_named_after_its_own_dfhcommarea_not_the_callers_record():
+    # the callee only knows its own LINKAGE: the caller's WS-CA must not name the callee's contract DTO (the
+    # hc-abend-link crucible's hand-written overlay for HCSUB takes HcsubDfhcommarea)
+    fld = [{"name": "CA-X", "pic": "X(4)", "class": "X", "offset": 0, "bytes": 4, "file": "c.cpy"}]
+    linked = _skeleton("HCSUB.cbl", "HCMAIN.cbl", fld)
+    linked["sections"]["interface"]["facts"]["commarea"].update(record="WS-CA", declared_record="DFHCOMMAREA")
+    returned = _skeleton("HXATTR.cbl", "HXATTR.cbl", fld)  # RETURN TRANSID to itself: no LINK / XCTL source
+    returned["sections"]["interface"]["facts"]["commarea"].update(
+        record="WS-CA", sources=[{"caller": "HXATTR.cbl", "line": 1, "verb": "RETURN"}])  # fmt: skip
+    forge = CicsForge({"HCSUB": linked, "HXATTR": returned}, "com.acme", target_from_dict({}))
+    assert forge.programs["HCSUB"].commarea_dto == "HcsubDfhcommarea"
+    assert forge.programs["HXATTR"].commarea_dto == "HxattrWsCa"  # not called: the record it carries keeps its name
+
+
+def test_the_engine_names_the_declared_dfhcommarea_only_for_a_linked_callee(scanned):
+    _, db = scanned
+    interfaces = load_galaxy_ir(db).program_interfaces()
+    acct = interfaces["cbl/ACCTINQ.cbl"]["commarea"]
+    assert acct["basis"] == "caller_record" and acct["record"] == "ACCT-COMMAREA"  # the caller's layout stands
+    assert acct["declared_record"] == "DFHCOMMAREA"  # ... under the callee's own name

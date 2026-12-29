@@ -1,0 +1,2499 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "cbsa-acctctrl",
+ "survivors": [
+  {
+   "id": "e94b87d534",
+   "op": "LIT",
+   "line": 42,
+   "before": "public static final String COBOLRT_VERSION = \"0.1.0\";",
+   "after": "public static final String COBOLRT_VERSION = \"X.1.0\";",
+   "verdict": "equivalent",
+   "reason": "COBOLRT_VERSION is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "54294298d3",
+   "op": "LIT",
+   "line": 46,
+   "before": "\"MDAwMDAwMDAwMDAwMDA=\"));",
+   "after": "\"XDAwMDAwMDAwMDAwMDA=\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of ACCOUNT-KY: only REQUIRED-SORT-CODE (bytes 0..5) is read, after MOVE SORTCODE TO REQUIRED-SORT-CODE writes all six; the changed byte is overwritten before anything reads it"
+  },
+  {
+   "id": "dfd6818a88",
+   "op": "LIT",
+   "line": 47,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.OPT, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"IBM037\", CobolProfile.ZonedataMode.PFD);",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.OPT, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"XBM037\", CobolProfile.ZonedataMode.PFD);",
+   "verdict": "equivalent",
+   "reason": "the service's static PROFILE constant is declared and never read, so its value reaches no output",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "13193e9289",
+   "op": "LIT",
+   "line": 54,
+   "before": "\"KzAwMDAwMDAw\"));",
+   "after": "\"XzAwMDAwMDAw\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "a9a7471b6c",
+   "op": "LIT",
+   "line": 56,
+   "before": "\"ICAgIDAwMDAwMCAgIA==\"));",
+   "after": "\"XCAgIDAwMDAwMCAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "6881d56f78",
+   "op": "LIT",
+   "line": 58,
+   "before": "\"ICAgICAg\"));",
+   "after": "\"XCAgICAg\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "df4d86c8d2",
+   "op": "LIT",
+   "line": 62,
+   "before": "\"AAA=\"));",
+   "after": "\"XAA=\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "b6e6082640",
+   "op": "LIT",
+   "line": 70,
+   "before": "\"MDAwMDAwMDAwMDAwMDAwMA==\"));",
+   "after": "\"XDAwMDAwMDAwMDAwMDAwMA==\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "34b7dbfc88",
+   "op": "LIT",
+   "line": 74,
+   "before": "\"AAAAAA==\"));",
+   "after": "\"XAAAAA==\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "808cc5f1ff",
+   "op": "LIT",
+   "line": 78,
+   "before": "\"ICAgICAgICAAAAAAAAAAAAAAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAAAAAAAAAAAAAAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of SQLCA: the SELECT's SQLCODE is stored before SQLCODE is tested; the program reads no other SQLCA byte (SQLCODE at 12..15), and the SQLCODE image is overwritten by every SELECT"
+  },
+  {
+   "id": "e98b295758",
+   "op": "LIT",
+   "line": 82,
+   "before": "\"ICAgICAg\"));",
+   "after": "\"XCAgICAg\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of HV-ACCOUNT-SORTCODE: MOVE REQUIRED-SORT-CODE TO HV-ACCOUNT-SORTCODE writes all six bytes before the SELECT reads them"
+  },
+  {
+   "id": "4aef9177a6",
+   "op": "LIT",
+   "line": 84,
+   "before": "\"AAAAAAAAAAw=\"));",
+   "after": "\"XAAAAAAAAAw=\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "c96165bf95",
+   "op": "LIT",
+   "line": 86,
+   "before": "\"ICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "21452abfaa",
+   "op": "LIT",
+   "line": 88,
+   "before": "\"ICAuICAuICAgIA==\"));",
+   "after": "\"XCAuICAuICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "7848607340",
+   "op": "LIT",
+   "line": 90,
+   "before": "\"MDAwMDAw\"));",
+   "after": "\"XDAwMDAw\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "27f4c9b428",
+   "op": "LIT",
+   "line": 94,
+   "before": "\"AAAAAAAAAAwwMDAwICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgKzAwMDAwMDAwKzAwMDAwMDAwKzAwMDAwMDAwICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XAAAAAAAAAwwMDAwICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgKzAwMDAwMDAwKzAwMDAwMDAwKzAwMDAwMDAwICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "915839e0d6",
+   "op": "LIT",
+   "line": 95,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "c0338bd6d4",
+   "op": "LIT",
+   "line": 96,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of a working-storage item the PROCEDURE DIVISION never reads before writing (SQLCODE-DISPLAY is written, never read or compared; the retry, timestamp, abend and key items are not referenced on any path a scenario takes), so an image byte cannot show"
+  },
+  {
+   "id": "b57330a8d3",
+   "op": "LIT",
+   "line": 100,
+   "before": "\"ICAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwICAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "after": "\"XCAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAgIDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwICAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of DFHCOMMAREA: the 98-byte record is wholly overwritten by the incoming COMMAREA copy (the harness always passes the area) and a task without a COMMAREA returns none, and the image bytes past the record are never addressed, so an image byte cannot show"
+  },
+  {
+   "id": "61b96d5ba5",
+   "op": "LIT",
+   "line": 101,
+   "before": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of DFHCOMMAREA: the 98-byte record is wholly overwritten by the incoming COMMAREA copy (the harness always passes the area) and a task without a COMMAREA returns none, and the image bytes past the record are never addressed, so an image byte cannot show"
+  },
+  {
+   "id": "084694c40c",
+   "op": "LIT",
+   "line": 102,
+   "before": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of DFHCOMMAREA: the 98-byte record is wholly overwritten by the incoming COMMAREA copy (the harness always passes the area) and a task without a COMMAREA returns none, and the image bytes past the record are never addressed, so an image byte cannot show"
+  },
+  {
+   "id": "3784f53af3",
+   "op": "LIT",
+   "line": 103,
+   "before": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of DFHCOMMAREA: the 98-byte record is wholly overwritten by the incoming COMMAREA copy (the harness always passes the area) and a task without a COMMAREA returns none, and the image bytes past the record are never addressed, so an image byte cannot show"
+  },
+  {
+   "id": "d7357ae943",
+   "op": "LIT",
+   "line": 104,
+   "before": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of DFHCOMMAREA: the 98-byte record is wholly overwritten by the incoming COMMAREA copy (the harness always passes the area) and a task without a COMMAREA returns none, and the image bytes past the record are never addressed, so an image byte cannot show"
+  },
+  {
+   "id": "5554320463",
+   "op": "LIT",
+   "line": 105,
+   "before": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",",
+   "verdict": "equivalent",
+   "reason": "IMAGE of DFHCOMMAREA: the 98-byte record is wholly overwritten by the incoming COMMAREA copy (the harness always passes the area) and a task without a COMMAREA returns none, and the image bytes past the record are never addressed, so an image byte cannot show"
+  },
+  {
+   "id": "d2118d8efc",
+   "op": "LIT",
+   "line": 106,
+   "before": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"));",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\"));",
+   "verdict": "equivalent",
+   "reason": "IMAGE of DFHCOMMAREA: the 98-byte record is wholly overwritten by the incoming COMMAREA copy (the harness always passes the area) and a task without a COMMAREA returns none, and the image bytes past the record are never addressed, so an image byte cannot show"
+  },
+  {
+   "id": "e2ef6371dc",
+   "op": "LIT",
+   "line": 108,
+   "before": "\"AAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "after": "\"XAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (only EIBCALEN is stored by the generated scaffolding, never read) or RETURN-CODE; neither image is compared (DFHEIBLK and GG-RETURN-CODE are not outputs), so an image byte cannot show"
+  },
+  {
+   "id": "49b51aefe6",
+   "op": "CON",
+   "line": 142,
+   "before": "private final Field f4_REQUIRED_SORT_CODE = Field.zoned(s_ACCOUNT_KY, 0, 6, 0, false, false, false);",
+   "after": "private final Field f4_REQUIRED_SORT_CODE = Field.zoned(s_ACCOUNT_KY, 1, 6, 0, false, false, false);",
+   "verdict": "equivalent",
+   "reason": "REQUIRED-SORT-CODE is written by MOVE SORTCODE and read back only through this same field, so a shifted offset moves both the write and the read to the same bytes and the HV-ACCOUNT-SORTCODE value is unchanged"
+  },
+  {
+   "id": "1660ec045a",
+   "op": "CON",
+   "line": 143,
+   "before": "private final Field f9_SQLCODE_DISPLAY = Field.zoned(s_SQLCODE_DISPLAY, 0, 8, 0, true, true, true);",
+   "after": "private final Field f9_SQLCODE_DISPLAY = Field.zoned(s_SQLCODE_DISPLAY, 0, 8, 1, true, true, true);",
+   "verdict": "equivalent",
+   "reason": "SQLCODE-DISPLAY is written on the failure path and never read or compared; SQLCODE is only compared with ZERO, and the stored SQLCODE keeps its value through a different width or scale of the same field read back by itself"
+  },
+  {
+   "id": "a524c5800d",
+   "op": "CON",
+   "line": 144,
+   "before": "private final Field f33_SQLCA = Field.group(s_SQLCA, 0, 136);",
+   "after": "private final Field f33_SQLCA = Field.group(s_SQLCA, 0, 137);",
+   "verdict": "equivalent",
+   "reason": "f33_SQLCA is the SQLCA group handed to DetSql, which addresses SQLCODE by its own field; the group's declared length is never used"
+  },
+  {
+   "id": "ff991ace29",
+   "op": "CON",
+   "line": 145,
+   "before": "private final Field f36_SQLCODE = Field.binary(s_SQLCA, 12, 9, 0, true, true);",
+   "after": "private final Field f36_SQLCODE = Field.binary(s_SQLCA, 12, 9, 1, true, true);",
+   "verdict": "equivalent",
+   "reason": "SQLCODE-DISPLAY is written on the failure path and never read or compared; SQLCODE is only compared with ZERO, and the stored SQLCODE keeps its value through a different width or scale of the same field read back by itself"
+  },
+  {
+   "id": "1ddfb21811",
+   "op": "CON",
+   "line": 148,
+   "before": "private final Field f57_WS_U_TIME = Field.packed(s_WS_U_TIME, 0, 15, 0, true);",
+   "after": "private final Field f57_WS_U_TIME = Field.packed(s_WS_U_TIME, 1, 15, 0, true);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "54883f3e90",
+   "op": "CON",
+   "line": 148,
+   "before": "private final Field f57_WS_U_TIME = Field.packed(s_WS_U_TIME, 0, 15, 0, true);",
+   "after": "private final Field f57_WS_U_TIME = Field.packed(s_WS_U_TIME, 0, 15, 1, true);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "e1b90d721c",
+   "op": "CON",
+   "line": 148,
+   "before": "private final Field f57_WS_U_TIME = Field.packed(s_WS_U_TIME, 0, 15, 0, true);",
+   "after": "private final Field f57_WS_U_TIME = Field.packed(s_WS_U_TIME, 0, 16, 0, true);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "583419d54c",
+   "op": "CON",
+   "line": 149,
+   "before": "private final Field f58_WS_ORIG_DATE = Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false);",
+   "after": "private final Field f58_WS_ORIG_DATE = Field.alphanumeric(s_WS_ORIG_DATE, 1, 10, false);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "c1e5d76ee4",
+   "op": "CON",
+   "line": 149,
+   "before": "private final Field f58_WS_ORIG_DATE = Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false);",
+   "after": "private final Field f58_WS_ORIG_DATE = Field.alphanumeric(s_WS_ORIG_DATE, 0, 11, false);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "20a2796db3",
+   "op": "CON",
+   "line": 150,
+   "before": "private final Field f72_WS_TIME_NOW = Field.zoned(s_WS_TIME_DATA, 0, 6, 0, false, false, false);",
+   "after": "private final Field f72_WS_TIME_NOW = Field.zoned(s_WS_TIME_DATA, 0, 7, 0, false, false, false);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "c75c22409b",
+   "op": "CON",
+   "line": 150,
+   "before": "private final Field f72_WS_TIME_NOW = Field.zoned(s_WS_TIME_DATA, 0, 6, 0, false, false, false);",
+   "after": "private final Field f72_WS_TIME_NOW = Field.zoned(s_WS_TIME_DATA, 0, 6, 1, false, false, false);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "d40f9c3f33",
+   "op": "CON",
+   "line": 150,
+   "before": "private final Field f72_WS_TIME_NOW = Field.zoned(s_WS_TIME_DATA, 0, 6, 0, false, false, false);",
+   "after": "private final Field f72_WS_TIME_NOW = Field.zoned(s_WS_TIME_DATA, 1, 6, 0, false, false, false);",
+   "verdict": "unreachable",
+   "reason": "WS-U-TIME / WS-ORIG-DATE / WS-TIME-NOW are used only in POPULATE-TIME-DATE, which no paragraph PERFORMs (the program's flow is P010 -> GET-NUMBER-OF-ACCOUNTS-DB2 -> GET-ME-OUT-OF-HERE)"
+  },
+  {
+   "id": "34ee24f88b",
+   "op": "CON",
+   "line": 152,
+   "before": "private final Field f93_DFHCOMMAREA = Field.group(s_DFHCOMMAREA, 0, 98);",
+   "after": "private final Field f93_DFHCOMMAREA = Field.group(s_DFHCOMMAREA, 0, 99);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "fc3d199032",
+   "op": "CON",
+   "line": 154,
+   "before": "private final Field f102_ACCOUNT_CONTROL_SUCCESS_FLAG = Field.alphanumeric(s_DFHCOMMAREA, 44, 1, false);",
+   "after": "private final Field f102_ACCOUNT_CONTROL_SUCCESS_FLAG = Field.alphanumeric(s_DFHCOMMAREA, 44, 2, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "28247e0c4d",
+   "op": "CON",
+   "line": 155,
+   "before": "private final Field f112_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f112_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "589e90897e",
+   "op": "CON",
+   "line": 155,
+   "before": "private final Field f112_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f112_EIBTIME = Field.packed(s_DFHEIBLK, 0, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "94a00cfd07",
+   "op": "CON",
+   "line": 155,
+   "before": "private final Field f112_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f112_EIBTIME = Field.packed(s_DFHEIBLK, 1, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "34725edacb",
+   "op": "CON",
+   "line": 156,
+   "before": "private final Field f113_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f113_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "5303f872b5",
+   "op": "CON",
+   "line": 156,
+   "before": "private final Field f113_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f113_EIBDATE = Field.packed(s_DFHEIBLK, 4, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "d724406b11",
+   "op": "CON",
+   "line": 156,
+   "before": "private final Field f113_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f113_EIBDATE = Field.packed(s_DFHEIBLK, 5, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "d0f61912ae",
+   "op": "CON",
+   "line": 157,
+   "before": "private final Field f114_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);",
+   "after": "private final Field f114_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 9, 4, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "d8c6e4806c",
+   "op": "CON",
+   "line": 157,
+   "before": "private final Field f114_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);",
+   "after": "private final Field f114_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 5, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "29b4d19b25",
+   "op": "CON",
+   "line": 158,
+   "before": "private final Field f115_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f115_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "2eedfc1256",
+   "op": "CON",
+   "line": 158,
+   "before": "private final Field f115_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f115_EIBTASKN = Field.packed(s_DFHEIBLK, 13, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "4bf04c6a9b",
+   "op": "CON",
+   "line": 158,
+   "before": "private final Field f115_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f115_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "7b0850606d",
+   "op": "CON",
+   "line": 159,
+   "before": "private final Field f116_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false);",
+   "after": "private final Field f116_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 5, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "f3cf0b9d05",
+   "op": "CON",
+   "line": 159,
+   "before": "private final Field f116_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false);",
+   "after": "private final Field f116_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 17, 4, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "9bda22bed7",
+   "op": "CON",
+   "line": 160,
+   "before": "private final Field f119_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 4, 0, true, false);",
+   "after": "private final Field f119_EIBCALEN = Field.binary(s_DFHEIBLK, 25, 4, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "aa43d6b00f",
+   "op": "CON",
+   "line": 160,
+   "before": "private final Field f119_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 4, 0, true, false);",
+   "after": "private final Field f119_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 5, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "8f1039edc5",
+   "op": "CON",
+   "line": 161,
+   "before": "private final Field f143_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f143_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 1, 4, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "bbb0b6eca0",
+   "op": "CON",
+   "line": 161,
+   "before": "private final Field f143_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f143_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "e354e4661c",
+   "op": "CON",
+   "line": 161,
+   "before": "private final Field f143_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f143_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 5, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "field layout of an item that is either a record byte the program never addresses (EIB fields: ACCTCTRL references no EIB field; GG-RETURN-CODE is never referenced) or the flag byte whose extra length writes a space into byte 45, which INITIALIZE had already blanked and nothing reads before the COMMAREA returns"
+  },
+  {
+   "id": "2cc5fefbec",
+   "op": "CON",
+   "line": 166,
+   "before": "Cobol.putBinary(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 8, 0, true, false), f55_HV_NUMBER_OF_ACCOUNTS);",
+   "after": "Cobol.putBinary(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 9, 0, true, false), f55_HV_NUMBER_OF_ACCOUNTS);",
+   "verdict": "equivalent",
+   "reason": "pack_f55_HV_NUMBER_OF_ACCOUNTS writes the field into its bytes just before DetSql.into overwrites those four bytes with the COUNT(*), and the field is read only after unpack; 8 or 9 digits is the same four bytes",
+   "tried": [
+    "runtime-identical"
+   ]
+  },
+  {
+   "id": "3977479f66",
+   "op": "DEL",
+   "line": 166,
+   "before": "Cobol.putBinary(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 8, 0, true, false), f55_HV_NUMBER_OF_ACCOUNTS);",
+   "after": "/* Cobol.putBinary(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 8, 0, true, false), f55_HV_NUMBER_OF_ACCOUNTS); */",
+   "verdict": "equivalent",
+   "reason": "the packed bytes are already zero, the field's value (image X'00000000', field set to 0 by initialState), and DetSql.into overwrites them before unpack reads them; the field is read only when the SELECT returned a row",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "b69de6ce61",
+   "op": "CON",
+   "line": 166,
+   "before": "Cobol.putBinary(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 8, 0, true, false), f55_HV_NUMBER_OF_ACCOUNTS);",
+   "after": "Cobol.putBinary(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 8, 1, true, false), f55_HV_NUMBER_OF_ACCOUNTS);",
+   "verdict": "equivalent",
+   "reason": "pack_f55_HV_NUMBER_OF_ACCOUNTS writes the field into its bytes just before DetSql.into overwrites those four bytes with the COUNT(*), so the scale of that first write is never seen",
+   "tried": [
+    "runtime-identical"
+   ]
+  },
+  {
+   "id": "d6df23b054",
+   "op": "CON",
+   "line": 167,
+   "before": "return Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 8, 0, true, false);",
+   "after": "return Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 9, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "the SELECT stores into the four-byte binary with 9 digits instead of 8; a count of 10^8 or more wraps at 10^8 into the 8-digit NUMBER-OF-ACCOUNTS on the MOVE either way",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "c2ed39621d",
+   "op": "CON",
+   "line": 172,
+   "before": "f55_HV_NUMBER_OF_ACCOUNTS = Cobol.num(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 8, 0, true, false), CS).longValue();",
+   "after": "f55_HV_NUMBER_OF_ACCOUNTS = Cobol.num(Field.binary(s_HV_NUMBER_OF_ACCOUNTS, 0, 9, 0, true, false), CS).longValue();",
+   "verdict": "equivalent",
+   "reason": "unpack with 9 digits instead of 8 reads the same four bytes; a count of 10^8 or more wraps at 10^8 into the 8-digit NUMBER-OF-ACCOUNTS on the MOVE either way",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "a4ee863486",
+   "op": "DEL",
+   "line": 174,
+   "before": "Cobol.putText(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), f58_WS_ORIG_DATE, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), f58_WS_ORIG_DATE, CS); */",
+   "verdict": "unreachable",
+   "reason": "This mutant drops line 174 inside pack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "b7576cc0e0",
+   "op": "CON",
+   "line": 174,
+   "before": "Cobol.putText(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), f58_WS_ORIG_DATE, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_WS_ORIG_DATE, 0, 11, false), f58_WS_ORIG_DATE, CS);",
+   "verdict": "unreachable",
+   "reason": "This mutant shifts a constant in line 174 inside pack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "f66872afe7",
+   "op": "CON",
+   "line": 174,
+   "before": "Cobol.putText(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), f58_WS_ORIG_DATE, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_WS_ORIG_DATE, 1, 10, false), f58_WS_ORIG_DATE, CS);",
+   "verdict": "unreachable",
+   "reason": "This mutant shifts a constant in line 174 inside pack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "9d387114ec",
+   "op": "CON",
+   "line": 175,
+   "before": "return Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false);",
+   "after": "return Field.alphanumeric(s_WS_ORIG_DATE, 0, 11, false);",
+   "verdict": "unreachable",
+   "reason": "This mutant shifts a constant in line 175 inside pack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "fb0281ba80",
+   "op": "CON",
+   "line": 175,
+   "before": "return Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false);",
+   "after": "return Field.alphanumeric(s_WS_ORIG_DATE, 1, 10, false);",
+   "verdict": "unreachable",
+   "reason": "This mutant shifts a constant in line 175 inside pack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "210ce3b833",
+   "op": "DEL",
+   "line": 180,
+   "before": "f58_WS_ORIG_DATE = Cobol.text(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), CS);",
+   "after": "/* f58_WS_ORIG_DATE = Cobol.text(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), CS); */",
+   "verdict": "unreachable",
+   "reason": "This mutant drops line 180 inside unpack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "3d719e12f3",
+   "op": "CON",
+   "line": 180,
+   "before": "f58_WS_ORIG_DATE = Cobol.text(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), CS);",
+   "after": "f58_WS_ORIG_DATE = Cobol.text(Field.alphanumeric(s_WS_ORIG_DATE, 0, 11, false), CS);",
+   "verdict": "unreachable",
+   "reason": "This mutant shifts a constant in line 180 inside unpack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "b00e9a7325",
+   "op": "CON",
+   "line": 180,
+   "before": "f58_WS_ORIG_DATE = Cobol.text(Field.alphanumeric(s_WS_ORIG_DATE, 0, 10, false), CS);",
+   "after": "f58_WS_ORIG_DATE = Cobol.text(Field.alphanumeric(s_WS_ORIG_DATE, 1, 10, false), CS);",
+   "verdict": "unreachable",
+   "reason": "This mutant shifts a constant in line 180 inside unpack_f58, the WS-ORIG-DATE sync helper whose only callers are PTD010 statements; ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "6d55de8e66",
+   "op": "CON",
+   "line": 185,
+   "before": "java.util.Map.entry(\"GMOFH999\", 11),",
+   "after": "java.util.Map.entry(\"GMOFH999\", 12),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "9fc94793e2",
+   "op": "LIT",
+   "line": 185,
+   "before": "java.util.Map.entry(\"GMOFH999\", 11),",
+   "after": "java.util.Map.entry(\"XMOFH999\", 11),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "1d9865538a",
+   "op": "LIT",
+   "line": 186,
+   "before": "java.util.Map.entry(\"GMOFH010\", 10),",
+   "after": "java.util.Map.entry(\"XMOFH010\", 10),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "6cfe73b473",
+   "op": "CON",
+   "line": 186,
+   "before": "java.util.Map.entry(\"GMOFH010\", 10),",
+   "after": "java.util.Map.entry(\"GMOFH010\", 11),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "6e63c79374",
+   "op": "LIT",
+   "line": 187,
+   "before": "java.util.Map.entry(\"GET-ME-OUT-OF-HERE\", 9),",
+   "after": "java.util.Map.entry(\"XET-ME-OUT-OF-HERE\", 9),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "ebbce0d225",
+   "op": "CON",
+   "line": 187,
+   "before": "java.util.Map.entry(\"GET-ME-OUT-OF-HERE\", 9),",
+   "after": "java.util.Map.entry(\"GET-ME-OUT-OF-HERE\", 10),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "ac36a43498",
+   "op": "CON",
+   "line": 188,
+   "before": "java.util.Map.entry(\"PTD999\", 8),",
+   "after": "java.util.Map.entry(\"PTD999\", 9),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "d90de80d35",
+   "op": "LIT",
+   "line": 188,
+   "before": "java.util.Map.entry(\"PTD999\", 8),",
+   "after": "java.util.Map.entry(\"XTD999\", 8),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "5e3e13466e",
+   "op": "LIT",
+   "line": 189,
+   "before": "java.util.Map.entry(\"PTD010\", 7),",
+   "after": "java.util.Map.entry(\"XTD010\", 7),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "b500d157a9",
+   "op": "CON",
+   "line": 189,
+   "before": "java.util.Map.entry(\"PTD010\", 7),",
+   "after": "java.util.Map.entry(\"PTD010\", 8),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "a0d1af5124",
+   "op": "CON",
+   "line": 190,
+   "before": "java.util.Map.entry(\"POPULATE-TIME-DATE\", 6),",
+   "after": "java.util.Map.entry(\"POPULATE-TIME-DATE\", 7),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "d85abb1eca",
+   "op": "LIT",
+   "line": 190,
+   "before": "java.util.Map.entry(\"POPULATE-TIME-DATE\", 6),",
+   "after": "java.util.Map.entry(\"XOPULATE-TIME-DATE\", 6),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "52b04089bf",
+   "op": "LIT",
+   "line": 191,
+   "before": "java.util.Map.entry(\"WCD999\", 5),",
+   "after": "java.util.Map.entry(\"XCD999\", 5),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "7c16898e19",
+   "op": "CON",
+   "line": 191,
+   "before": "java.util.Map.entry(\"WCD999\", 5),",
+   "after": "java.util.Map.entry(\"WCD999\", 6),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "d7d11776eb",
+   "op": "CON",
+   "line": 192,
+   "before": "java.util.Map.entry(\"WCD010\", 4),",
+   "after": "java.util.Map.entry(\"WCD010\", 5),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "f73e8866af",
+   "op": "LIT",
+   "line": 192,
+   "before": "java.util.Map.entry(\"WCD010\", 4),",
+   "after": "java.util.Map.entry(\"XCD010\", 4),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "447d68ceeb",
+   "op": "LIT",
+   "line": 193,
+   "before": "java.util.Map.entry(\"GET-NUMBER-OF-ACCOUNTS-DB2\", 3),",
+   "after": "java.util.Map.entry(\"XET-NUMBER-OF-ACCOUNTS-DB2\", 3),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "b81cd1c1bf",
+   "op": "CON",
+   "line": 193,
+   "before": "java.util.Map.entry(\"GET-NUMBER-OF-ACCOUNTS-DB2\", 3),",
+   "after": "java.util.Map.entry(\"GET-NUMBER-OF-ACCOUNTS-DB2\", 4),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "3273dcaa3e",
+   "op": "CON",
+   "line": 194,
+   "before": "java.util.Map.entry(\"P999\", 2),",
+   "after": "java.util.Map.entry(\"P999\", 3),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "b62030bdd7",
+   "op": "LIT",
+   "line": 194,
+   "before": "java.util.Map.entry(\"P999\", 2),",
+   "after": "java.util.Map.entry(\"X999\", 2),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "6600e80f5a",
+   "op": "CON",
+   "line": 195,
+   "before": "java.util.Map.entry(\"P010\", 1),",
+   "after": "java.util.Map.entry(\"P010\", 2),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "915987e190",
+   "op": "LIT",
+   "line": 195,
+   "before": "java.util.Map.entry(\"P010\", 1),",
+   "after": "java.util.Map.entry(\"X010\", 1),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "0556950162",
+   "op": "LIT",
+   "line": 196,
+   "before": "java.util.Map.entry(\"PREMIERE\", 0)",
+   "after": "java.util.Map.entry(\"XREMIERE\", 0)",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "3518b94ea3",
+   "op": "CON",
+   "line": 196,
+   "before": "java.util.Map.entry(\"PREMIERE\", 0)",
+   "after": "java.util.Map.entry(\"PREMIERE\", 1)",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS/paragraph() is reached only from condition() via a HANDLE label lookup; ACCTCTRL has no HANDLE and raises no condition"
+  },
+  {
+   "id": "d40b45b571",
+   "op": "NEG",
+   "line": 236,
+   "before": "if (d == null) {",
+   "after": "if (!(d == null)) {",
+   "verdict": "unreachable",
+   "reason": "in_/fill_ are called only under `ca instanceof AcctctrlDfhcommarea x`, which is never null, so the null guard never fires"
+  },
+  {
+   "id": "fc6c4734cd",
+   "op": "ROR",
+   "line": 236,
+   "before": "if (d == null) {",
+   "after": "if (d != null) {",
+   "verdict": "unreachable",
+   "reason": "in_/fill_ are called only under `ca instanceof AcctctrlDfhcommarea x`, which is never null, so the null guard never fires"
+  },
+  {
+   "id": "5728b895e9",
+   "op": "DEL",
+   "line": 237,
+   "before": "return;",
+   "after": "/* return; */",
+   "verdict": "unreachable",
+   "reason": "in_/fill_ are called only under `ca instanceof AcctctrlDfhcommarea x`, which is never null, so the null guard never fires"
+  },
+  {
+   "id": "03e05cf7c8",
+   "op": "AOR",
+   "line": 239,
+   "before": "Cobol.move(d.getAccountControlEyeCatcher() == null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base + 0, 4, false), CS);",
+   "after": "Cobol.move(d.getAccountControlEyeCatcher() == null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base - 0, 4, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "53c49c78f1",
+   "op": "ROR",
+   "line": 239,
+   "before": "Cobol.move(d.getAccountControlEyeCatcher() == null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base + 0, 4, false), CS);",
+   "after": "Cobol.move(d.getAccountControlEyeCatcher() != null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base + 0, 4, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "5af304a91a",
+   "op": "CON",
+   "line": 239,
+   "before": "Cobol.move(d.getAccountControlEyeCatcher() == null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base + 0, 4, false), CS);",
+   "after": "Cobol.move(d.getAccountControlEyeCatcher() == null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base + 1, 4, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "f361c80f1f",
+   "op": "CON",
+   "line": 239,
+   "before": "Cobol.move(d.getAccountControlEyeCatcher() == null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base + 0, 4, false), CS);",
+   "after": "Cobol.move(d.getAccountControlEyeCatcher() == null ? \"\" : d.getAccountControlEyeCatcher(), Field.alphanumeric(s, base + 0, 5, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "694b47c34d",
+   "op": "CON",
+   "line": 240,
+   "before": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "7116f5e043",
+   "op": "ROR",
+   "line": 240,
+   "before": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlSortCode() != null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "7c784eddad",
+   "op": "CON",
+   "line": 240,
+   "before": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 15, 6, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "87136ab853",
+   "op": "CON",
+   "line": 240,
+   "before": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 7, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "9189f712f3",
+   "op": "DEL",
+   "line": 240,
+   "before": "Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 0, false, false, false), CS);",
+   "after": "/* Cobol.move(d.getAccountControlSortCode() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlSortCode().toString()), Field.zoned(s, base + 14, 6, 0, false, false, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "1253cf14e1",
+   "op": "CON",
+   "line": 241,
+   "before": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 21, 8, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "5c93a233e8",
+   "op": "CON",
+   "line": 241,
+   "before": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "607e81fec4",
+   "op": "ROR",
+   "line": 241,
+   "before": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlNumber() != null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "90abb93f63",
+   "op": "CON",
+   "line": 241,
+   "before": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 9, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "e8c3c183ab",
+   "op": "DEL",
+   "line": 241,
+   "before": "Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 0, false, false, false), CS);",
+   "after": "/* Cobol.move(d.getAccountControlNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getAccountControlNumber().toString()), Field.zoned(s, base + 20, 8, 0, false, false, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "13fafae330",
+   "op": "CON",
+   "line": 242,
+   "before": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 29, 8, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "87c4d780c7",
+   "op": "CON",
+   "line": 242,
+   "before": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "8ea74303f0",
+   "op": "ROR",
+   "line": 242,
+   "before": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getNumberOfAccounts() != null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "a7122eec6d",
+   "op": "CON",
+   "line": 242,
+   "before": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 9, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "b4cdf8cc56",
+   "op": "DEL",
+   "line": 242,
+   "before": "Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 0, false, false, false), CS);",
+   "after": "/* Cobol.move(d.getNumberOfAccounts() == null ? BigDecimal.ZERO : new BigDecimal(d.getNumberOfAccounts().toString()), Field.zoned(s, base + 28, 8, 0, false, false, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "001f4450b1",
+   "op": "DEL",
+   "line": 243,
+   "before": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 0, false, false, false), CS);",
+   "after": "/* Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 0, false, false, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "09757194f5",
+   "op": "CON",
+   "line": 243,
+   "before": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 9, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "14ddd12fdf",
+   "op": "CON",
+   "line": 243,
+   "before": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 37, 8, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "6c95646b3b",
+   "op": "CON",
+   "line": 243,
+   "before": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "d14e789ad0",
+   "op": "ROR",
+   "line": 243,
+   "before": "Cobol.move(d.getLastAccountNumber() == null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 0, false, false, false), CS);",
+   "after": "Cobol.move(d.getLastAccountNumber() != null ? BigDecimal.ZERO : new BigDecimal(d.getLastAccountNumber().toString()), Field.zoned(s, base + 36, 8, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "1933d316e8",
+   "op": "CON",
+   "line": 244,
+   "before": "Cobol.move(d.getAccountControlSuccessFlag() == null ? \"\" : d.getAccountControlSuccessFlag(), Field.alphanumeric(s, base + 44, 1, false), CS);",
+   "after": "Cobol.move(d.getAccountControlSuccessFlag() == null ? \"\" : d.getAccountControlSuccessFlag(), Field.alphanumeric(s, base + 44, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "387ee1ceb5",
+   "op": "CON",
+   "line": 244,
+   "before": "Cobol.move(d.getAccountControlSuccessFlag() == null ? \"\" : d.getAccountControlSuccessFlag(), Field.alphanumeric(s, base + 44, 1, false), CS);",
+   "after": "Cobol.move(d.getAccountControlSuccessFlag() == null ? \"\" : d.getAccountControlSuccessFlag(), Field.alphanumeric(s, base + 45, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "a7b91140fa",
+   "op": "ROR",
+   "line": 244,
+   "before": "Cobol.move(d.getAccountControlSuccessFlag() == null ? \"\" : d.getAccountControlSuccessFlag(), Field.alphanumeric(s, base + 44, 1, false), CS);",
+   "after": "Cobol.move(d.getAccountControlSuccessFlag() != null ? \"\" : d.getAccountControlSuccessFlag(), Field.alphanumeric(s, base + 44, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "2a64c51a30",
+   "op": "CON",
+   "line": 245,
+   "before": "Cobol.move(d.getAccountControlFailCode() == null ? \"\" : d.getAccountControlFailCode(), Field.alphanumeric(s, base + 45, 1, false), CS);",
+   "after": "Cobol.move(d.getAccountControlFailCode() == null ? \"\" : d.getAccountControlFailCode(), Field.alphanumeric(s, base + 46, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "9642c4a66c",
+   "op": "ROR",
+   "line": 245,
+   "before": "Cobol.move(d.getAccountControlFailCode() == null ? \"\" : d.getAccountControlFailCode(), Field.alphanumeric(s, base + 45, 1, false), CS);",
+   "after": "Cobol.move(d.getAccountControlFailCode() != null ? \"\" : d.getAccountControlFailCode(), Field.alphanumeric(s, base + 45, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values)"
+  },
+  {
+   "id": "c05e20f962",
+   "op": "CON",
+   "line": 245,
+   "before": "Cobol.move(d.getAccountControlFailCode() == null ? \"\" : d.getAccountControlFailCode(), Field.alphanumeric(s, base + 45, 1, false), CS);",
+   "after": "Cobol.move(d.getAccountControlFailCode() == null ? \"\" : d.getAccountControlFailCode(), Field.alphanumeric(s, base + 45, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "in_AcctctrlDfhcommarea copies the DTO into the COMMAREA storage, and the program's first statement INITIALIZEs DFHCOMMAREA (every named item to zero or space; EIBCALEN is never tested) before anything reads it, so what in_ stores, or not, is overwritten (checked with the dto_entry scenarios, which hand the port the DTO alone and compare the DTO it gives back, over a COMMAREA full of the caller's values); a store that is widened or shifted lands in another named item (INITIALIZEd as well) or in FILLER, which the program never reads and the DTO has no property for"
+  },
+  {
+   "id": "a421bf862f",
+   "op": "AOR",
+   "line": 249,
+   "before": "d.setAccountControlEyeCatcher(Cobol.text(Field.alphanumeric(s, base + 0, 4, false), CS));",
+   "after": "d.setAccountControlEyeCatcher(Cobol.text(Field.alphanumeric(s, base - 0, 4, false), CS));",
+   "verdict": "equivalent",
+   "reason": "setAccountControlEyeCatcher offset base - 0 is arithmetic identity with base + 0: offset is unchanged at 0"
+  },
+  {
+   "id": "074377ea4c",
+   "op": "CON",
+   "line": 250,
+   "before": "d.setAccountControlSortCode(Cobol.num(Field.zoned(s, base + 14, 6, 0, false, false, false), CS).intValue());",
+   "after": "d.setAccountControlSortCode(Cobol.num(Field.zoned(s, base + 15, 6, 0, false, false, false), CS).intValue());",
+   "verdict": "equivalent",
+   "reason": "fill_ reads SORT-CODE, which INITIALIZE DFHCOMMAREA leaves at zero and no statement of the program sets (it sets only NUMBER-OF-ACCOUNTS and the success flag); a shifted, widened or scaled read of those zero bytes reads zeros all the same, so the DTO value is the same"
+  },
+  {
+   "id": "4f95f0e58c",
+   "op": "CON",
+   "line": 250,
+   "before": "d.setAccountControlSortCode(Cobol.num(Field.zoned(s, base + 14, 6, 0, false, false, false), CS).intValue());",
+   "after": "d.setAccountControlSortCode(Cobol.num(Field.zoned(s, base + 14, 6, 1, false, false, false), CS).intValue());",
+   "verdict": "equivalent",
+   "reason": "fill_ reads SORT-CODE, which INITIALIZE DFHCOMMAREA leaves at zero and no statement of the program sets (it sets only NUMBER-OF-ACCOUNTS and the success flag); a shifted, widened or scaled read of those zero bytes reads zeros all the same, so the DTO value is the same"
+  },
+  {
+   "id": "6bf97c4a97",
+   "op": "CON",
+   "line": 250,
+   "before": "d.setAccountControlSortCode(Cobol.num(Field.zoned(s, base + 14, 6, 0, false, false, false), CS).intValue());",
+   "after": "d.setAccountControlSortCode(Cobol.num(Field.zoned(s, base + 14, 7, 0, false, false, false), CS).intValue());",
+   "verdict": "equivalent",
+   "reason": "fill_ reads SORT-CODE, which INITIALIZE DFHCOMMAREA leaves at zero and no statement of the program sets (it sets only NUMBER-OF-ACCOUNTS and the success flag); a shifted, widened or scaled read of those zero bytes reads zeros all the same, so the DTO value is the same"
+  },
+  {
+   "id": "8a85f09711",
+   "op": "CON",
+   "line": 251,
+   "before": "d.setAccountControlNumber(Cobol.num(Field.zoned(s, base + 20, 8, 0, false, false, false), CS).intValue());",
+   "after": "d.setAccountControlNumber(Cobol.num(Field.zoned(s, base + 20, 8, 1, false, false, false), CS).intValue());",
+   "verdict": "equivalent",
+   "reason": "fill_ reads ACCOUNT-CONTROL-NUMBER, which INITIALIZE DFHCOMMAREA leaves at zero and no statement of the program sets (it sets only NUMBER-OF-ACCOUNTS and the success flag); a scaled read (zero divided by ten) reads zeros all the same, so the DTO value is the same"
+  },
+  {
+   "id": "08c92f7244",
+   "op": "CON",
+   "line": 253,
+   "before": "d.setLastAccountNumber(Cobol.num(Field.zoned(s, base + 36, 8, 0, false, false, false), CS).intValue());",
+   "after": "d.setLastAccountNumber(Cobol.num(Field.zoned(s, base + 36, 8, 1, false, false, false), CS).intValue());",
+   "verdict": "equivalent",
+   "reason": "fill_ reads LAST-ACCOUNT-NUMBER, which INITIALIZE DFHCOMMAREA leaves at zero and no statement of the program sets (it sets only NUMBER-OF-ACCOUNTS and the success flag); a scaled read (zero divided by ten) reads zeros all the same, so the DTO value is the same"
+  },
+  {
+   "id": "1f5b2cf13f",
+   "op": "CON",
+   "line": 254,
+   "before": "d.setAccountControlSuccessFlag(Cobol.text(Field.alphanumeric(s, base + 44, 1, false), CS));",
+   "after": "d.setAccountControlSuccessFlag(Cobol.text(Field.alphanumeric(s, base + 44, 2, false), CS));",
+   "verdict": "equivalent",
+   "reason": "fill_ reads the success flag and, widened to 2, the FAIL-CODE byte after it, a space the program never sets; the comparison drops trailing spaces (_same_commarea), so 'Y ' and 'Y' are the same value"
+  },
+  {
+   "id": "8983b78223",
+   "op": "DEL",
+   "line": 260,
+   "before": "fill_AcctctrlDfhcommarea(d, s, base);",
+   "after": "/* fill_AcctctrlDfhcommarea(d, s, base); */",
+   "verdict": "unreachable",
+   "reason": "fill_ is called here by out_AcctctrlDfhcommarea, which nothing calls: the port returns the DTO through caBack (line 358), whose fill_ call the dto_entry scenarios kill"
+  },
+  {
+   "id": "eb62bf14f6",
+   "op": "LIT",
+   "line": 273,
+   "before": "f2_DATA_STORE_TYPE = \" \";",
+   "after": "f2_DATA_STORE_TYPE = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f2_DATA_STORE_TYPE is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "a71529e1f4",
+   "op": "LIT",
+   "line": 275,
+   "before": "f6_EXIT_DB2_READ = \"N\";",
+   "after": "f6_EXIT_DB2_READ = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f6_EXIT_DB2_READ is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "1276b15251",
+   "op": "LIT",
+   "line": 276,
+   "before": "f7_WS_V_RETRIED = \"N\";",
+   "after": "f7_WS_V_RETRIED = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f7_WS_V_RETRIED is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "58a91b7729",
+   "op": "LIT",
+   "line": 277,
+   "before": "f8_WS_D_RETRIED = \"N\";",
+   "after": "f8_WS_D_RETRIED = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f8_WS_D_RETRIED is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "0f1a7bf51b",
+   "op": "LIT",
+   "line": 278,
+   "before": "f11_WS_TEST_KEY = \"    \";",
+   "after": "f11_WS_TEST_KEY = \"X   \";",
+   "verdict": "equivalent",
+   "reason": "f11_WS_TEST_KEY is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "e436f00c6c",
+   "op": "LIT",
+   "line": 280,
+   "before": "f14_WS_ACCOUNT_RANGE_TOP = \" \";",
+   "after": "f14_WS_ACCOUNT_RANGE_TOP = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f14_WS_ACCOUNT_RANGE_TOP is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "8a5b1fba5a",
+   "op": "LIT",
+   "line": 281,
+   "before": "f15_WS_ACCOUNT_RANGE_MIDDLE = \" \";",
+   "after": "f15_WS_ACCOUNT_RANGE_MIDDLE = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f15_WS_ACCOUNT_RANGE_MIDDLE is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "c3e62c733d",
+   "op": "LIT",
+   "line": 282,
+   "before": "f16_WS_ACCOUNT_RANGE_BOTTOM = \" \";",
+   "after": "f16_WS_ACCOUNT_RANGE_BOTTOM = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f16_WS_ACCOUNT_RANGE_BOTTOM is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "d705461ec3",
+   "op": "LIT",
+   "line": 283,
+   "before": "f18_WS_SORT_DIV1 = \"  \";",
+   "after": "f18_WS_SORT_DIV1 = \"X \";",
+   "verdict": "equivalent",
+   "reason": "f18_WS_SORT_DIV1 is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "0f844dd085",
+   "op": "LIT",
+   "line": 284,
+   "before": "f19_WS_SORT_DIV2 = \"  \";",
+   "after": "f19_WS_SORT_DIV2 = \"X \";",
+   "verdict": "equivalent",
+   "reason": "f19_WS_SORT_DIV2 is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "fb762b6ce6",
+   "op": "LIT",
+   "line": 285,
+   "before": "f20_WS_SORT_DIV3 = \"  \";",
+   "after": "f20_WS_SORT_DIV3 = \"X \";",
+   "verdict": "equivalent",
+   "reason": "f20_WS_SORT_DIV3 is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "444f5b79fb",
+   "op": "DEL",
+   "line": 287,
+   "before": "f22_WS_ACCT_REC_LEN = 0L;",
+   "after": "/* f22_WS_ACCT_REC_LEN = 0L; */",
+   "verdict": "equivalent",
+   "reason": "every read of f22_WS_ACCT_REC_LEN follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "bd9efc1ee4",
+   "op": "LIT",
+   "line": 288,
+   "before": "f23_NCS_UPDATED = \"N\";",
+   "after": "f23_NCS_UPDATED = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f23_NCS_UPDATED is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "f1093cc019",
+   "op": "DEL",
+   "line": 288,
+   "before": "System.arraycopy(IMAGE_s_ACCOUNT_KY, 0, s_ACCOUNT_KY.bytes, 0, IMAGE_s_ACCOUNT_KY.length);",
+   "after": "/* System.arraycopy(IMAGE_s_ACCOUNT_KY, 0, s_ACCOUNT_KY.bytes, 0, IMAGE_s_ACCOUNT_KY.length); */",
+   "verdict": "equivalent",
+   "reason": "initialState's copy of this image only supplies bytes the program overwrites before reading (ACCOUNT-KY's sort code by MOVE SORTCODE, HV-ACCOUNT-SORTCODE by the MOVE from it, SQLCA/HV-NUMBER-OF-ACCOUNTS by the SELECT); an unset (zero) storage gives the same results"
+  },
+  {
+   "id": "181381eed8",
+   "op": "DEL",
+   "line": 292,
+   "before": "f31_WS_CICS_RESP = 0L;",
+   "after": "/* f31_WS_CICS_RESP = 0L; */",
+   "verdict": "equivalent",
+   "reason": "every read of f31_WS_CICS_RESP follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "8971019f38",
+   "op": "DEL",
+   "line": 292,
+   "before": "System.arraycopy(IMAGE_s_SQLCODE_DISPLAY, 0, s_SQLCODE_DISPLAY.bytes, 0, IMAGE_s_SQLCODE_DISPLAY.length);",
+   "after": "/* System.arraycopy(IMAGE_s_SQLCODE_DISPLAY, 0, s_SQLCODE_DISPLAY.bytes, 0, IMAGE_s_SQLCODE_DISPLAY.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "95eeef9819",
+   "op": "DEL",
+   "line": 293,
+   "before": "System.arraycopy(IMAGE_s_WS_PASSED_DATA, 0, s_WS_PASSED_DATA.bytes, 0, IMAGE_s_WS_PASSED_DATA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_PASSED_DATA, 0, s_WS_PASSED_DATA.bytes, 0, IMAGE_s_WS_PASSED_DATA.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "dd6f4e42de",
+   "op": "DEL",
+   "line": 293,
+   "before": "f32_WS_CICS_RESP2 = 0L;",
+   "after": "/* f32_WS_CICS_RESP2 = 0L; */",
+   "verdict": "equivalent",
+   "reason": "every read of f32_WS_CICS_RESP2 follows a top-level store of it in its own method; the initial value is never read",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "929945068c",
+   "op": "DEL",
+   "line": 294,
+   "before": "System.arraycopy(IMAGE_s_WS_SORT_DIV, 0, s_WS_SORT_DIV.bytes, 0, IMAGE_s_WS_SORT_DIV.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_SORT_DIV, 0, s_WS_SORT_DIV.bytes, 0, IMAGE_s_WS_SORT_DIV.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "f8964b80aa",
+   "op": "DEL",
+   "line": 294,
+   "before": "f55_HV_NUMBER_OF_ACCOUNTS = 0L;",
+   "after": "/* f55_HV_NUMBER_OF_ACCOUNTS = 0L; */",
+   "verdict": "equivalent",
+   "reason": "HV-NUMBER-OF-ACCOUNTS is read only by the MOVE under SQLCODE = ZERO, after unpack_f55_HV_NUMBER_OF_ACCOUNTS has stored it from the SELECT's row, so the initial or stale value is never seen",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "4271f1d6df",
+   "op": "LIT",
+   "line": 295,
+   "before": "f66_WS_ORIG_DATE_DD_X = \"  \";",
+   "after": "f66_WS_ORIG_DATE_DD_X = \"X \";",
+   "verdict": "equivalent",
+   "reason": "f66_WS_ORIG_DATE_DD_X is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "ab20bcdaf1",
+   "op": "LIT",
+   "line": 296,
+   "before": "f68_WS_ORIG_DATE_MM_X = \"  \";",
+   "after": "f68_WS_ORIG_DATE_MM_X = \"X \";",
+   "verdict": "equivalent",
+   "reason": "f68_WS_ORIG_DATE_MM_X is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "f74462d67c",
+   "op": "LIT",
+   "line": 297,
+   "before": "f70_WS_ORIG_DATE_YYYY_X = \"    \";",
+   "after": "f70_WS_ORIG_DATE_YYYY_X = \"X   \";",
+   "verdict": "equivalent",
+   "reason": "f70_WS_ORIG_DATE_YYYY_X is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "460eb48da1",
+   "op": "LIT",
+   "line": 298,
+   "before": "f77_WS_ABEND_PGM = \"ABNDPROC\";",
+   "after": "f77_WS_ABEND_PGM = \"XBNDPROC\";",
+   "verdict": "equivalent",
+   "reason": "f77_WS_ABEND_PGM is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "855761225e",
+   "op": "DEL",
+   "line": 300,
+   "before": "System.arraycopy(IMAGE_s_ACCOUNT_KY2, 0, s_ACCOUNT_KY2.bytes, 0, IMAGE_s_ACCOUNT_KY2.length);",
+   "after": "/* System.arraycopy(IMAGE_s_ACCOUNT_KY2, 0, s_ACCOUNT_KY2.bytes, 0, IMAGE_s_ACCOUNT_KY2.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "e672907884",
+   "op": "LIT",
+   "line": 301,
+   "before": "f82_ABND_APPLID = \"        \";",
+   "after": "f82_ABND_APPLID = \"X       \";",
+   "verdict": "equivalent",
+   "reason": "f82_ABND_APPLID is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "229a289178",
+   "op": "LIT",
+   "line": 302,
+   "before": "f83_ABND_TRANID = \"    \";",
+   "after": "f83_ABND_TRANID = \"X   \";",
+   "verdict": "equivalent",
+   "reason": "f83_ABND_TRANID is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "a00e8ce20d",
+   "op": "LIT",
+   "line": 303,
+   "before": "f58_WS_ORIG_DATE = \"          \";",
+   "after": "f58_WS_ORIG_DATE = \"X         \";",
+   "verdict": "equivalent",
+   "reason": "The blank initial WS-ORIG-DATE (line 303) is only read by pack_f58, which is called from the never-performed POPULATE-TIME-DATE section, so its first character is never observed.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "de33d3ad8a",
+   "op": "LIT",
+   "line": 303,
+   "before": "f84_ABND_DATE = \"          \";",
+   "after": "f84_ABND_DATE = \"X         \";",
+   "verdict": "equivalent",
+   "reason": "f84_ABND_DATE is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "3bf72fa2e2",
+   "op": "LIT",
+   "line": 304,
+   "before": "f85_ABND_TIME = \"        \";",
+   "after": "f85_ABND_TIME = \"X       \";",
+   "verdict": "equivalent",
+   "reason": "f85_ABND_TIME is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "ea4522f240",
+   "op": "DEL",
+   "line": 304,
+   "before": "System.arraycopy(IMAGE_s_SQLCA, 0, s_SQLCA.bytes, 0, IMAGE_s_SQLCA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_SQLCA, 0, s_SQLCA.bytes, 0, IMAGE_s_SQLCA.length); */",
+   "verdict": "equivalent",
+   "reason": "initialState's copy of this image only supplies bytes the program overwrites before reading (ACCOUNT-KY's sort code by MOVE SORTCODE, HV-ACCOUNT-SORTCODE by the MOVE from it, SQLCA/HV-NUMBER-OF-ACCOUNTS by the SELECT); an unset (zero) storage gives the same results"
+  },
+  {
+   "id": "1eeb5dbd4d",
+   "op": "LIT",
+   "line": 305,
+   "before": "f86_ABND_CODE = \"    \";",
+   "after": "f86_ABND_CODE = \"X   \";",
+   "verdict": "equivalent",
+   "reason": "f86_ABND_CODE is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "b8f7049859",
+   "op": "DEL",
+   "line": 305,
+   "before": "System.arraycopy(IMAGE_s_HV_NUMBER_OF_ACCOUNTS, 0, s_HV_NUMBER_OF_ACCOUNTS.bytes, 0, IMAGE_s_HV_NUMBER_OF_ACCOUNTS.length);",
+   "after": "/* System.arraycopy(IMAGE_s_HV_NUMBER_OF_ACCOUNTS, 0, s_HV_NUMBER_OF_ACCOUNTS.bytes, 0, IMAGE_s_HV_NUMBER_OF_ACCOUNTS.length); */",
+   "verdict": "equivalent",
+   "reason": "initialState's copy of this image only supplies bytes the program overwrites before reading (ACCOUNT-KY's sort code by MOVE SORTCODE, HV-ACCOUNT-SORTCODE by the MOVE from it, SQLCA/HV-NUMBER-OF-ACCOUNTS by the SELECT); an unset (zero) storage gives the same results"
+  },
+  {
+   "id": "5a9d86c625",
+   "op": "DEL",
+   "line": 306,
+   "before": "System.arraycopy(IMAGE_s_HV_ACCOUNT_SORTCODE, 0, s_HV_ACCOUNT_SORTCODE.bytes, 0, IMAGE_s_HV_ACCOUNT_SORTCODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_HV_ACCOUNT_SORTCODE, 0, s_HV_ACCOUNT_SORTCODE.bytes, 0, IMAGE_s_HV_ACCOUNT_SORTCODE.length); */",
+   "verdict": "equivalent",
+   "reason": "initialState's copy of this image only supplies bytes the program overwrites before reading (ACCOUNT-KY's sort code by MOVE SORTCODE, HV-ACCOUNT-SORTCODE by the MOVE from it, SQLCA/HV-NUMBER-OF-ACCOUNTS by the SELECT); an unset (zero) storage gives the same results"
+  },
+  {
+   "id": "d38f82afe7",
+   "op": "LIT",
+   "line": 306,
+   "before": "f87_ABND_PROGRAM = \"        \";",
+   "after": "f87_ABND_PROGRAM = \"X       \";",
+   "verdict": "equivalent",
+   "reason": "f87_ABND_PROGRAM is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "1b969c8fc0",
+   "op": "DEL",
+   "line": 307,
+   "before": "System.arraycopy(IMAGE_s_WS_U_TIME, 0, s_WS_U_TIME.bytes, 0, IMAGE_s_WS_U_TIME.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_U_TIME, 0, s_WS_U_TIME.bytes, 0, IMAGE_s_WS_U_TIME.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "9d069f098d",
+   "op": "DEL",
+   "line": 308,
+   "before": "System.arraycopy(IMAGE_s_WS_ORIG_DATE, 0, s_WS_ORIG_DATE.bytes, 0, IMAGE_s_WS_ORIG_DATE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_ORIG_DATE, 0, s_WS_ORIG_DATE.bytes, 0, IMAGE_s_WS_ORIG_DATE.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "8ff350461d",
+   "op": "DEL",
+   "line": 309,
+   "before": "System.arraycopy(IMAGE_s_WS_ORIG_DATE_GRP_X, 0, s_WS_ORIG_DATE_GRP_X.bytes, 0, IMAGE_s_WS_ORIG_DATE_GRP_X.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_ORIG_DATE_GRP_X, 0, s_WS_ORIG_DATE_GRP_X.bytes, 0, IMAGE_s_WS_ORIG_DATE_GRP_X.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "a8935026a3",
+   "op": "LIT",
+   "line": 310,
+   "before": "f91_ABND_FREEFORM = \"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        \";",
+   "after": "f91_ABND_FREEFORM = \"X                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       \";",
+   "verdict": "equivalent",
+   "reason": "f91_ABND_FREEFORM is never read: its only reference in the whole port is this initialState assignment, and it is in no record image, so its initial value reaches no output",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "fbd526f647",
+   "op": "DEL",
+   "line": 310,
+   "before": "System.arraycopy(IMAGE_s_WS_TIME_DATA, 0, s_WS_TIME_DATA.bytes, 0, IMAGE_s_WS_TIME_DATA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_TIME_DATA, 0, s_WS_TIME_DATA.bytes, 0, IMAGE_s_WS_TIME_DATA.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "fcc1ee6dc4",
+   "op": "DEL",
+   "line": 312,
+   "before": "System.arraycopy(IMAGE_s_ABNDINFO_REC, 0, s_ABNDINFO_REC.bytes, 0, IMAGE_s_ABNDINFO_REC.length);",
+   "after": "/* System.arraycopy(IMAGE_s_ABNDINFO_REC, 0, s_ABNDINFO_REC.bytes, 0, IMAGE_s_ABNDINFO_REC.length); */",
+   "verdict": "equivalent",
+   "reason": "the image of a working-storage item the program never reads before writing (see the IMAGE entries), so zeroed storage gives the same results"
+  },
+  {
+   "id": "3e1a2ac20b",
+   "op": "DEL",
+   "line": 314,
+   "before": "System.arraycopy(IMAGE_s_DFHCOMMAREA, 0, s_DFHCOMMAREA.bytes, 0, IMAGE_s_DFHCOMMAREA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_DFHCOMMAREA, 0, s_DFHCOMMAREA.bytes, 0, IMAGE_s_DFHCOMMAREA.length); */",
+   "verdict": "equivalent",
+   "reason": "the incoming COMMAREA copy overwrites all 98 bytes of DFHCOMMAREA, and a task without a COMMAREA returns none; the INITIALIZE writes every addressed byte anyway"
+  },
+  {
+   "id": "2e45347062",
+   "op": "DEL",
+   "line": 315,
+   "before": "System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length);",
+   "after": "/* System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL never reads the EIB or RETURN-CODE and neither storage is compared"
+  },
+  {
+   "id": "9698de2eba",
+   "op": "DEL",
+   "line": 316,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL never reads the EIB or RETURN-CODE and neither storage is compared"
+  },
+  {
+   "id": "202a212cf6",
+   "op": "DEL",
+   "line": 342,
+   "before": "handlers.clear();",
+   "after": "/* handlers.clear(); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL has no HANDLE CONDITION/ABEND or READ UPDATE, so handlers and heldKey are never filled and never read"
+  },
+  {
+   "id": "12312844d5",
+   "op": "DEL",
+   "line": 343,
+   "before": "heldKey.clear();",
+   "after": "/* heldKey.clear(); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL has no HANDLE CONDITION/ABEND or READ UPDATE, so handlers and heldKey are never filled and never read"
+  },
+  {
+   "id": "735e65c06c",
+   "op": "DEL",
+   "line": 345,
+   "before": "Cobol.move(task.transid(), f114_EIBTRNID, CS);",
+   "after": "/* Cobol.move(task.transid(), f114_EIBTRNID, CS); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "df3f5e923e",
+   "op": "DEL",
+   "line": 347,
+   "before": "Cobol.store(f115_EIBTASKN, BigDecimal.valueOf(task.taskNumber()), false, CS);",
+   "after": "/* Cobol.store(f115_EIBTASKN, BigDecimal.valueOf(task.taskNumber()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "24c4655ed3",
+   "op": "DEL",
+   "line": 349,
+   "before": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "/* Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "268bb882d5",
+   "op": "AOR",
+   "line": 349,
+   "before": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) / 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "5b4e22162b",
+   "op": "CON",
+   "line": 349,
+   "before": ".typed(AcctctrlDfhcommarea.class, 98, (dto, area) -> in_AcctctrlDfhcommarea(dto, area, 0), (dto, area) -> fill_AcctctrlDfhcommarea(dto, area, 0))",
+   "after": ".typed(AcctctrlDfhcommarea.class, 99, (dto, area) -> in_AcctctrlDfhcommarea(dto, area, 0), (dto, area) -> fill_AcctctrlDfhcommarea(dto, area, 0))",
+   "verdict": "equivalent",
+   "reason": "the typed size only sets EIBCALEN when the task states none, EIBCALEN is never read and both sizes are positive: the other size is never seen",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "966d1f541a",
+   "op": "CON",
+   "line": 349,
+   "before": ".typed(AcctctrlDfhcommarea.class, 98, (dto, area) -> in_AcctctrlDfhcommarea(dto, area, 0), (dto, area) -> fill_AcctctrlDfhcommarea(dto, area, 0))",
+   "after": ".typed(AcctctrlDfhcommarea.class, 98, (dto, area) -> in_AcctctrlDfhcommarea(dto, area, 1), (dto, area) -> fill_AcctctrlDfhcommarea(dto, area, 0))",
+   "verdict": "equivalent",
+   "reason": "the DTO entry's bytes written at base 1 instead of 0 are cleared by WCD010's INITIALIZE DFHCOMMAREA (offsets 0-3 and 14-45) before any read, and the DTO is filled from those offsets only",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "b4e137aecf",
+   "op": "CON",
+   "line": 349,
+   "before": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1901) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "b7015b5c34",
+   "op": "AOR",
+   "line": 349,
+   "before": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L - now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "cb28cb15bb",
+   "op": "AOR",
+   "line": 349,
+   "before": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f113_EIBDATE, BigDecimal.valueOf((now.getYear() + 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "1110e820ee",
+   "op": "AOR",
+   "line": 350,
+   "before": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() / 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "2f68daf701",
+   "op": "AOR",
+   "line": 350,
+   "before": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L - now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "6651ae8f93",
+   "op": "AOR",
+   "line": 350,
+   "before": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() / 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "94d4118473",
+   "op": "AOR",
+   "line": 350,
+   "before": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L - now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "f83fdd826c",
+   "op": "DEL",
+   "line": 350,
+   "before": "Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "/* Cobol.store(f112_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ACCTCTRL's PROCEDURE DIVISION never reads the EIB (no EIB field is referenced), so the value stored in EIBTRNID/EIBTASKN/EIBDATE/EIBTIME cannot show"
+  },
+  {
+   "id": "2b433c30a0",
+   "op": "ROR",
+   "line": 351,
+   "before": "switch (task.aid() == null ? \"\" : task.aid()) {",
+   "after": "switch (task.aid() != null ? \"\" : task.aid()) {",
+   "verdict": "equivalent",
+   "reason": "the generated AID switch has only a default arm (no HANDLE AID, no DFHAID test), so either operand reaches the same arm"
+  },
+  {
+   "id": "799060c89f",
+   "op": "DEL",
+   "line": 352,
+   "before": "Cobol.store(f119_EIBCALEN, BigDecimal.valueOf(ca.calen()), false, CS);",
+   "after": "/* Cobol.store(f119_EIBCALEN, BigDecimal.valueOf(ca.calen()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "f119_EIBCALEN is only stored into and no read EIB item shares its bytes: the stored value is never seen",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "d5b2efab15",
+   "op": "DEL",
+   "line": 361,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "unreachable",
+   "reason": "the fallback runs only when !task.ended(); p1 performs GET-ME-OUT-OF-HERE, whose RETURN has already ended the task (and run caBack), so it never runs",
+   "tried": [
+    "atk-empty-fail",
+    "atk-full"
+   ]
+  },
+  {
+   "id": "1a1ae936fa",
+   "op": "CON",
+   "line": 389,
+   "before": "perform(0, 11);",
+   "after": "perform(0, 12);",
+   "verdict": "equivalent",
+   "reason": "p0 (PREMIERE) is empty and returns 1, so starting at paragraph 1 (P010) or stopping at thru 12 runs the same P010 and its RETURN (p10 throws Goback before anything after it)"
+  },
+  {
+   "id": "81dc9a8714",
+   "op": "CON",
+   "line": 389,
+   "before": "perform(0, 11);",
+   "after": "perform(1, 11);",
+   "verdict": "equivalent",
+   "reason": "p0 (PREMIERE) is empty and returns 1, so starting at paragraph 1 (P010) or stopping at thru 12 runs the same P010 and its RETURN (p10 throws Goback before anything after it)"
+  },
+  {
+   "id": "fa3c9cabba",
+   "op": "DEL",
+   "line": 408,
+   "before": "Cobol.swapTruncOpt(optBefore);",
+   "after": "/* Cobol.swapTruncOpt(optBefore); */",
+   "verdict": "equivalent",
+   "reason": "the restore of the compile mode in runTask's finally matters only to code that runs after the task in the same JVM; every entry point sets the mode itself before it runs a program"
+  },
+  {
+   "id": "82e994b133",
+   "op": "CON",
+   "line": 425,
+   "before": "protected int paragraphCount() { return 12; }",
+   "after": "protected int paragraphCount() { return 13; }",
+   "verdict": "equivalent",
+   "reason": "`next == 12` never reaches `next >= paragraphCount()`: flow is only sequential (no GO TO, no handler label) and every PERFORM has from <= thru, so paragraph 11 is reached only as a PERFORM's thru, which returns before the count is read",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "67734b774a",
+   "op": "DEL",
+   "line": 534,
+   "before": "f57_WS_U_TIME = Cobol.packed(BigDecimal.valueOf(task.asktime()), 15, 0, true, false, CS);",
+   "after": "/* f57_WS_U_TIME = Cobol.packed(BigDecimal.valueOf(task.asktime()), 15, 0, true, false, CS); */",
+   "verdict": "unreachable",
+   "reason": "Removing the ASKTIME store into WS-U-TIME (port line 534) changes a statement that cannot execute: ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "81d037691e",
+   "op": "CON",
+   "line": 534,
+   "before": "f57_WS_U_TIME = Cobol.packed(BigDecimal.valueOf(task.asktime()), 15, 0, true, false, CS);",
+   "after": "f57_WS_U_TIME = Cobol.packed(BigDecimal.valueOf(task.asktime()), 15, 1, true, false, CS);",
+   "verdict": "unreachable",
+   "reason": "Altering a constant in the ASKTIME store into WS-U-TIME (port line 534) changes a statement that cannot execute: ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "d0c49885ae",
+   "op": "CON",
+   "line": 534,
+   "before": "f57_WS_U_TIME = Cobol.packed(BigDecimal.valueOf(task.asktime()), 15, 0, true, false, CS);",
+   "after": "f57_WS_U_TIME = Cobol.packed(BigDecimal.valueOf(task.asktime()), 16, 0, true, false, CS);",
+   "verdict": "unreachable",
+   "reason": "Altering a constant in the ASKTIME store into WS-U-TIME (port line 534) changes a statement that cannot execute: ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "a240bd0726",
+   "op": "DEL",
+   "line": 536,
+   "before": "pack_f58_WS_ORIG_DATE();",
+   "after": "/* pack_f58_WS_ORIG_DATE(); */",
+   "verdict": "unreachable",
+   "reason": "Removing the pack of WS-ORIG-DATE before FORMATTIME (port line 536) changes a statement that cannot execute: ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "a2442f818a",
+   "op": "LIT",
+   "line": 537,
+   "before": "Cobol.move(CicsTask.formatDate(f57_WS_U_TIME.longValue(), \"DDMMYYYY\", \"/\"), pack_f58_WS_ORIG_DATE(), CS);",
+   "after": "Cobol.move(CicsTask.formatDate(f57_WS_U_TIME.longValue(), \"DDMMYYYY\", \"X\"), pack_f58_WS_ORIG_DATE(), CS);",
+   "verdict": "unreachable",
+   "reason": "Altering a literal in the FORMATTIME DDMMYYYY move into WS-ORIG-DATE (port line 537) changes a statement that cannot execute: ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "dd7cdeca86",
+   "op": "LIT",
+   "line": 537,
+   "before": "Cobol.move(CicsTask.formatDate(f57_WS_U_TIME.longValue(), \"DDMMYYYY\", \"/\"), pack_f58_WS_ORIG_DATE(), CS);",
+   "after": "Cobol.move(CicsTask.formatDate(f57_WS_U_TIME.longValue(), \"XDMMYYYY\", \"/\"), pack_f58_WS_ORIG_DATE(), CS);",
+   "verdict": "unreachable",
+   "reason": "Altering a literal in the FORMATTIME DDMMYYYY move into WS-ORIG-DATE (port line 537) changes a statement that cannot execute: ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "bffba08a24",
+   "op": "DEL",
+   "line": 539,
+   "before": "unpack_f58_WS_ORIG_DATE();",
+   "after": "/* unpack_f58_WS_ORIG_DATE(); */",
+   "verdict": "unreachable",
+   "reason": "Removing the unpack of WS-ORIG-DATE after FORMATTIME (port line 539) changes a statement that cannot execute: ACCTCTRL's POPULATE-TIME-DATE section is never PERFORMed and no path falls into it, because control leaves through GET-ME-OUT-OF-HERE, which RETURNs.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "92c226ebfc",
+   "op": "CON",
+   "line": 545,
+   "before": "case 11: return p11();",
+   "after": "case 12: return p11();",
+   "verdict": "unreachable",
+   "reason": "p11 (GMOFH999) is never reached: p10 throws Goback before returning 11"
+  },
+  {
+   "id": "3d4b80331c",
+   "op": "LIT",
+   "line": 546,
+   "before": "default: throw new IllegalStateException(\"paragraph \" + i);",
+   "after": "default: throw new IllegalStateException(\"Xaragraph \" + i);",
+   "verdict": "unreachable",
+   "reason": "run(i) is only called with 0..11; the default arm never runs"
+  },
+  {
+   "id": "331bb7ceaf",
+   "op": "CON",
+   "line": 561,
+   "before": "perform(3, 5);",
+   "after": "perform(3, 6);",
+   "verdict": "equivalent",
+   "reason": "the PERFORM ranges hold the same effects when the bounds move by one: paragraphs 3, 5 and 6 are empty (p3 is a section header, p5 an EXIT, p6 empty), and p10 throws Goback before any later paragraph; a bound that reaches p7 only runs ASKTIME/FORMATTIME into items nothing reads"
+  },
+  {
+   "id": "e7dc263d59",
+   "op": "CON",
+   "line": 561,
+   "before": "perform(3, 5);",
+   "after": "perform(4, 5);",
+   "verdict": "equivalent",
+   "reason": "the PERFORM ranges hold the same effects when the bounds move by one: paragraphs 3, 5 and 6 are empty (p3 is a section header, p5 an EXIT, p6 empty), and p10 throws Goback before any later paragraph; a bound that reaches p7 only runs ASKTIME/FORMATTIME into items nothing reads"
+  },
+  {
+   "id": "91cd5adaf4",
+   "op": "CON",
+   "line": 563,
+   "before": "perform(9, 11);",
+   "after": "perform(9, 12);",
+   "verdict": "equivalent",
+   "reason": "the PERFORM ranges hold the same effects when the bounds move by one: paragraphs 3, 5 and 6 are empty (p3 is a section header, p5 an EXIT, p6 empty), and p10 throws Goback before any later paragraph; a bound that reaches p7 only runs ASKTIME/FORMATTIME into items nothing reads"
+  },
+  {
+   "id": "aca483bb15",
+   "op": "CON",
+   "line": 563,
+   "before": "perform(9, 11);",
+   "after": "perform(10, 11);",
+   "verdict": "equivalent",
+   "reason": "the PERFORM ranges hold the same effects when the bounds move by one: paragraphs 3, 5 and 6 are empty (p3 is a section header, p5 an EXIT, p6 empty), and p10 throws Goback before any later paragraph; a bound that reaches p7 only runs ASKTIME/FORMATTIME into items nothing reads"
+  },
+  {
+   "id": "c0b0f1c67c",
+   "op": "CON",
+   "line": 564,
+   "before": "return 2;",
+   "after": "return 3;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "2ad056387e",
+   "op": "CON",
+   "line": 570,
+   "before": "return 3;",
+   "after": "return 4;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "95bc2a9cfa",
+   "op": "AOR",
+   "line": 582,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 0, 4, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() - 0, 4, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "8e2d5b4ba6",
+   "op": "CON",
+   "line": 583,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 14, 6, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 14, 6, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "a6f6150bf4",
+   "op": "CON",
+   "line": 583,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 14, 6, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 14, 7, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "01e0130c7e",
+   "op": "CON",
+   "line": 584,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 20, 8, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 20, 8, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "e58b610add",
+   "op": "CON",
+   "line": 584,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 20, 8, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 20, 9, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "655f622e63",
+   "op": "CON",
+   "line": 585,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 28, 8, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 28, 8, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "69577541f3",
+   "op": "CON",
+   "line": 585,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 28, 8, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 28, 9, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "670974c21b",
+   "op": "CON",
+   "line": 586,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 36, 8, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 36, 8, 1, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "ccf4894e04",
+   "op": "CON",
+   "line": 586,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 36, 8, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 36, 9, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "5219f18d01",
+   "op": "CON",
+   "line": 587,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 44, 1, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 44, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "56aff2bcd2",
+   "op": "CON",
+   "line": 587,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 44, 1, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 45, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "e6cb672a0a",
+   "op": "DEL",
+   "line": 587,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 44, 1, false), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f93_DFHCOMMAREA.storage(), f93_DFHCOMMAREA.offset() + 44, 1, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE DFHCOMMAREA: the change either overlaps bytes the next statement writes again (a longer item), changes a ZEROS move's scale, which writes the same digits, or leaves the flag/fail-code byte that every path sets afterwards ('Y'/'N' by the SQLCODE test; the fail code is blanked by its own statement)"
+  },
+  {
+   "id": "7a97bc065f",
+   "op": "DEL",
+   "line": 608,
+   "before": "Cobol.move(f36_SQLCODE, f9_SQLCODE_DISPLAY, CS);",
+   "after": "/* Cobol.move(f36_SQLCODE, f9_SQLCODE_DISPLAY, CS); */",
+   "verdict": "equivalent",
+   "reason": "SQLCODE-DISPLAY is written and never read or compared, so the move cannot show"
+  },
+  {
+   "id": "25f5142621",
+   "op": "CON",
+   "line": 610,
+   "before": "return 5;",
+   "after": "return 6;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "d466954d7a",
+   "op": "CON",
+   "line": 616,
+   "before": "return 6;",
+   "after": "return 7;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "4de853cf2d",
+   "op": "CON",
+   "line": 622,
+   "before": "return 7;",
+   "after": "return 8;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "42868c4dca",
+   "op": "DEL",
+   "line": 628,
+   "before": "Cobol.store(f57_WS_U_TIME, BigDecimal.valueOf(task.asktime()), false, CS);",
+   "after": "/* Cobol.store(f57_WS_U_TIME, BigDecimal.valueOf(task.asktime()), false, CS); */",
+   "verdict": "unreachable",
+   "reason": "ASKTIME is in PTD010, reached only by PERFORM POPULATE-TIME-DATE, which the program never performs"
+  },
+  {
+   "id": "7e2b946a02",
+   "op": "LIT",
+   "line": 630,
+   "before": "Cobol.move(CicsTask.formatDate(Cobol.num(f57_WS_U_TIME, CS).longValue(), \"DDMMYYYY\", \"/\"), f58_WS_ORIG_DATE, CS);",
+   "after": "Cobol.move(CicsTask.formatDate(Cobol.num(f57_WS_U_TIME, CS).longValue(), \"DDMMYYYY\", \"X\"), f58_WS_ORIG_DATE, CS);",
+   "verdict": "unreachable",
+   "reason": "FORMATTIME is in PTD010, reached only by PERFORM POPULATE-TIME-DATE, which the program never performs"
+  },
+  {
+   "id": "95c15ce43b",
+   "op": "LIT",
+   "line": 630,
+   "before": "Cobol.move(CicsTask.formatDate(Cobol.num(f57_WS_U_TIME, CS).longValue(), \"DDMMYYYY\", \"/\"), f58_WS_ORIG_DATE, CS);",
+   "after": "Cobol.move(CicsTask.formatDate(Cobol.num(f57_WS_U_TIME, CS).longValue(), \"XDMMYYYY\", \"/\"), f58_WS_ORIG_DATE, CS);",
+   "verdict": "unreachable",
+   "reason": "FORMATTIME is in PTD010, reached only by PERFORM POPULATE-TIME-DATE, which the program never performs"
+  },
+  {
+   "id": "8cfe30d7f1",
+   "op": "CON",
+   "line": 632,
+   "before": "return 8;",
+   "after": "return 9;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "230a6fcba9",
+   "op": "CON",
+   "line": 638,
+   "before": "return 9;",
+   "after": "return 10;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "bee91084a7",
+   "op": "DEL",
+   "line": 651,
+   "before": "task.returnTransid(null, null);",
+   "after": "/* task.returnTransid(null, null); */",
+   "verdict": "equivalent",
+   "reason": "p10's task.returnTransid(null, null) emits the RETURN; without it runTask's `!task.ended()` fallback emits the same RETURN after the same caBack.run()"
+  },
+  {
+   "id": "67696c7638",
+   "op": "CON",
+   "line": 653,
+   "before": "return 11;",
+   "after": "return 12;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  },
+  {
+   "id": "b381946c94",
+   "op": "CON",
+   "line": 659,
+   "before": "return 12;",
+   "after": "return 13;",
+   "verdict": "equivalent",
+   "reason": "paragraph return value consulted only by the PERFORM range test; the neighbouring value reaches the same paragraph set (each is an empty/EXIT paragraph or ends in p10's Goback)"
+  }
+ ]
+}

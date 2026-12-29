@@ -8,10 +8,31 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE_NO_ANNOTATION, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import CAPITAL, ID_CONTINUE, ID_START
+
+from .._shared_patterns import (
+    CALLS_OUT_KOTLIN,
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    SIZED_ARG,
+    bare_math_call,
+    commented_keyword_statement,
+    kotlin_calls_out_rewrite,
+)
+from .java import (
+    _JVM_LISTENER_CALLS,
+    _JVM_MEMORY_ALLOC,
+    _JVM_RISK_CALLS,
+    _JVM_SCIENTIFIC_LIBS,
+    _JVM_SERIALIZATION,
+    _JVM_SYNC_CALLS,
+    _JVM_TELEMETRY,
+    _JVM_TEST_SKIPS,
+    _JVM_UNSAFE_CALLS,
+)
 
 # An extension function's receiver type and its dot, shared by `args` and
 # `func_start`. #3608: the receiver can be generic (`Collection<CodeBlock>.`,
@@ -19,7 +40,16 @@ from .._shared_patterns import CALLS_OUT_C_STYLE_NO_ANNOTATION, GLOBAL_FRAGILE_D
 # one-level-nesting idiom, bounded so an unclosed `<` stays linear.
 _RECEIVER = r"(?:`[^`\n]{1,200}`|[\w.]+(?:<(?:[^<>]|<[^<>]{0,200}>){0,300}>)?\??)\."
 
+# #12190: inspection and ktlint suppressions are comments, counted from the raw text; the other arms consume strings
+# and comments.
+_KOTLIN_RAW_SUPPRESSIONS = (
+    r"(?P<hit>(?://|/\*)[ \t]*+(?:noinspection\b|ktlint-disable\b))[^\n]*"
+    r"|\"\"\"(?s:.*?)(?:\"\"\"|\Z)"
+    r"|\"(?:\\.|[^\"\\\n])*+\"?|'(?:\\.|[^'\\\n])*+'?|/\*(?s:.*?)(?:\*/|\Z)|//[^\n]*"
+)
+
 DEFINITION: dict[str, Any] = {
+    "raw_directive_rules": {"safety_bypasses": re.compile(_KOTLIN_RAW_SUPPRESSIONS)},
     "_meta": {
         "target_version": "Kotlin 2.3.10 (K2 Compiler / Wasm / Java 25 Support)",
         "last_updated": "2026-03-12",
@@ -39,10 +69,10 @@ DEFINITION: dict[str, Any] = {
     ],
     # EXECUTION SIGNATURES: Interpreters found on Line 1 for Kotlin scripting.
     "shebangs": ["kotlin", "kotlinc", "kscript"],
-    # UPGRADED: Maps to Family 2 (Nested C)
-    # Rationale: (CORRECTION) While Kotlin uses // and /* */, it officially allows nested
-    # block comments (/* /* */ */). Using standard C parsing would cause early termination here.
-    "lexical_family": "standard_block",
+    # #9423: Kotlin uses // and /* */ and its block comments NEST (/* /* */ */), so it is the
+    # recursive_block family (as Rust, Scala and Swift are): standard_block would end the comment
+    # at the first `*/` and leak the commented code into every keyword family.
+    "lexical_family": "recursive_block",
     # #3600: an import path is never a string literal here, so a `"""` block (a raw
     # string / text block -- test fixtures full of example source) is blanked before
     # `_dependency_capture` runs. Lazy with a fixed terminator: linear per block.
@@ -54,9 +84,41 @@ DEFINITION: dict[str, Any] = {
     # (network_risk_sensor.py).
     "imports_may_name_member": True,
     "imports_may_name_declaration": True,
+    # #10715: the `package` header says where a declaration lives; the directory need not mirror it
+    # (`Util/Helper.kt` declaring `package util`). Group 1 is the package.
+    "package_header_capture": re.compile(r"^[ \t]*package[ \t]+([\w.`]{1,300})", re.M),
+    # #10715: backticks only spell a keyword as a name (``com.`in`.util``): dropped from import tokens,
+    # the package header and declared names, so both sides of an import compare as the identifier.
+    "import_name_quote": "`",
+    # #8161 (PR 5): record each callee's argument counts and argument types at its call sites, and each unit's
+    # declared parameter types and the counts it accepts (defaults, `params` / `vararg`), so the call resolver
+    # chooses among same-named overloads (call_resolver.OVERLOAD_LANGS, core/overload_types.py)
+    "calls_out_arities": True,
+    "calls_out_arg_types": True,
+    # #8161 (PR 5): receiver types (core/overload_types.receiver_types), read by the resolver only to keep a
+    # receiver of a library type (`val s: String`) off same-named repo functions; not yet for its `typed` step
+    "calls_out_receiver_types": True,
     "rules": {
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {
+            "branch": "outside_literals",
+            "short_circuit": "outside_literals",
+            # #9330: `and` / `or` in a message string is not an operator
+            "bitwise_ops": "outside_literals",
+            # #11122: a `class` / `fun` written in a raw string (a test's embedded source) declares nothing
+            "class_start": "outside_literals",
+            "func_start": "outside_literals",
+            "args": "outside_literals",  # #9784: a signature inside a raw string declares nothing
+            # #11123 / #9425: a cast in a string is prose; the `as` of an `import .. as ..` line is an alias
+            "explicit_casts": "outside_literals+kotlin_import_alias",
+            # #11121: `assertX(` / `verify(` of a name the file declares with `fun` is its own helper
+            "test": "outside_literals+kotlin_test_declared",
+        },
         # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": CALLS_OUT_C_STYLE_NO_ANNOTATION,  # #3359: `@Name(` is an annotation (C1)
+        "calls_out": CALLS_OUT_KOTLIN,  # #3359 C1 annotation guard; #4124 `X<T>(`; #6266 `x.f { .. }`
+        "_calls_out_rewrite": kotlin_calls_out_rewrite,  # #10709: bare `name { .. }` is a call, a declared type is not
         # #3359 (contract C2): keywords and special forms, never calls
         "_calls_out_ignore": frozenset(
             {
@@ -70,7 +132,7 @@ DEFINITION: dict[str, Any] = {
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch (Control Flow / Branching)
         # Decisions and logical jumps. Includes modern 'when' and Elvis operator.
-        # EXCLUDES throw (bailout_hits).
+        # EXCLUDES throw (Error Exits).
         # #2545: `return` was previously counted here, making every early-return function
         # phantom-count branch mass with no real decision point -- kotlin's own JVM sibling
         # java doesn't count `return` as branch (nor do 10 other checked languages across
@@ -78,8 +140,10 @@ DEFINITION: dict[str, Any] = {
         # idiom). `return` is already tracked under `structural_boundaries` below, matching
         # java/c/rust/go/csharp's convention -- removing it here is a pure de-duplication,
         # not a signal loss. Corpus impact: kotlin branch 19 (planted 3, +280%) -> exact.
-        "branch": re.compile(r"\b(if|else|when|for|while|do)\b|\?:|&&|\|\|"),
-        # 2. args (Parameters / Coupling)
+        # #8034: a `.when(` method call (e.g. a mocking DSL) is not the `when` expression.
+        "branch": re.compile(r"(?<!\.)\b(if|else|when|for|while|do)\b|\?:"),
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments)
         # OPTIMIZED: Removed overlapping whitespace quantifiers to fix Regex Sludge.
         "args": re.compile(
             # =====================================================================
@@ -111,10 +175,18 @@ DEFINITION: dict[str, Any] = {
             # existing extraction tests keep passing.
             r"\b(?:fun|constructor)\b(?:[ \t\n]*<(?:[^<>]|<[^<>]*>)*>)?[ \t\n]*((?:"
             + _RECEIVER
-            + r")?(?:`[^`\n]{1,200}`|[a-zA-Z_]\w*))?[ \t\n]*(\((?:[^)(]|\([^)]*\))*\))|\{[ \t\n]*([a-zA-Z_][a-zA-Z0-9_ \t\n:<>,.?]{0,150}?)->",
+            + r")?(?:`[^`\n]{1,200}`|["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*))?[ \t\n]*(\((?:[^)(]|\([^)]*\))*\))|\{[ \t\n]*(["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r" \t\n:<>,.?]{0,150}?)->",
             re.M,
         ),
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Structural boundaries defining file architecture and control returns.
         "structural_boundaries": re.compile(
             r"\b(package|import|return|break|continue|class|interface|object|fun|typealias|try|catch|finally)\b"
@@ -141,7 +213,11 @@ DEFINITION: dict[str, Any] = {
             r"(?:context\s*\([^)]*\)\s*)?"
             r"(?:(?:\bfun\b)[ \t\n]*(?:<(?:[^<>]|<[^<>]*>)*>[ \t\n]*)?(?:(?:"
             + _RECEIVER
-            + r")?(?:`([^`\n]{1,200})`|([a-zA-Z_]\w*)))?|(init)|(constructor))(?=[ \t\n]*[\(\{])",
+            + r")?(?:`([^`\n]{1,200})`|(["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)))?|(init)|(constructor))(?=[ \t\n]*[\(\{])",
             re.M,
         ),
         # 5. class_start (Object / Entity Declarations)
@@ -166,30 +242,60 @@ DEFINITION: dict[str, Any] = {
         # 1.4) -- previously unrecognized, a real recall gap confirmed
         # against okhttp's `fun interface Factory`.
         "class_start": re.compile(
-            r"^[ \t]*(?:@[\w.]+(?:\([^)\{]{0,300}\))?[ \t]*){0,10}(?:(?:public|private|protected|internal|open|abstract|final|sealed|data|value|annotation|expect|actual|inner|fun)[ \t]+){0,5}(?:(?:class|interface|object|enum\s+class)\s+(`[^`\n]{1,200}`|[a-zA-Z_]\w*)|companion[ \t\n]+object(?:\s+(`[^`\n]{1,200}`|[a-zA-Z_]\w*))?)",
+            r"^[ \t]*(?:@[\w.]+(?:\([^)\{]{0,300}\))?[ \t]*){0,10}(?:(?:public|private|protected|internal|open|abstract|final|sealed|data|value|annotation|expect|actual|inner|fun)[ \t]+){0,5}(?:(?:class|interface|object|enum\s+class)\s+(`[^`\n]{1,200}`|["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)|companion[ \t\n]+object(?:\s+(`[^`\n]{1,200}`|["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*))?)",
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming / Validation)
+        # 6. safety (Defensive Checks: assert/try/guards)
+        # #11123: the region openers and `?.` (it matched only at a line end).
+        # Owner ruling 2026-12-28 (#12170, C1 in every language, overturning #11123): the stdlib's runtime `assert(` is
+        # this family's, as `require` / `check`; kotlin.test's `assertEquals` / `assertTrue` stay `test`'s.
+        # A declaration is not the handled-absence call: `fun onFailure(`, or (extension and generic forms) a name whose
+        # first parameter is typed (`fun <T> X.onFailure(action: ...`), which a call never writes.
         # C2: error() raises. C1: sealed/Result type-level. C4: bare fold is an ordinary fold.
         "safety": re.compile(
-            r"\?\.(?!.)|as\?|\b(require|requireNotNull|check|checkNotNull|is|!is|onSuccess|onFailure|runCatching)\b|\?:"
+            r"\?\.|\btry(?=[ \t\n]{0,40}\{)|\bcatch(?=[ \t\n]{0,40}\()|\bfinally(?=[ \t\n]{0,40}\{)|as\?|(?:(?<!\bfun )\b(?:require|requireNotNull|check|checkNotNull|assert|onSuccess|onFailure|runCatching)\b(?![ \t]{0,20}\([ \t\r\n]{0,40}"
+            r"(?:(?:@\w{1,40}(?:\([^()\n]{0,60}\))?|crossinline|noinline|vararg)[ \t\r\n]{1,40}){0,3}\w{1,60}[ \t]{0,10}:(?!:))"
+            r"|\bis|(?<![\w-])!is)\b|\?:"
         ),
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
+        # 7. safety_bypasses (Unsafe Constructs: !! force unwrap, unsafe casts, lateinit, @Suppress)
         # Force unwrapping, unsafe casts, and suppression.
-        "safety_bypasses": re.compile(r"!!|as(?!\?)\b|\blateinit\s+var\b|@Suppress\b"),
+        "safety_bypasses": re.compile(
+            r"!!|\bas(?!\?)\b|\blateinit\s+var\b|@Suppress\b"
+            # #12190: an empty `catch`, an unchecked reinterpretation, and a forced unwrap of a `Result`
+            r"|\bcatch[ \t\n]{0,40}\([^()]{0,200}\)[ \t\n]{0,40}\{[ \t\n]{0,200}\}"
+            r"|\.reinterpret[ \t]*<|:[ \t]*dynamic\b"
+            r"|\bunsafeCast(?=[ \t]*[<(])|\.getOrThrow[ \t]*\([ \t]*\)"
+            r"|" + _JVM_UNSAFE_CALLS
+        ),
         # 8. danger (High-Risk Execution / System Calls)
         # Process killers and raw system triggers. EXCLUDES println (Phase 5).
         # #2878 contract C2: bare `Runtime.getRuntime` is every `.availableProcessors()`; the
         # spawn/halt calls are the sites.
+        # #12170: the java twin; kotlin builds without `new`.
         "high_risk_execution": re.compile(
-            r"\b(?:System\.exit|exitProcess|Runtime\.getRuntime\(\)\.(?:exec|halt)|Thread\.stop)\b"
+            _JVM_RISK_CALLS + r"|\bexitProcess\b|(?<!: )(?<!class )\b(?:ProcessBuilder|URLClassLoader)[ \t]*\("
         ),
         # 9. io (I/O & Network Boundaries)
+        # #9330: the contract is an operation that moves data, so the sites are the calls (a
+        # file/socket/URL handle, a kotlin.io File extension, a stream accessor, stdin), not a
+        # bare type name that only appears in a signature or an import.
         "io": re.compile(
-            r"\b(File|InputStream|OutputStream|Retrofit|OkHttpClient|Ktor|HttpClient|RoomDatabase|Dao|SharedPreferences|DataStore|java\.nio)\b"
+            r"(?<![\w.])(?:File|FileInputStream|FileOutputStream|FileReader|FileWriter|RandomAccessFile|Socket|ServerSocket|URL|HttpURLConnection)\("
+            r"|\bFiles\.\w"
+            r"|\.(?:readText|readBytes|readLines|writeText|writeBytes|appendText|appendBytes|useLines|bufferedReader|bufferedWriter"
+            r"|inputStream|outputStream|listFiles|openConnection|openStream)\b"
+            r"|(?<![\w.])(?:readLine|readln|readlnOrNull)\("
         ),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Exposed surface. Implicit public/internal defaults + Ktor/Spring routes.
         # BUG FIX #2730 (api contract): a bare `\bpublic|internal\b` counted the
         # access modifier ANYWHERE in the code stream -- inside a string
@@ -225,38 +331,110 @@ DEFINITION: dict[str, Any] = {
             # `var x = v` declares and `Mutable*`/`Atomic*` name mutable state (corollaries
             # 1 and 2); `x = v`, `x++`, `.add(`... are the writes. `=>` never appears in
             # kotlin but `==`/`===` do; a trailing-comma line is a named argument.
-            r"(?:^|[;{}])[ \t]*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[[^\]\n]{0,80}\])*"
+            r"(?:^|[;{}])[ \t]*["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*(?:\.["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|(?:!!)?\[[^\]\n]{0,80}\]|(?:\?|!!)\.["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)*"
             r"[ \t]*(?:[-+*/%])?=(?![=])(?![^\n(]{0,300},[ \t]*$)"
-            r"|[\w)\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[A-Za-z_(*]"
-            r"|\.(?:add|addAll|remove|removeAt|put|putAll|set|update|clear|getAndSet|compareAndSet|incrementAndGet|decrementAndGet)\s*\(",
+            # #11125: a compound assignment is a write wherever it stands (`if (x) total += n`, `-> it += 1`).
+            r"|[" + ID_CONTINUE + r")\]][ \t]*(?:[-+*/%])=(?![=>])"
+            r"|[" + ID_CONTINUE + r")\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[" + ID_START + r"(*]"
+            # #11125: the stdlib's in-place mutators; `sorted` / `reversed` return copies and are not listed. A trailing
+            # lambda (`list.removeAll { }`) opens the call with `{`, only straight after a receiver.
+            r"|\.(?:add|addAll|addFirst|addLast|remove|removeAt|removeAll|removeFirst|removeLast|retainAll|put|putAll|set"
+            r"|clear|sort|sortBy|sortByDescending|sortDescending|reverse|shuffle|push|pop|offer|poll|update|getAndSet"
+            r"|compareAndSet|incrementAndGet|decrementAndGet|getAndIncrement|getAndAdd|addAndGet)\s*\("
+            r"|(?<=[" + ID_CONTINUE + r")\]])\.(?:removeAll|retainAll|sortBy|sortByDescending|update)[ \t]*\{",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
-        "dead_code": re.compile(r"//[ \t]*(?:val|var|fun|class|interface|object|if|when|for|return|import)\b"),
+        "dead_code": re.compile(
+            commented_keyword_statement("val|var|fun|class|interface|object|if|when|for|return|import", block=False)
+        ),
         # 13. doc (Structured Documentation)
         # BUG FIX #2672: pair `/**` with its closing `*/` into one bounded
         # (0,15000 chars) non-greedy span so a KDoc block counts once, not
         # once per tag inside it (the #2658 shape). Bare tags stay last so a
         # tag outside any doc block still counts.
+        # Banner guard: `/****` (2+ extra stars) and one-line `/*** title ***/` boxes are not
+        # doc blocks, but a `/***` + newline docblock (Magento style) is. `(?<!/)///(?!/)`
+        # likewise drops `////` dividers. Same guard as c/cpp.
         "doc": re.compile(
-            r"/\*\*[\s\S]{0,15000}?\*/|@param|@return|@property|@receiver|@constructor|@throws|@see|@since"
+            r"/\*\*(?!\*\*|\*[^\n]{0,200}\*\*/)[\s\S]{0,15000}?\*/|@param|@return|@property|@receiver|@constructor|@throws|@see|@since"
         ),
         # 14. test (Testing & Assertions)
+        # #10807: framework imports (one hit per import line, C4 / #9623), JUnit 4/5 + Mockito + MockK annotations,
+        # and Mockito named outside imports. Backtick test functions (`fun `...`()`) are not matched separately because
+        # every JUnit/kotlin.test case already carries `@Test` (51/51 in crucible) and unannotated backtick names are
+        # Java-keyword escapes (`fun `is`()`).
         "test": re.compile(
-            r"@(?:Test|ParameterizedTest|BeforeTest|AfterTest)|\b(?:assert[A-Za-z0-9_]*|mockk|spyk|test)\s*\(|\b(?:shouldBe|shouldNotBe)\b|\b(?:every|verify)\s*\{"
+            r"(?m:^[ \t]*import[ \t]+(?:org\.junit|org\.mockito|io\.mockk|io\.kotest|kotlin\.test"
+            r"|kotlinx\.coroutines\.test|org\.assertj|com\.google\.common\.truth|org\.hamcrest"
+            r"|org\.robolectric|org\.spekframework)\b[^\n]{0,300})"
+            r"|@(?:Test|ParameterizedTest|RepeatedTest|TestFactory|TestTemplate"
+            r"|Before|After|BeforeEach|AfterEach|BeforeClass|AfterClass|BeforeAll|AfterAll|BeforeTest|AfterTest"
+            r"|Mock|InjectMocks|Spy|Captor|MockK|RelaxedMockK|SpyK|InjectMockKs|MockkBean|SpykBean"
+            r"|Nested|DisplayName|ExtendWith|RunWith|TestInstance)\b"
+            r"|\bMockito\b"
+            # Owner ruling 2026-12-28 (#12170): the bare `assert(` is the stdlib's runtime assertion, safety's (C1); a framework
+            # assertion has a longer name (`assertEquals(`, `assertFailsWith<E> {`, `assertIs<T>(`). kotlin.test's `fail(` is a
+            # site (not a member `.fail(`), as MockK's `mockk<T>(`, `verify(exactly = 1) {`, mockito-kotlin's bare `verify(mock)`
+            # and coroutines-test's `runTest {`.
+            r"|\b(?:assert[A-Za-z0-9_]{1,40}|mockk|spyk|mockkObject|mockkStatic)[ \t]*(?:<[^<>\n]{1,80}>[ \t]*)?[({]|\btest[ \t]*\("
+            r"|(?<![\w.])(?:fail|verify)[ \t]*\("
+            r"|\b(?:shouldBe|shouldNotBe)\b"
+            r"|\b(?:every|coEvery|verify|coVerify|runTest)[ \t]*(?:\([^()\n]{0,200}\)[ \t]*)?\{"
         ),
         # --- PHASE 3: ARCHITECTURE & DOMAIN SENSORS ---
         # 15. concurrency (Asynchronous Execution)
         "concurrency": re.compile(
-            r"\b(suspend|launch|async|CoroutineScope|GlobalScope|Dispatchers|Flow|StateFlow|SharedFlow|Channel|yield|runBlocking|withContext|Mutex)\b"
+            # #12170: the call that starts, schedules or awaits work. A type (`Flow<T>`, `Deferred<T>`), a dispatcher's name and a
+            # `Mutex` (sync_locks') do none of it.
+            r"\bsuspend\b|(?<!fun )\b(?:launch|async|runBlocking|withContext|coroutineScope|supervisorScope)\b[ \t]*(?:<[^<>\n]{1,80}>[ \t]*)?[({]"
+            r"|\bCoroutineScope[ \t]*\(|\.await[ \t]*\([ \t]*\)|\.?\b(?:awaitAll|joinAll|launchIn)[ \t]*\(|(?<![\w.])yield[ \t]*\([ \t]*\)"
+            r"|(?<![\w.])(?<!fun )(?:thread|Thread)[ \t]*[({]|\bThread\.(?:startVirtualThread|ofVirtual|ofPlatform)\b"
+            r"|\.(?:submit|execute)[ \t]*\{|(?:[eE]xecutor|[pP]ool)\w{0,20}\.(?:submit|execute)[ \t]*\("
+            r"|\.(?:invokeAll|invokeAny|schedule|scheduleAtFixedRate|scheduleWithFixedDelay)[ \t]*\("
+            r"|\bCompletableFuture\.(?:(?:run|supply)Async|allOf|anyOf)\b|(?<![\w.])(?:fixedRateTimer|timer)[ \t]*\(|(?<![\w.])select[ \t]*(?:<[^<>\n]{1,80}>[ \t]*)?\{|\.parallelStream[ \t]*\("
+            r"|(?:(?:[tT]hread|[wW]orker|[jJ]ob)\w{0,20}|\b(?:t|th|thr)\d?)\.(?:start|join)[ \t]*\([ \t]*\)"
         ),
         # 16. ui_framework (UI / View Components)
         "ui_framework": re.compile(
-            r"@Composable|Modifier|\b(Column|Row|Box|Text|Image|Button|Scaffold|LazyColumn|LazyRow|Surface|remember|mutableStateOf|findViewById|View|Activity|Fragment)\b"
+            r"@Composable|\bModifier\b|\b(Column|Row|Box|Text|Image|Button|Scaffold|LazyColumn|LazyRow|Surface|remember|mutableStateOf|findViewById|View|Activity|Fragment)\b"
         ),
         # 17. closures (Closures / Anonymous Functions)
         # OPTIMIZED: Removed overlapping whitespace quantifiers to fix ReDoS.
-        "closures": re.compile(r"\{[ \t\n]*[a-zA-Z_][a-zA-Z0-9_ \t\n:<>,.?]{0,150}?->"),
+        # #9330: a lambda opens at its `{` whether or not it names a parameter. Three forms, one alternation:
+        #   1. `{ x ->` / `{ a, b ->` (explicit parameters). A `when` branch (`{ is T ->`, `{ else ->`) is not a lambda.
+        #   2. a trailing lambda handed to a bare callee: `runBlocking {`, `.also {`, `lazy {`, `run<T> {`.
+        #   3. a trailing lambda after a call's argument list: `synchronized(this) {`, `check(ok) {`, `with(x) {`.
+        #   Forms 2 and 3 apply only on a line that is not a declaration or control-flow header: no `class`, `interface`,
+        #   `object`, `if`, `for`, `while`, `when`, `catch`, `try`, `else`, `init`, `constructor` ...; no `fun` whose `{` is its
+        #   own body (a `fun f() = run {` keeps its lambda); and not a `)` / `:` line (the tail of a multi-line header).
+        # Every quantifier is bounded, so a long line stays linear.
+        "closures": re.compile(
+            r"\{[ \t\n]*(?!(?:is|in|else)[ \t\n])[" + ID_START + r"][" + ID_CONTINUE + r" \t\n:<>,.?]{0,150}?->"
+            r"|^(?![ \t]*[):])"
+            r"(?![^\n]{0,300}?\b(?:class|interface|object|enum|init|constructor|catch|when|if|for|while|else|do|try|finally|get|set)\b)"
+            r"(?![^\n]{0,300}?\bfun\b[^=\n{]{0,300}\{)"
+            r"[^\n{}]{0,300}?(?:(?<!["
+            + ID_CONTINUE
+            + r":,<>?])["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]{0,100}(?:<[^<>\n{}]{0,100}>)?|\))[ \t]*\{",
+            re.MULTILINE,
+        ),
         # 18. globals (Global / Shared State)
         # BUG FIX (#2673): The single indented `val` alternative couldn't tell a
         # `companion object { const val LIMIT = 5 }` (a real global) from a
@@ -267,52 +445,89 @@ DEFINITION: dict[str, Any] = {
         "globals": re.compile(
             # #2858 contract corollary 3: the NAMED object declaration is the global
             # (a singleton); `object : Runnable {` is an anonymous object expression.
-            r"\bobject[ \t]+[A-Za-z_`]|\bcompanion[ \t]+object\b"
-            r"|^[ \t]*const[ \t]+val\s+[A-Za-z_]\w*[ \t]*="
+            r"\bobject[ \t]+[" + ID_START + r"`]|\bcompanion[ \t]+object\b"
+            r"|^[ \t]*const[ \t]+val\s+[" + ID_START + r"][" + ID_CONTINUE + r"]*[ \t]*="
             r"|^(?![ \t])(?:const[ \t]+)?val\s+[A-Z_0-9]+[ \t]*=",
             re.M,
         ),
         # 19. decorators (Decorators / Annotations)
         # OPTIMIZED: Bounded arguments.
-        "decorators": re.compile(r"@[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*(?:\([^)\{]{0,300}\))?"),
+        # #12132: an `@` glued to a word is a label (`return@forEach`, `this@Outer`), not an annotation.
+        "decorators": re.compile(
+            r"(?<!["
+            + ID_CONTINUE
+            + r"])@["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*(?:\.["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)*(?:\([^)\{]{0,300}\))?"
+        ),
         # 20. generics (Generics / Type Parameters)
         # Prevented catastrophic backtracking across newlines.
-        "generics": re.compile(r"<\s*(?:in|out)?\s*[A-Z][^>\n]{0,100}>|\breified\b|\bwhere\b"),
+        # #3641: possessive blanks around the optional variance word: linear, same matches
+        "generics": re.compile(r"<\s*+(?:in|out)?\s*+[A-Z][^>\n]{0,100}>|\breified\b|\bwhere\b"),
         # 21. comprehensions (Iterators / Comprehensions)
         # Functional collection transformations.
         "comprehensions": re.compile(
             r"\.(?:map|mapNotNull|filter|filterNot|reduce|fold|flatMap|zip|associate|groupBy|forEach|any|all|none|find)\b"
         ),
         # 22. scientific (Numerical / Compute Libraries)
+        # #12195 (owner rulings 2026-12-28): a `kotlin.math` / `Math` / `StrictMath` member but the utilities (abs, round,
+        # floor, ceil, truncate, min, max: sites in no language), a bare kotlin.math function in its call form (not `fun log(`,
+        # not `logger.log(`), the `.pow(` extension, the number and random types, multik (`mk.`) and the JVM libraries.
         "scientific": re.compile(
-            r"\b(kotlin\.math\.|java\.lang\.Math\.|StrictMath\.|Random\.|sin|cos|tan|sqrt|exp|log|abs|BigDecimal|BigInteger)\b"
+            r"(?:\bkotlin\.math\.|\bjava\.lang\.Math\.|(?<![\w.$])(?:Math|StrictMath|FastMath)\.)"
+            r"(?!(?:abs|absExact|absoluteValue|round|rint|roundToInt|roundToLong|floor|ceil|truncate|min|max)\b)[A-Za-z_]"
+            r"|"
+            + bare_math_call(
+                r"sqrt|cbrt|exp|expm1|ln|ln1p|log|log2|log10|sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh|hypot"
+            )
+            + r"|\.pow[ \t]*\(|\b(?:BigDecimal|BigInteger|Random\.|SecureRandom)\b"
+            r"|\bmk\.(?:ndarray|zeros|ones|identity|linalg|math|stat|d[1-4n]array|arange|linspace|rand)\b|"
+            + _JVM_SCIENTIFIC_LIBS
         ),
-        # 23. heat_triggers (Metaprogramming & Reflection)
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto)
         # Reflection and optimization hooks.
+        # #12170: compile-time and interop markers (`inline`, `tailrec`, `@JvmStatic`) are not sites (owner ruling 2026-12-26).
         "reflection_metaprogramming": re.compile(
-            r"::class|javaClass|@JvmOverloads|@JvmStatic|@JvmField|@JvmName|\b(inline|crossinline|noinline|invoke|context|tailrec)\b"
+            r"::class\b|\bjavaClass\b|\bClass\.forName[ \t]*\(|\bProxy\.newProxyInstance[ \t]*\(|\b(?:[mM]ethod|\w{1,30}Method)\.invoke[ \t]*\("
+            r"|\.(?:getDeclared\w{1,20}|getMethods?|getFields?|getConstructors?|getAnnotation\w{0,10}|newInstance|setAccessible|callBy|createInstance|findAnnotation\w{0,10}|isSubclassOf|loadClass)[ \t]*(?:<[^<>\n]{1,60}>)?[ \t]*\("
+            r"|\.(?:isAccessible|primaryConstructor|declared(?:Member\w{0,20}|Functions|Methods|Fields|Constructors)|member(?:Properties|Functions|ExtensionFunctions)|java(?:Method|Field|Getter|Constructor))\b"
+            r"|\b\w{0,30}[cC]lass\.(?:annotations|constructors|members|supertypes|superclasses)\b|(?<!\w)(?:f|field|\w{1,30}(?<![tT]ext)Field)\.[ \t]*(?:set|get)[ \t]*\("
         ),
         # 24. import (Dependency Inclusions)
         "import": re.compile(r"^[ \t]*import\s+(?:static[ \t]+)?[\w.]+;?", re.M),
-        "_dependency_capture": re.compile(r"^[ \t]*import[ \t\n]+(?:static[ \t\n]+)?([\w.*]+)", re.M),
+        "_dependency_capture": re.compile(
+            r"^[ \t]*import[ \t\n]+(?:static[ \t\n]+)?((?:[\w.*]|`[^`\n]{1,200}`)+)", re.M
+        ),
         # #3660: the top-level PROPERTIES a file declares, for `import a.b.name` of a
         # property (#3596 indexes functions and classes only). Unindented only (a
         # member is indented), any receiver (`val KmConstructor.isPrimary`,
         # `val KmType?.simpleName`, `val <T> List<T>.head`), annotations and
         # modifiers first -- never `private`, which no other file can import. Group 1
         # is the name. Bounded; the receiver's `[\w.]` run ends at the name's `.`.
+        # #10715: also a top-level `fun` whose name is backticked: its unit is not named after it.
         "_declaration_capture": re.compile(
             r"^(?:@[\w.:]{1,120}(?:\([^)\n]{0,200}\))?[ \t]+"
-            r"|(?:public|internal|protected|const|inline|expect|actual|lateinit|external)[ \t]+){0,8}"
-            r"va[lr][ \t]+(?:<[^>\n]{1,100}>[ \t]*)?"
-            r"(?:[A-Za-z_][\w.]{0,120}(?:<[^\n=:]{0,120}>)?\??\.)?"
-            r"([A-Za-z_]\w{0,127})(?=[ \t]*(?:[:=]|by\b|get\b|$))",
+            r"|(?:public|internal|protected|const|inline|expect|actual|lateinit|external|suspend|operator|infix|tailrec)"
+            r"[ \t]+){0,8}"
+            r"(?:va[lr]|typealias|fun(?=[^(=\n]{0,200}`))[ \t]+(?:<[^>\n]{1,100}>[ \t]*)?"
+            r"(?:[" + ID_START + r"][" + ID_CONTINUE + r".]{0,120}(?:<[^\n=:]{0,120}>)?\??\.)?"
+            r"`?(["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]{0,127})`?(?=[ \t]*(?:[:=(]|by\b|get\b|<[^=\n]{1,100}>[ \t]*=|$))",
             re.M,
         ),
         # 25. ownership (Authorship Metadata)
         # #2882 contract: C2 `@since` is a version tag, `Copyright:` a notice -- neither is ownership
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -338,48 +553,115 @@ DEFINITION: dict[str, Any] = {
         # ... }`, omitting the parens entirely) is the dominant
         # real-world style for Flow collectors -- more common than the
         # parenthesized form. Widened to accept either `(` or `{`.
+        # #12196: publish / emit calls, bus and flow construction, broker clients, readiness waits. A bare type name
+        # (`LiveData<T>`, `: Observer`) is no site. `.send(` is read only on a producer / template name: a coroutine
+        # channel send is a queue.
         "events": re.compile(
-            r"\.(?:collect|collectLatest|observe|subscribe|onNext)\s*[\(\{]|\b(LiveData|Observer|Observable|FlowCollector)\b"
+            r"\.(?:collect|collectLatest|observe|subscribe|onNext)\s*[\(\{]"
+            r"|\.[ \t]*(?:publish|publishEvent|basicPublish|convertAndSend|dispatchEvent|sendBroadcast|sendOrderedBroadcast|postValue"
+            r"|notifyObservers|emit|tryEmit\w{0,20}|emitNext|emitComplete|emitError|fire(?!And)[A-Z]\w{0,60})[ \t]*\("
+            r"|(?<![\w.])(?<!\bfun )emit[ \t]*\("
+            r"|\b\w{0,40}[Bb]us\.[ \t]*post[ \t]*\(|\bEventBus\.getDefault\(\)\.post(?:Sticky)?[ \t]*\("
+            r"|\b(?:\w{0,40}Publisher|publisher)\.[ \t]*(?:submit|offer)[ \t]*\("
+            r"|\b(?:\w{0,40}(?:Producer|Template)|producer)\.[ \t]*send[ \t]*\("
+            r"|(?<!class )\b(?:SubmissionPublisher|PropertyChangeSupport|VetoableChangeSupport|MutableSharedFlow|BroadcastChannel"
+            r"|MutableLiveData|KafkaProducer|KafkaConsumer|MqttClient|MqttAsyncClient|(?:[A-Z]\w{0,60})?(?:EventBus|MessageBus))"
+            r"[ \t]*(?:<[^()\n]{0,80}>)?[ \t]{0,4}\("
+            r"|\bSinks\.(?:many|one|empty)[ \t]*\(|\bNats\.connect[ \t]*\(|\bPulsarClient\.builder[ \t]*\("
+            r"|\b(?:[a-z]\w{0,40}Selector|selector)\.[ \t]*select(?:Now)?[ \t]*\((?![ \t]*\")"
+            r"|\.[ \t]*register[ \t]*\([^;{}()\n]{0,80}?(?:\bSelectionKey\.OP_|\b\w{0,40}[sS]elector[ \t]*,)"
         ),
         # 33. dependency_injection (Dependency Injection / IoC)
         "dependency_injection": re.compile(
             r"@(?:Inject|Module|Provides|Binds|HiltViewModel|AndroidEntryPoint|Component|Autowired)|(?:koin|get|inject)\(\)"
         ),
         # 34. macros (Preprocessor Directives / Macros)
-        "macros": re.compile(r"@(?:OptIn|RequiresOptIn|Suppress|SuppressWarnings)\b"),
+        "macros": None,  # #12095: kotlin has no macro system; `@Suppress` / `@OptIn` are annotations, which `decorators` counts. Stated absence.
         # 35. pointers (Pointer Arithmetic / Memory Addressing)
-        # Kotlin/Native FFI boundaries.
-        "pointers": re.compile(r"\b(?:CPointer|COpaquePointer|CFunction|CValue|CPointed)\b"),
+        # Kotlin/Native cinterop and the JVM FFM / Unsafe address names (as java.py). `CValue` is a struct by value,
+        # `alloc` / `memScoped` are memory_alloc's (#11125).
+        "pointers": re.compile(
+            r"\b(?:CPointer|COpaquePointer|CPointed|CFunction|CValuesRef|CPointerVar(?:Of)?|COpaquePointerVar"
+            r"|CArrayPointer|NativePtr|toCPointer|staticCFunction|MemorySegment|MemoryAddress|AddressLayout|SymbolLookup)\b"
+            r"|\bValueLayout\.(?:ADDRESS(?:_UNALIGNED)?|OfAddress)\b"
+            r"|\b\w{0,30}(?:[Uu]nsafe|UNSAFE)(?:\(\))?\.(?:getAddress|putAddress)[ \t]*\("
+            r"|\.(?:ptr|pointed)\b|\.addressOf[ \t]*\("
+        ),
         # 36. memory_alloc (Manual Memory Management)
-        "memory_alloc": re.compile(r"\b(?:memScoped|alloc|allocArray|nativeHeap\.alloc|nativeHeap\.free)\b"),
+        # #12170: the Java requests plus Kotlin's sized array constructors (`ByteArray(n)`, `Array(n) { }`, `arrayOfNulls`), sized
+        # collections and builders, and `copyOf(n)`.
+        "memory_alloc": re.compile(
+            r"\b(?:memScoped|alloc|allocArray|nativeHeap\.alloc)\b|"
+            + _JVM_MEMORY_ALLOC
+            + r"|\b(?:U?(?:Byte|Short|Int|Long)|Float|Double|Boolean|Char)Array[ \t]*\(|\b(?:Array(?:<[^<>\n]{1,60}>)?|arrayOfNulls(?:<[^<>\n]{1,60}>)?)[ \t]*\("
+            r"|\b(?:ArrayList|HashMap|HashSet|LinkedHashMap|ArrayDeque|StringBuilder)(?:<[^<>\n]{0,60}>)?[ \t]*\("
+            + SIZED_ARG
+            + r"|\.[ \t]*copyOf(?:Range)?[ \t]*\("
+        ),
         # 37. inline_asm
         "inline_asm": None,  # Usually bridged via C-headers in Native.
         # --- PHASE 5: RESOURCE MANAGEMENT & STABILITY ---
         # 38. telemetry (Structured Logging / Telemetry)
         "telemetry": re.compile(
-            r"\b(?:Timber|Log|Logger|LoggerFactory)\.(?:i|e|w|d|v|info|error|warn|warning|debug|trace|verbose)\b|@Slf4j"
+            _JVM_TELEMETRY
+            + r"|\b(?:Timber|Log|Logger|LoggerFactory)\.(?:i|e|w|d|v|info|error|warn|warning|debug|trace|verbose)\b"
         ),
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs) (Standard Output / Debug Prints)
         "debug_prints": re.compile(r"\b(println|print)\b\s*\("),
         # # 40. explicit_casts (Explicit Type Casting)
         "explicit_casts": re.compile(
-            r"\bas\??\s+[A-Z]\w*|\.to(?:Int|Long|Short|Byte|Double|Float|String|Boolean|UInt|ULong|UShort|UByte)\(\)"
+            # #11123: the match starts at `as`, so a cast written inside a string is dropped by the literal filter (a line-start
+            # match began in code). #9425: the `as` of `import a.b.Bar as Baz` is an alias; `_scope_filters` drops it.
+            r"\bas\??\s+["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|\.to(?:Int|Long|Short|Byte|Double|Float|String|Boolean|UInt|ULong|UShort|UByte)\(\)"
         ),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
-        "panics_and_aborts": re.compile(r"\b(throw|raise|exitProcess|return|panic)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort)
+        # #9330: `return` is an error return at most, not an abort (#8868); a bare `error(` /
+        # `TODO(` call throws, a `.error(` log method does not.
+        "panics_and_aborts": re.compile(
+            r"\bthrow\b|(?<![\w.])(?:TODO|error|exitProcess)\b[ \t]*[(\"]|\bSystem\.exit\("
+            r"|\bRuntime\.getRuntime\(\)\.halt\("
+            # #10894 (2026-12-11 ruling): a test framework's unconditional fail (JUnit `Assertions.fail`, `Assert.fail`, `kotlin.test.fail`)
+            r"|\b(?:Assert|Assertions)\.fail\b|\bkotlin\.test\.fail\b"
+            # #12185: an imported `fail("..")` (a string message: `fail(msg)` may be a local function), the qualified
+            # stdlib spellings, and the JVM / Android process exits.
+            r"|(?<![\w.])fail[ \t]*\([ \t\n]{0,40}\""
+            r"|\bkotlin\.(?:system\.exitProcess|error)[ \t]*\("
+            r"|\bRuntime\.getRuntime\(\)\.exit\("
+            r"|\bProcess\.killProcess[ \t]*\([ \t]*(?:android\.os\.)?Process\.myPid\(\)"
+        ),
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         "thread_sleeps": re.compile(r"\b(delay|Thread\.sleep|yield)\b"),
         # 43. bitwise_ops (Bitwise Operations)
-        "bitwise_ops": re.compile(r"\.(?:shl|shr|ushr|and|or|xor|inv)\(|\b(?:shl|shr|ushr|xor)\b"),
+        # #9330: Kotlin's bitwise operators are the infix functions `and` / `or` as well.
+        "bitwise_ops": re.compile(
+            r"\.(?:shl|shr|ushr|and|or|xor|inv)\(|(?<![.\w])(?:shl|shr|ushr|xor|and|or)\b(?![ \t]*[(:,=)])"
+        ),
         # 44. sync_locks (Resource Management & Stability)
-        "sync_locks": re.compile(r"\b(mutex|lock|synchronized|Semaphore|Atomic[A-Z]\w*)\b", re.I),
-        # 45. immutability_locks (Immutability Constraints)
+        "sync_locks": re.compile(
+            # #12170: calls and lambda regions, not the names `Mutex` / `lock` or a lock being created. `.await()` is also a Deferred's
+            # (`concurrency`), so it needs a latch, condition or barrier's name.
+            r"\bsynchronized[ \t]*\(|@Synchronized\b|\.[ \t]*(?:withLock|withPermit|withReentrantLock)[ \t]*[({]|(?:[lL]ock|[rR][wW])\w{0,40}\.[ \t]*(?:read|write)[ \t]*\{"
+            + r"|(?:[sS]em(?:aphore)?|[pP]ermit|[lL]imiter|[mM]utex)\w{0,40}\.[ \t]*release[ \t]*\(|(?:[lL]atch|[cC]ond(?:ition)?|[bB]arrier)\w{0,40}\.[ \t]*await[ \t]*\("
+            + r"|"
+            + _JVM_SYNC_CALLS
+        ),
+        # 45. immutability_locks (Immutability (const/readonly/final))
         "immutability_locks": re.compile(
             r"\bconst\b(?=[ \t]+val\b)"
         ),  # #2772 C1: `val` is kotlin's ordinary binding; `const val` is the added compile-time lock
         # 46. cleanup (Resource Cleanup / Teardown)
-        "cleanup": re.compile(r"\b(close|dispose|shutdown|use|cleanup)\b\s*\("),
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        "cleanup": re.compile(
+            # #12170: `use {` / `useLines {` and `finally {` open a teardown region (a trailing lambda has no paren); deleting a file and
+            # disconnecting release what they name. `fun close()` declares (contract C1).
+            r"(?<!fun )\b(?:close|dispose|shutdown|use|cleanup)\b\s*\(|\bnativeHeap\.free\b|\.[ \t]*(?:use|useLines)[ \t]*\{|\bfinally[ \t\n]*\{"
+            r"|\.[ \t]*(?:delete|recycle)[ \t]*\([ \t]*\)|\.[ \t]*(?:deleteRecursively|deleteIfExists|deleteOnExit|disconnect|shutdownNow|shutdownInput|shutdownOutput|useLines)[ \t]*\("
+            r"|(?:[iI]n|[dD]e)flater\w{0,40}\.end[ \t]*\(|\bFiles\.delete[ \t]*\(|(?:[tT]imer|[sS]ubscription)\w{0,40}\??\.[ \t]*(?:cancel|unsubscribe)[ \t]*\("
+        ),
+        # 47. encapsulation (Private Scope: private/static/_name)
         "encapsulation": re.compile(r"\b(private|protected|internal)\b"),
         # 48. listeners (Event Listeners / Observers)
         # BUG FIX: required a literal `(`, but the idiomatic Kotlin
@@ -387,9 +669,30 @@ DEFINITION: dict[str, Any] = {
         # { ... }`, omitting the parens entirely) is the dominant
         # real-world style for Android/Compose listeners. Widened to
         # accept either `(` or `{`.
-        "listeners": re.compile(r"\.(?:collect|observe|subscribe|on[A-Z]\w*|set[A-Z]\w*Listener)\s*[\(\{]"),
+        "listeners": re.compile(
+            r"\.(?:collect|observe|subscribe|on(?!(?:Success|Failure)\b)["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|set["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*Listener)\s*[\(\{]"
+            + _JVM_LISTENER_CALLS
+            # #12170: Android and Beans registrations, an event bus, and the listener annotations
+            + r"|\.(?:add\w{0,50}Listener|registerOn\w{1,50}Listener|registerReceiver|addObserver|observeForever)[ \t]*[({]"
+            r"|\b\w{0,30}[Bb]us(?:\.getDefault\(\))?\.register[ \t]*\(|@(?:Kafka|Rabbit|Event|Jms)Listener\b"
+        ),
         # 49. test_skip (Bypassed Tests / Ignored Specs)
-        "test_skip": re.compile(r"@(?:Ignore|Disabled)|test\.skip\(|mockk|spyK|fake\("),
+        "test_skip": re.compile(
+            r"@(?:Ignore|Disabled)|test\.skip\("
+            + _JVM_TEST_SKIPS
+            # #11121's JUnit assumptions, as in Java; Kotest's `x` forms and its `enabled` switch
+            + r"|\bassume(?:True|False|That|NotNull|NoException)[ \t]{0,20}\("
+            r"|(?<![\w.])x(?:test|it|describe|context|should|feature|scenario|given|expect)[ \t]*\("
+            r"|\.config[ \t]*\([^()\n]{0,200}\benabled[ \t]*=[ \t]*false\b"
+        ),
         # --- PHASE 3: HYBRID DOMAIN SENSORS (Kotlin Specifics) ---
         # auth_middleware (#3004): Spring's method-security annotations, Ktor's
         # Authentication plugin install and authenticate route block (guarded
@@ -403,8 +706,12 @@ DEFINITION: dict[str, Any] = {
         ),
         # BUG FIX: `Gson\(\)` ends on `)` -- shared trailing \b never
         # fired. Never matched.
+        # #12209: the Java forms plus kotlinx.serialization by type or by instance (`json.decodeFromString`). The
+        # receiver must be a format (`Json`, `cbor`, `protoBuf`, `format`): `Base64.encodeToString` is not one.
         "serialization_parsing": re.compile(
-            r"\b(?:Json\.decodeFromString|Json\.encodeToString|Moshi|ObjectMapper)\b|\bGson\(\)"
+            _JVM_SERIALIZATION
+            + r"|\b\w{0,30}(?:[Jj]son|[Cc]bor|[Pp]roto[Bb]uf|[Yy]aml|[Ff]ormat)\.(?:decodeFrom|encodeTo|parseTo)\w{1,30}\b"
+            r"|\bMoshi\b|\bGson\(\)"
         ),
         # BUG FIX: `Regex\(\)` required LITERALLY EMPTY parens, but
         # Kotlin's `Regex` class has no zero-arg constructor -- real
@@ -414,9 +721,17 @@ DEFINITION: dict[str, Any] = {
         # argument). `\.toRegex\(\)` (the real zero-arg extension
         # function on String) keeps its literal empty parens but still
         # needed the same trailing-\b fix as the rest of this sweep.
-        "regex_execution": re.compile(r"\bRegex\(|\.toRegex\(\)|\.matches\(|\.find\("),
+        # #9330: `.matches(` / `.find(` are collection and string members, not regex sites.
+        "regex_execution": re.compile(
+            r"\bRegex[.(]|\.toRegex\(|\bPattern\.(?:compile|matches|quote)\(|\.(?:matcher|matchEntire|containsMatchIn)\("
+        ),
         "time_date_logic": re.compile(
-            r"\b(Clock\.System\.now|Instant\.now|System\.currentTimeMillis|Duration\.minutes|LocalDate)\b"
+            r"\b(?:System\.(?:currentTimeMillis|nanoTime)|measureTime(?:Millis|Nanos)?|measureNanoTime)\b"
+            r"|\b(?:Clock|Instant|Duration|LocalDate|LocalDateTime|LocalTime|ZonedDateTime|OffsetDateTime|Period|ChronoUnit"
+            r"|DateTimeFormatter|TimeSource|Calendar|TimeZone|ZoneId)\.\w"
+            r"|\b(?:Date|SimpleDateFormat)\("
+            r"|\.(?:toNanos|toMillis|toSeconds|toMinutes|toDuration)\b"
+            r"|\b\d[\d_]*\.(?:nanoseconds|microseconds|milliseconds|seconds|minutes|hours|days)\b"
         ),
         # BUG FIX: `Intent\(`/`HttpClient\(` both end on `(` (non-word),
         # so the shared trailing \b only fired when a word char

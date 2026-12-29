@@ -99,7 +99,9 @@ import tarfile
 import tempfile
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
+from gitgalaxy.core.source_text import decode_bytes, read_source
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BASELINE_PATH = Path(__file__).resolve().parent / "ast_accuracy_baseline.json"
@@ -119,7 +121,7 @@ def _git_archive_extract(ref: str, dest: Path) -> None:
             f"ast_accuracy_audit: `git archive {ref}` failed -- is the {ref!r} tag present locally?\n"
             "CI checkouts default to a shallow clone; this check needs full history/tags "
             "(actions/checkout with `fetch-depth: 0`). Locally, `git fetch --tags` first.\n"
-            f"stderr: {result.stderr.decode(errors='replace')}"
+            f"stderr: {decode_bytes(result.stderr)}"
         )
     dest.mkdir(parents=True, exist_ok=True)
     with tarfile.open(fileobj=BytesIO(result.stdout)) as tar:
@@ -147,14 +149,15 @@ def ensure_corpus() -> Path:
 
 def run_engine_scan(corpus_dir: Path, tmp_dir: Path) -> Path:
     """Runs the CURRENT checkout's galaxyscope against the pinned corpus, returns the resulting sqlite DB path."""
-    galaxyscope = shutil.which("galaxyscope")
-    if not galaxyscope:
-        sys.exit("ast_accuracy_audit: galaxyscope not found on PATH -- activate the venv (pip install -e .)")
+    gitgalaxy = shutil.which("gitgalaxy")
+    if not gitgalaxy:
+        sys.exit("ast_accuracy_audit: gitgalaxy not found on PATH -- activate the venv (pip install -e .)")
 
     output_stub = tmp_dir / "scan.json"
     result = subprocess.run(  # noqa: S603 -- galaxyscope resolved absolute via shutil.which, fixed args
         [
-            galaxyscope,
+            gitgalaxy,
+            "scan",
             str(corpus_dir),
             "--config",
             str(REPO_ROOT / ".galaxyscope.yaml"),
@@ -220,7 +223,7 @@ def measure(verbose: bool = False) -> dict:
                 if not path.exists():
                     continue
                 try:
-                    tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"), filename=str(path))
+                    tree = ast.parse(read_source(path).text, filename=str(path))
                 except SyntaxError:
                     continue
 
@@ -244,7 +247,7 @@ def measure(verbose: bool = False) -> dict:
                     for r in conn.execute("SELECT class_name FROM class_data WHERE file_id = ?", (row["id"],))
                 }
                 gg_func_names = {r["func_name"] for r in gg_funcs}
-                gg_args_by_name: dict[str, Optional[int]] = {}
+                gg_args_by_name: dict[str, int | None] = {}
                 for r in gg_funcs:
                     gg_args_by_name.setdefault(r["func_name"], r["args"])
 

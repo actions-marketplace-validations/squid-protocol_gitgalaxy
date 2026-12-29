@@ -19,17 +19,23 @@ import argparse
 import re
 import sys
 from pathlib import Path
-from typing import Optional
 
+from gitgalaxy.core.source_text import read_source
 from gitgalaxy.tools.cobol_to_cobol.cobol_graveyard_finder import unit_header
+from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
 
 def slice_business_logic(
-    filepath: Path, initial_var: str, dead_paras: Optional[set] = None, orphaned_vars: Optional[set] = None
+    filepath: Path,
+    initial_var: str,
+    dead_paras: set | None = None,
+    orphaned_vars: set | None = None,
+    declared: str | None = None,
 ):
     """
     Recursively tracks a variable and its aliases through the AST.
     Utilizes shared IR context to prevent mapping logic inside unreachable code.
+    #3909: `declared` is the estate's code page for the file (a raw EBCDIC download); None reads it unaided.
     """
     if dead_paras is None:
         dead_paras = set()
@@ -48,7 +54,7 @@ def slice_business_logic(
         return [], {initial_var: "ORPHANED_MEMORY"}
 
     try:
-        content = filepath.read_text(encoding="utf-8", errors="ignore").upper()
+        content = read_source(filepath, declared=declared).text.upper()
     except Exception:
         return None
 
@@ -155,7 +161,9 @@ def main():
     parser = argparse.ArgumentParser(description="GitGalaxy Microservice Logic Extractor v3")
     parser.add_argument("target", help="Path to a .cbl file to slice")
     parser.add_argument("--var", required=True, help="The target variable to track")
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     target_path = Path(args.target).resolve()
     if not target_path.exists():

@@ -8,10 +8,206 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_COMMAND_POSITION, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import ID_CONTINUE, ID_START
+
+from .._shared_patterns import (
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    commented_keyword_statement,
+)
+
+# #3303: a parenthesised parameter list, three paren levels deep, with quoted strings stepped over whole
+# so a paren inside a string (`[ValidatePattern("^v(\\d+)$")]`) neither unbalances nor deepens the match.
+# Every alternative starts on a distinct character class, so there is no overlap to backtrack over.
+_PS_STR = r"""(?:"(?:[^"`]|`.)*"|'[^']*')"""
+_PS_PAREN1 = r"\((?:[^()\"']|" + _PS_STR + r")*\)"
+_PS_PAREN2 = r"\((?:[^()\"']|" + _PS_STR + r"|" + _PS_PAREN1 + r")*\)"
+_PS_PARENS = r"\((?:[^()\"']|" + _PS_STR + r"|" + _PS_PAREN2 + r")*\)"
+
+
+def _ps_skip_single_quoted(text: str, i: int) -> int:
+    """Index after a PowerShell `'...'` literal (`''` escapes a single quote)."""
+    n, j = len(text), i + 1
+    while j < n:
+        if text[j] == "'":
+            if j + 1 < n and text[j + 1] == "'":
+                j += 2
+                continue
+            return j + 1
+        j += 1
+    return n
+
+
+def _ps_subexpr_end(text: str, i: int) -> int:
+    """Index of the `)` closing a `$(...)` subexpression whose body starts at `i`."""
+    n, depth = len(text), 0
+    while i < n:
+        ch = text[i]
+        if ch == "`":
+            i += 2
+            continue
+        if ch == "'":
+            i = _ps_skip_single_quoted(text, i)
+            continue
+        if ch == '"':
+            i += 1
+            while i < n:
+                c = text[i]
+                if c == "`":
+                    i += 2
+                    continue
+                if c == '"':
+                    if i + 1 < n and text[i + 1] == '"':
+                        i += 2
+                        continue
+                    i += 1
+                    break
+                if c == "$" and i + 1 < n and text[i + 1] == "(":
+                    i = _ps_subexpr_end(text, i + 2) + 1
+                    continue
+                i += 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                return i
+            depth -= 1
+        i += 1
+    return n
+
+
+def _ps_expose_subexpressions(text: str) -> str:
+    """`_calls_out_pre_shield`: expose `$(...)` subexpressions inside PowerShell double-quoted
+    strings (`"$(Join-Path $a $b)"`, `"$($x.ToLower())"`) and blank `@" ... "@` / `@' ... '@`
+    here-string bodies (which the generic literal shield does not recognize) while exposing
+    any `$(...)` inside `@" ... "@`. Single-pass linear scan; preserves newlines."""
+    if "$(" not in text and '@"' not in text and "@'" not in text:
+        return text
+    out: list[str] = []
+    n, i = len(text), 0
+    while i < n:
+        ch = text[i]
+        # Block comment <# ... #>
+        if ch == "<" and i + 1 < n and text[i + 1] == "#":
+            end = text.find("#>", i + 2)
+            j = n if end == -1 else end + 2
+            out.append(text[i:j])
+            i = j
+            continue
+        # Line comment # ...
+        if ch == "#":
+            end = text.find("\n", i + 1)
+            j = n if end == -1 else end
+            out.append(text[i:j])
+            i = j
+            continue
+        # Single-quoted here-string @' ... '@ -> blank body (preserving newlines)
+        if ch == "@" and i + 1 < n and text[i + 1] == "'":
+            end = text.find("\n'@", i + 2)
+            j = n if end == -1 else end + 3
+            out.append("''" + "\n" * text[i:j].count("\n"))
+            i = j
+            continue
+        # Single-quoted string '...'
+        if ch == "'":
+            j = _ps_skip_single_quoted(text, i)
+            out.append(text[i:j])
+            i = j
+            continue
+        # Double-quoted here-string @" ... "@ or normal "..."
+        is_here = ch == "@" and i + 1 < n and text[i + 1] == '"'
+        if is_here or ch == '"':
+            start = i
+            j = i + (2 if is_here else 1)
+            holes: list[str] = []
+            while j < n:
+                c = text[j]
+                if c == "`":
+                    j += 2
+                    continue
+                if is_here:
+                    if c == "\n" and text[j : j + 3] == '\n"@':
+                        j += 3
+                        break
+                else:
+                    if c == '"':
+                        if j + 1 < n and text[j + 1] == '"':
+                            j += 2
+                            continue
+                        j += 1
+                        break
+                if c == "$" and j + 1 < n and text[j + 1] == "(":
+                    end = _ps_subexpr_end(text, j + 2)
+                    holes.append(text[j + 2 : end])
+                    j = end + 1
+                    continue
+                j += 1
+            if holes:
+                newlines = text[start:j].count("\n")
+                exposed = "; ".join(f"$({_ps_expose_subexpressions(h)})" for h in holes)
+                out.append('""' + "\n" * newlines + " ; " + exposed + " ")
+            elif is_here:
+                out.append('""' + "\n" * text[start:j].count("\n"))
+            else:
+                out.append(text[start:j])
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+_PS_ENUM_BLOCK = re.compile(r"\benum[ \t]+[" + ID_START + r"][" + ID_CONTINUE + r"]*[ \t\n]*\{[^{}]{0,4000}\}", re.I)
+_PS_ATTR_BLOCK = re.compile(
+    r"\[(?:Parameter|CmdletBinding|OutputType|Alias|Validate[A-Za-z]+|SuppressMessage|Diagnostics\.CodeAnalysis\.[A-Za-z]+)[ \t]*\([^()\n]{0,300}\)\]",
+    re.I,
+)
+
+
+def _blank_preserving_newlines(m: "re.Match[str]") -> str:
+    return "".join("\n" if c == "\n" else " " for c in m.group(0))
+
+
+def _ps_blank_non_calls(text: str) -> str:
+    """`_calls_out_rewrite`: blank `enum { ... }` bodies and `[Parameter(...)]` attribute args."""
+    if "enum" in text.lower():
+        text = _PS_ENUM_BLOCK.sub(_blank_preserving_newlines, text)
+    if "[" in text:
+        text = _PS_ATTR_BLOCK.sub(_blank_preserving_newlines, text)
+    return text
+
+
+_PS_CALLS_OUT = re.compile(
+    r"(?:"
+    r"(?:(?<!\.)\.|::)(?=[" + ID_START + r"][" + ID_CONTINUE + r"]*(?:\[[^\]\n]{1,120}\])?[ \t]*\()"
+    r"|(?:^[ \t]*|(?:[|;{&]|&&|\|\||(?<![=!<>])=|\$\(|@\(|\()[ \t]*|\b(?:return|throw|else)\b[ \t]+)"
+    r"(?:(?:global|script|local|private):)?"
+    r"(?=["
+    + ID_START
+    + r"]["
+    + ID_CONTINUE
+    + r"-]*(?<=["
+    + ID_CONTINUE
+    + r"])(?![="
+    + ID_CONTINUE
+    + r".(-])(?![ \t]*=))"
+    r")"
+    r"([" + ID_START + r"][" + ID_CONTINUE + r"-]*)(?<=[" + ID_CONTINUE + r"])",
+    re.I | re.M,
+)
+
+# #10715: the parameters Import-Module may carry before the module: switches, value parameters, and `-Name`.
+_PS_IMPORT_PARAMETERS = (
+    r"(?:[ \t]+-(?:(?:Force|Global|PassThru|DisableNameChecking|NoClobber|Verbose|AsCustomObject|SkipEditionCheck"
+    r"|UseWindowsPowerShell)\b"
+    r"|(?:ErrorAction|EA|WarningAction|Scope|Prefix|MinimumVersion|MaximumVersion|RequiredVersion|Version)"
+    r"(?:[ \t]+|:)(?:'[^'\n]*'|\"[^\"\n]*\"|[\w.$]+)"
+    r"|Name\b:?)){0,8}"
+)
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -47,9 +243,20 @@ DEFINITION: dict[str, Any] = {
     # `Ensure-DotNetSdk` for `Ensure-DotnetSdk`, which the case-sensitive test read as uncalled.
     # TOP LEVEL, never inside `rules` (#2806).
     "identifier_case": "insensitive",
+    # #10718: a module or namespace name holds dots (`Az.Accounts`, `System.Text`); they never separate a path.
+    "dots_are_part_of_the_name": True,
+    # #10716: the capture groups holding a literal path under `$PSScriptRoot`.
+    "import_script_dir_groups": ("dir_sq", "dir_dq", "dir_bare"),
+    # #10715: `#Requires -Modules a, @{ModuleName='b'}` names modules in a comment the code stream drops.
+    "imports_follow_requires_directives": True,
+    # #10715: a match that starts inside a string (`"run; . ./a.ps1"`) is text, not a load. The closing quote is
+    # optional so an unclosed one is read once, not once per later quote.
+    "import_skip_literal_spans": r'"(?:[^"`\n]|`.)*+"?|\'[^\'\n]*+\'?',
     "rules": {
-        # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": CALLS_OUT_COMMAND_POSITION,
+        # Epic #3264: PowerShell commands (statement/pipeline/RHS/subexpression) + .NET method/static calls
+        "calls_out": _PS_CALLS_OUT,
+        "_calls_out_pre_shield": _ps_expose_subexpressions,
+        "_calls_out_rewrite": _ps_blank_non_calls,
         "_calls_out_ignore": frozenset(
             {
                 "param",
@@ -93,10 +300,13 @@ DEFINITION: dict[str, Any] = {
         # `structural_boundaries` below (`(?:return|exit)\b`), so this is a pure
         # de-duplication. Corpus impact: powershell branch 10 (planted 3, +100%) -> exact.
         "branch": re.compile(
-            r"(?<![-$.])\b(if|else|elseif|switch|for|foreach|while|do|until|break|continue)\b|-and|-or|-not|-xor|\?\?|(?<=\s)\?(?=\s|\{)",
+            # #8903: `[switch]` is a parameter TYPE (preceded by `[`), and `ForEach-Object` is an
+            # iteration cmdlet (the `comprehensions` rule owns it), not a statement.
+            r"(?<![-$.\[])\b(if|else|elseif|switch|for|foreach(?!-)|while|do|until|break|continue)\b|\?\?|(?<=\s)\?(?=\s|\{)",
             re.I,
         ),
-        # args: Parameters / Coupling. Captures the param block mass of functions and script files.
+        "short_circuit": re.compile(r"(?<![-$.\w])-(?:and|or|xor)\b"),
+        # args (Calls & Signatures With Arguments). Captures the param block mass of functions and script files.
         # RULE 11 FIX (epic #813/#834): both alternatives used the flat `\([^)]*\)`,
         # truncating at the FIRST `)` and breaking on a realistic default-value expression
         # containing its own parens (`param($Config = (Get-DefaultConfig))`, extremely common
@@ -131,17 +341,18 @@ DEFINITION: dict[str, Any] = {
         # same way Python's did (#1199). Name groups added to branches
         # 2/3 too, purely so existing extraction tests keep passing.
         "args": re.compile(
-            r"\b(param)\s*(\((?:[^()]|\([^()]*\))*\))"
-            r"|\bfunction\s+(?:(?:global|script|local|private):)?([a-zA-Z0-9_-]+)\s*(\((?:[^()]|\([^()]*\))*\))"
-            r"|^[ \t]*(?:(?:hidden|static)\s+)*(?:\[(?:[^\[\]]|\[[^\[\]]*\])+\]\s+)?"
+            r"\b(param)\s*(" + _PS_PARENS + r")"
+            r"|\bfunction\s+(?:(?:global|script|local|private):)?([" + ID_CONTINUE + r"-]+)\s*(" + _PS_PARENS + r")"
+            r"|^[ \t]*(?:(?:hidden|static)\s+)*(?:\[(?:[^\[\]]|\[[^\[\]]*\])+\]\s*)?"
             r"(?!(?:if|elseif|switch|while|for|foreach|until|trap|catch)\b)"
-            r"([A-Za-z_]\w*)\s*(\((?:[^()]|\([^()]*\))*\))\s*[ \t\n]*\{",
+            # `)\s*\{`: was `\s*[ \t\n]*` (the same blanks twice), quadratic (#3641)
+            r"([" + ID_START + r"][" + ID_CONTINUE + r"]*)\s*(" + _PS_PARENS + r")\s*\{",
             re.I | re.M,
         ),
-        # linear: Sequential I/O & Network Boundaries. Structural boundaries defining scope (process, begin, end).
+        # structural_boundaries (Structural Keywords). Structural boundaries defining scope (process, begin, end).
         # EXCLUDES access modifiers (hidden, static) to prevent Structural Complexity Inflation.
         "structural_boundaries": re.compile(
-            r"(?<![-$.])\b(?:(?:function|filter|workflow|configuration|class|enum)\s+[a-zA-Z_]"
+            r"(?<![-$.])\b(?:(?:function|filter|workflow|configuration|class|enum)\s+[" + ID_START + r"]"
             r"|(?:process|begin|end|clean)\s*\{"
             r"|(?:return|exit|throw)\b(?![-])"
             r"|using\s+(?:namespace|module)\b)",
@@ -177,10 +388,15 @@ DEFINITION: dict[str, Any] = {
         # {`, `foreach (...) {`, `elseif (...) {`). Fixed with the same negative-lookahead
         # keyword exclusion.
         "func_start": re.compile(
-            r"^[ \t]*(?:function|filter|workflow)\s+(?:(?:global|script|local|private):)?([a-zA-Z0-9_-]+)"
-            r"|^[ \t]*(?:(?:hidden|static)\s+)*\[(?:[^\[\]]|\[[^\[\]]*\])+\]\s+(?!(?:if|elseif|switch|while|for|foreach|until|trap|catch|param)\b)([a-zA-Z_]\w*)(?=\s*\()"
+            r"^[ \t]*(?:function|filter|workflow)\s+(?:(?:global|script|local|private):)?([" + ID_CONTINUE + r"-]+)"
+            r"|^[ \t]*(?:(?:hidden|static)\s+)*\[(?:[^\[\]]|\[[^\[\]]*\])+\]\s*(?!(?:if|elseif|switch|while|for|foreach|until|trap|catch|param)\b)(["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)(?=\s*\()"
             r"|^[ \t]*(?:(?:hidden|static)\s+)*(?!(?:if|elseif|switch|while|for|foreach|until|trap|catch|param)\b)"
-            r"([A-Za-z_]\w*)\s*\((?:[^()]|\([^()]*\))*\)\s*[ \t\n]*\{",
+            # `)\s*\{`: was `\s*[ \t\n]*`, quadratic (#3641)
+            r"([" + ID_START + r"][" + ID_CONTINUE + r"]*)\s*\((?:[^()]|\([^()]*\))*\)\s*\{",
             re.I | re.M,
         ),
         # class_start: Object / Entity Declarations. Defines OO boundaries (Classes and Enums).
@@ -189,14 +405,14 @@ DEFINITION: dict[str, Any] = {
         # _CLASS_START_NAMED_EXTRACTION_LANGS since #1264, but this specific gap was never
         # caught (real_classes=5 in the corpus, found_classes=0). Purely additive change --
         # doesn't alter which lines match or how many, only makes match.groups() richer.
-        "class_start": re.compile(r"^[ \t]*(?:class|enum)\s+([a-zA-Z_]\w*)", re.I | re.M),
+        "class_start": re.compile(r"^[ \t]*(?:class|enum)\s+([" + ID_START + r"][" + ID_CONTINUE + r"]*)", re.I | re.M),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # safety: Defensive Programming. Strict mode, validation attributes, and null-conditional access (?.).
+        # safety (Defensive Checks: assert/try/guards): strict mode, validation attributes, and null-conditional access (?.).
         "safety": re.compile(
             r"\b(try|catch|finally|trap|Set-StrictMode|ValidateNotNull|ValidateSet|ValidateRange|ValidatePattern)\b|-ErrorAction\s+Stop|\$\?|\?\.",
             re.I,
         ),
-        # safety_neg: Safety Bypasses. Actively bypassing errors or type checks (Out-Null, SilentlyContinue).
+        # safety_bypasses (Unsafe Constructs: silenced errors, discarded output, policy bypass)
         "safety_bypasses": re.compile(
             r"-ErrorAction\s+SilentlyContinue|-WarningAction\s+SilentlyContinue|Out-Null|\[void\]|ExecutionPolicy\s+Bypass|\bIgnore\b",
             re.I,
@@ -209,7 +425,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(Get-Content|Set-Content|Out-File|Invoke-WebRequest|iwr|Invoke-RestMethod|irm|TcpClient|HttpListener|HTLoad|HTGet|ENQUIRE)\b",
             re.I,
         ),
-        # api: Public Surface Area. Exposed surface area (Module exports and non-hidden functions).
+        # api (Public / Exported Surface). Exposed surface area (Module exports and non-hidden functions).
         # BUG FIX: Issue #2656. The bare-identifier alternative lacked the keyword-exclusion
         # negative lookahead that func_start and args carry, causing 'param(', 'if (',
         # and 'switch (' lines to miscount as API surface. Added the exclusion set.
@@ -232,30 +448,56 @@ DEFINITION: dict[str, Any] = {
         # capture's own span, so naming a function in an export statement stops
         # counting as a use. Leading `_` keeps it out of `coding_analysis`'s
         # rule loop and the counts schema, the same way `_scope_filters` does.
-        "_visibility_export": re.compile(r"\bExport-ModuleMember[ \t]+-Function[ \t]+([a-zA-Z_]\w*)", re.I),
+        "_visibility_export": re.compile(
+            r"\bExport-ModuleMember[ \t]+-Function[ \t]+([" + ID_START + r"][" + ID_CONTINUE + r"]*)", re.I
+        ),
         # 11. flux (State Mutation)
         # Mutation of state. Captures assignments, scoped variables, array indexing, and anchored increments.
         "state_mutation": re.compile(
             # PATH A: EXPLICIT CMDLET MUTATION
             r"\bSet-Variable\b|"
             # PATH B: STANDARD ASSIGNMENT (Variables, Scopes, Properties, and Arrays)
-            # Safely captures $var, $global:var, $env:PATH
-            r"\$(?:[a-zA-Z]+:)?[a-zA-Z_]\w*"
+            # Safely captures $var, $global:var, $env:PATH, ${any name} and [Type]::Member.
+            # `$null = ...` discards, and a line ending in `,` is a `param()` default.
+            r"(?:\$(?!null\b)(?:(?:[a-zA-Z]+:)?[" + ID_START + r"][" + ID_CONTINUE + r"]*|\{[^}\n]{1,80}\})"
+            r"|\[[\w.]{1,80}\]::\w{1,80})"
             # The Chain: Safely captures .Property OR ['Index'], clamped to {0,4} to prevent runaway depth
-            r"(?:\.[a-zA-Z_]\w*|\[[^\]\n]+\]){0,4}"
+            r"""(?:\.(?:[""" + ID_START + r"][" + ID_CONTINUE + r"""]*|"[^"\n]{0,80}")|\[[^\]\n]{1,200}\]){0,4}"""
             # The Operator: Uses [ \t]* instead of \s* to prevent O(N^2) vertical newline bleeding
-            r"[ \t]*(?:\+|-|\*|/|%)?=|"
+            r"[ \t]*(?:\+|-|\*|/|%)?=(?!=)(?![^\n]{0,300},[ \t]*(?:#[^\n]{0,200})?(?m:$))|"
+            # A collection changed in place: `$list.Add($x)`, `[array]::Sort($a)`.
+            r"(?:\$[\w:]{1,80}(?:\.\w{1,80}){0,4}\.|\[(?:System\.)?Array\]::)"
+            r"(?:Add|AddRange|Insert|InsertRange|Remove|RemoveAt|RemoveAll|RemoveRange|Clear|Push|Pop"
+            r"|Enqueue|Dequeue|Sort|Reverse|TryAdd|AddFirst|AddLast|RemoveFirst|RemoveLast)[ \t]{0,8}\(|"
             # PATH C: PRE-INCREMENT / PRE-DECREMENT
             # Anchored to a variable to prevent matching "C++" in strings
-            r"(?:\+\+|--)[ \t]*\$(?:[a-zA-Z]+:)?[a-zA-Z_]\w*|"
+            r"(?:\+\+|--)[ \t]*\$(?:[a-zA-Z]+:)?[" + ID_START + r"][" + ID_CONTINUE + r"]*|"
             # PATH D: POST-INCREMENT / POST-DECREMENT
             # Includes property/array chaining before the increment (e.g. $arr[0]++)
-            r"\$(?:[a-zA-Z]+:)?[a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*|\[[^\]\n]+\]){0,4}[ \t]*(?:\+\+|--)",
+            r"\$(?:[a-zA-Z]+:)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*(?:\.["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|\[[^\]\n]{1,200}\]){0,4}[ \t]*(?:\+\+|--)(?![\w-])",
             re.I,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
         # Commented-out execution logic indicating dead features. Supports both `//` and `#` style comments.
-        "dead_code": re.compile(r"(?:#|<#)[ \t]*(?:function|class|if|foreach|while|return)\b", re.I),
+        # #7207: a statement's shape (`;{}`, `(...)`, an assignment, a bare `function Verb-Noun` / `class Name`,
+        # `return $x`), not just the keyword.
+        "dead_code": re.compile(
+            commented_keyword_statement(
+                "function|class|if|foreach|while|return",
+                marker=r"(?:#|<#)",
+                extra=r"(?:(?<=function)|(?<=class))[ \t]+[\w-]+(?:[ \t]*:[ \t]*[\w.]+)?[ \t]*(?:#>)?[ \t]*(?m:$)"
+                r"|(?<=return)[ \t]+(?:\$[\w:.]+|[\"'])[^\n]{0,400}(?m:$)",
+            ),
+            re.I,
+        ),
         # doc: Structured Documentation. Get-Help comment-based documentation.
         "doc": re.compile(
             r"\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|NOTES|LINK|INPUTS|OUTPUTS|ROLE)\b",
@@ -290,10 +532,22 @@ DEFINITION: dict[str, Any] = {
         # ~n chars before failing) -- confirmed via scaling measurements
         # (~4x slowdown per input-size doubling). Bounded quantifiers cap
         # the per-position scan cost, same fix shape as go/dart closures.
-        "closures": re.compile(r"\{\s{0,20}(?:param\s{0,10}\([^)]{0,300}\))?[^}]{0,500}\}", re.I),
+        # #8903: a scriptblock counts only where it is a VALUE (right of `=`, `|`, `(`, `,`, `&`,
+        # `.`, a `-Param` name, or a cmdlet that takes one), never the body of `function f {`,
+        # `if (...) {`, `else {` or a `@{` hashtable.
+        "closures": re.compile(
+            r"(?:[|=(,&.]|-[A-Za-z]\w{0,40}|(?<![\w$-])(?:ForEach-Object|Where-Object|Select-Object"
+            r"|Sort-Object|Group-Object|Start-Job|Start-ThreadJob|Invoke-Command|ForEach|Where)|%|\?)"
+            r"[ \t]{0,20}\{\s{0,20}(?:param\s{0,10}\([^)]{0,300}\))?[^}]{0,500}\}",
+            re.I,
+        ),
         # globals: Global / Shared State. Environment and global/script scope variables.
         "globals": re.compile(
-            r"\$(?:global|env|script):[a-zA-Z_]\w*|\b(?:ErrorActionPreference|WarningPreference|ConfirmPreference)\b",
+            r"\$(?:global|env|script):["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|\b(?:ErrorActionPreference|WarningPreference|ConfirmPreference)\b",
             re.I,
         ),
         # decorators: Decorators / Annotations. Cmdlet and Parameter attributes.
@@ -302,7 +556,7 @@ DEFINITION: dict[str, Any] = {
             re.I,
         ),
         # generics: Generics / Type Parameters. .NET generic type invocations.
-        "generics": re.compile(r"\[[a-zA-Z_.]+(?:`\d+)?\[[^\]]*\]\]", re.I),
+        "generics": re.compile(r"\[[" + ID_START + r".]+(?:`\d+)?\[[^\]]*\]\]", re.I),
         # comprehensions: Iterators / Comprehensions. Pipeline filtering and projection.
         "comprehensions": re.compile(
             r"\|\s*(?:Where-Object|\?|Select-Object|select|ForEach-Object|%)[ \t]*\{",
@@ -313,9 +567,13 @@ DEFINITION: dict[str, Any] = {
             r"\[Math\]::(?:Abs|Acos|Asin|Atan|Ceiling|Cos|Exp|Floor|Log|Max|Min|Pow|Round|Sin|Sqrt|Tan|PI)\b",
             re.I,
         ),
-        # heat_triggers: Metaprogramming & Reflection. Reflection and on-the-fly C# compilation via Add-Type.
+        # reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Reflection and on-the-fly C# compilation via Add-Type.
         "reflection_metaprogramming": re.compile(
-            r"\b(Add-Type|System\.Reflection|System\.Management\.Automation\.Language|Invoke-Expression|iex)\b|&\s*\$[a-zA-Z_]\w*",
+            r"\b(Add-Type|System\.Reflection|System\.Management\.Automation\.Language|Invoke-Expression|iex)\b|&\s*\$["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*",
             re.I,
         ),
         # import: Dependency Inclusions. Module and assembly loading.
@@ -339,17 +597,33 @@ DEFINITION: dict[str, Any] = {
         # a quoted capture now allows any character except its own quote (so spaces are fine),
         # while the bare (unquoted) form keeps the original space/semicolon exclusion, since an
         # unquoted PowerShell path genuinely cannot contain a space.
+        # #11127: `using namespace` is left out: it names a .NET namespace, never a file, so a one-segment
+        # one (`using namespace System`) must not bind a `System.ps1`. Likewise `using assembly <bare name>`;
+        # an assembly path or dotted name is still recorded.
         "_dependency_capture": re.compile(
-            r"^[ \t]*(?:Import-Module|using[ \t\n]+(?:module|namespace|assembly))[ \t\n]+"
-            r"(?:'([^'\n]+)'|\"([^\"\n]+)\"|([^'\"\s;]+))"
-            r"|^[ \t]*\.[ \t\n]+"
+            # #10715: a load also follows `;` or an opening `{` on the same line (`if ($x) { . ./a.ps1 }`).
+            # #10716: `. (Join-Path $PSScriptRoot 'x.ps1')` / `Import-Module (Join-Path $PSScriptRoot 'x.psm1')`: a
+            # literal child of the script's own directory. Any other base is unknown and is left alone.
+            r"(?:^|(?<=[;{]))[ \t]*(?:\.|(?:Import-Module|ipmo)" + _PS_IMPORT_PARAMETERS + r")"
+            r"[ \t]*\([ \t]*Join-Path[ \t]+(?:-Path[ \t]+)?\$\{?PSScriptRoot\}?[ \t]+(?:-ChildPath[ \t]+)?"
+            r"(?:'(?P<dir_sq>[^'\n$*?]+)'|\"(?P<dir_dq>[^\"\n$`*?]+)\""
+            r"|(?P<dir_bare>[^\s'\"()$`*?;-][^\s'\"()$`*?;]*))[ \t]*\)"
+            # #10715: `ipmo` and parameters before the module (`-Name`); a bare operand is never a parameter,
+            # a parenthesised expression or a splat, and may be a `a, b` list.
+            r"|(?:^|(?<=[;{]))[ \t]*(?:(?:Import-Module|ipmo)" + _PS_IMPORT_PARAMETERS + r"(?:[ \t\n]+|(?<=:))"
+            r"|using[ \t\n]+(?:module|assembly"
+            r"(?![ \t\n]+(?:'[\w-]+'|\"[\w-]+\"|[\w-]+(?=[\s;#]|$))))[ \t\n]+)"
+            r"(?:'([^'\n]+)'|\"([^\"\n]+)\"|([^'\"\s;(@-][^'\"\s;,]*(?:,[ \t]*[^'\"\s;,(@-][^'\"\s;,]*)*))"
+            r"|(?:^|(?<=[;{]))[ \t]*\.[ \t\n]+"
             r"(?:'([^'\n]+\.ps1)'|\"([^\"\n]+\.ps1)\"|([^'\"\s;]+\.ps1))",
             re.I | re.M,
         ),
         # ownership: Authorship indicators in comments or metadata.
         # #2882 contract: C2 `Copyright:` out; `<#` help blocks
+        # #3641: `(?<![ \t])` -- the lazy name never ends in a blank (the shorter name already matched), so the
+        # trailing-blank tail is tried once per blank run; `(?:(?:\*/|-->)[ \t]*)?` reads the blanks once. Linear.
         "ownership": re.compile(
-            r"^[ \t]*(?:#+|<#)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*\.AUTHOR[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:#+|<#)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![ \t])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])(?<![^,;{(][ \t])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*\.AUTHOR[ \t]+(\S[^\n]*?)(?<![ \t])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S[^\n]*?)(?<![ \t])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -370,8 +644,13 @@ DEFINITION: dict[str, Any] = {
         ),
         "macros": None,  # PowerShell lacks a preprocessor
         # 35. pointers (Pointer Arithmetic / Memory Addressing)
-        # PHP natively lacks pointers, but FFI (Foreign Function Interface) memory bounds are safely captured.
-        "pointers": re.compile(r"\[(?:IntPtr|UIntPtr)\]|\[ref\]\s*\$[a-zA-Z_]\w*", re.I),
+        # .NET's raw-handle types and the `Marshal` calls that go through an address. `[ref]` passes an argument by
+        # reference and is no pointer (#11125).
+        "pointers": re.compile(
+            r"\[(?:System\.)?U?IntPtr(?:\[\])?\]"
+            r"|\bMarshal\]::(?:Read\w*|Write\w*|PtrToString\w*|PtrToStructure|StructureToPtr|Copy)\b",
+            re.I,
+        ),
         "memory_alloc": re.compile(
             r"\[System\.Runtime\.InteropServices\.Marshal\]::(?:AllocHGlobal|AllocCoTaskMem)",
             re.I,
@@ -391,25 +670,28 @@ DEFINITION: dict[str, Any] = {
             r"\[(?:int|long|string|char|byte|bool|double|float|decimal|array|hashtable)\]\s*[\$\(]",
             re.I,
         ),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
+        # 41. panics_and_aborts (Error Exits: throw/Exit/-ErrorAction Stop)
         "panics_and_aborts": re.compile(r"\b(throw|Exit)\b|-ErrorAction\s+Stop", re.I),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         "thread_sleeps": re.compile(r"\b(Start-Sleep|sleep)\b", re.I),
         # 43. bitwise_ops (Bitwise Operations)
         # Low-level byte manipulation. CRITICAL: Removed the pipe '|' (PHP 8 Union Types), ampersand '&' (Pass-by-reference `&$var`), and used lookarounds for `<<` to prevent triggering on Heredocs (`<<<EOF`).
         "bitwise_ops": re.compile(r"-(?:band|bor|bxor|bnot|shl|shr)\b", re.I),
         # sync_locks: Barricades. Coordinated threading logic.
         "sync_locks": re.compile(r"\b(lock|Monitor|Mutex|Semaphore|atomic|WaitOne)\b", re.I),
-        # 45. immutability_locks (Immutability Constraints)
+        # 45. immutability_locks (Immutability (const/readonly/final))
         "immutability_locks": re.compile(
-            r"\b(?:New|Set)-Variable\b[^;\n]*?-Option\s+(?:Constant|ReadOnly)\b", re.I
+            r"(?<![\w$.:-])(?:New-Variable|Set-Variable|nv|sv)(?![\w-])[^;\n]{0,200}?"  # `nv` / `sv` are the aliases
+            r"-op(?:t(?:i(?:on?)?)?)?(?:[ \t]+|:)"  # an unambiguous prefix of `-Option`
+            r"(?:['\"]?[A-Za-z]{1,20}['\"]?[ \t]{0,4},[ \t]{0,4}){0,4}['\"]?(?:Constant|ReadOnly)\b",
+            re.I,
         ),  # #2772 C3: bare `readonly` matched string prose; the -Option Constant/ReadOnly act is the lock
         # 46. cleanup (Resource Cleanup / Teardown) Resource release.
         "cleanup": re.compile(
             r"\b(dispose|Remove-Variable|Remove-Item|Remove-Module|Stop-Transcript)\b",
             re.I,
         ),
-        # 47. encapsulation (Encapsulation / Access Modifiers)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # #2766: anchored to declaration shapes -- the bare words matched string
         # literals ('Private') and prose. `hidden` is the class-member modifier;
         # private: is the scope qualifier on variables and function names.

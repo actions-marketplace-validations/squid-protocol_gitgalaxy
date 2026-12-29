@@ -8,10 +8,118 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE_GENERIC, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import CAPITAL, ID_CONTINUE, ID_START
+
+from .._shared_patterns import (
+    CALLS_OUT_C_STYLE_GENERIC,
+    COMMENTED_STATEMENT_C_FAMILY,
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    SIZED_ARG,
+    commented_keyword_statement,
+)
+
+# #12194: a call's arguments, one level of nesting deep
+_CSHARP_LOG_ARGS = r"\((?:[^()]|\([^()]{0,60}\)){0,200}\)"
+
+# Standalone C# attribute lines (`[Obsolete("...", true)]`, `[Experimental(...)]`,
+# `[return: NotNullIfNotNull("x")]`) are metadata declarations (C1), not calls.
+_CSHARP_ATTRIBUTE_LINE = re.compile(
+    r"^[ \t]*\[(?:[^\[\]\n]|\((?:[^()\n]|\([^()\n]{0,100}\)){0,100}\)){1,600}\](?=[ \t]*(?://|$))",
+    re.M,
+)
+
+
+def _blank_csharp_attributes(text: str) -> str:
+    return _CSHARP_ATTRIBUTE_LINE.sub(lambda m: " " * len(m.group(0)), text)
+
+
+# #11127: a receiver wrapped in syntax that hides its name from the call scan, which then guessed by the
+# method name alone: `x!.F()`, `(x).F()`, `((T)x).F()`, `(x as T).F()`, `(new T()).F()`. The wrapper is
+# blanked at the same length, leaving the name (or the written type) as the receiver.
+_CSHARP_NOT_NULL = re.compile(r"(?<=[\w\])])!(?=\??\.[A-Za-z_])")
+_CSHARP_PATH = r"[A-Za-z_]\w{0,127}(?:\.[A-Za-z_]\w{0,127}){0,8}"
+_CSHARP_TYPE_NAME = r"[A-Z]\w{0,127}(?:\.[A-Z]\w{0,127}){0,8}"
+# `(` that is not a call's or a generic call's argument list: it follows punctuation, `=>`, `return` or `await`
+_CSHARP_GROUP_OPEN = r"(?:(?<=[{};=(,&|?:\[])|(?<==>)|(?<=\breturn)|(?<=\bawait)|^)([ \t]{0,80})"
+_CSHARP_WRAPPED_RECEIVERS = tuple(
+    re.compile(_CSHARP_GROUP_OPEN + body + r"(?=\??\.[A-Za-z_])", re.M)
+    for body in (
+        rf"\([ \t]*\([ \t]*(?P<keep>{_CSHARP_TYPE_NAME})[ \t]*\)[ \t]*{_CSHARP_PATH}[ \t]*\)",
+        rf"\([ \t]*{_CSHARP_PATH}[ \t]+as[ \t]+(?P<keep>{_CSHARP_TYPE_NAME})[ \t]*(?:\?[ \t]*)?\)",
+        rf"\((?P<keep>[ \t]*new[ \t]+{_CSHARP_TYPE_NAME}[ \t]*\([^()\n]{{0,200}}\)[ \t]*)\)",
+        rf"\([ \t]*(?P<keep>{_CSHARP_PATH})[ \t]*\)",
+    )
+)
+
+
+def _keep_receiver(m: "re.Match[str]") -> str:
+    """The match with everything but `keep` (and the text before the group) turned to blanks."""
+    start, (lo, hi) = m.start(), m.span("keep")
+    whole, lead = m.group(0), len(m.group(1))
+    return whole[:lead] + " " * (lo - start - lead) + m.group("keep") + " " * (m.end() - hi)
+
+
+def _csharp_calls_view(text: str) -> str:
+    text = _CSHARP_NOT_NULL.sub(" ", _blank_csharp_attributes(text))
+    for pattern in _CSHARP_WRAPPED_RECEIVERS:
+        text = pattern.sub(_keep_receiver, text)
+    return text
+
+
+# #11123: the parts of a cast type. Generic argument runs stop at `( ) ; { } =`, so each `<` has one reading (ReDoS-safe).
+_CSHARP_BUILTIN = (
+    "sbyte|byte|short|ushort|int|uint|long|ulong|nint|nuint|char|float|double|decimal|bool|string|object|dynamic"
+)
+_CSHARP_ARGS = r"[^<>();{}=]{0,80}"
+_CSHARP_GENERIC = rf"<{_CSHARP_ARGS}(?:<{_CSHARP_ARGS}(?:<{_CSHARP_ARGS}>{_CSHARP_ARGS}){{0,4}}>{_CSHARP_ARGS}){{0,4}}>"
+_CSHARP_NAME = rf"[{CAPITAL}][{ID_CONTINUE}]*"
+_CSHARP_NAMED_TYPE = (
+    rf"(?:global::)?{_CSHARP_NAME}(?:\.{_CSHARP_NAME}){{0,8}}(?:{_CSHARP_GENERIC}(?:\.{_CSHARP_NAME})?)?"
+)
+_CSHARP_TYPE_SUFFIX = r"\??(?:\[,{0,4}\]\??){0,3}\*{0,2}"
+# what may follow a cast's `)`: a primary or a prefix operator, never an operator keyword (`(x) is T`, `(x) switch`)
+_CSHARP_OPERAND = (
+    r"(?!(?:is|as|and|or|when|switch|with|in|equals|on|where|select|orderby|group|join|let|into|ascending|descending)\b)"
+    r"""(?:[\w$@("'~]|!(?!=))"""
+)
+# a tuple type, `(int, Foo b)`, and a function-pointer type, `delegate* unmanaged[Cdecl]<int, void>`
+_CSHARP_ELEMENT = (
+    rf"(?:(?:{_CSHARP_BUILTIN})\b|{_CSHARP_NAMED_TYPE}){_CSHARP_TYPE_SUFFIX}(?:[ \t]+[{ID_CONTINUE}]{{1,80}})?"
+)
+_CSHARP_TUPLE_TYPE = rf"\(\s*{_CSHARP_ELEMENT}(?:\s*,\s*{_CSHARP_ELEMENT}){{1,7}}\s*\)"
+_CSHARP_ARGUMENTS = r"<[^<>;{}=]{0,80}(?:<[^<>;{}=]{0,80}>[^<>;{}=]{0,80}){0,4}>"
+_CSHARP_FUNCTION_POINTER = (
+    rf"delegate[ \t]*\*[ \t]*(?:(?:un)?managed(?:[ \t]*\[[^\[\]\n]{{0,80}}\])?[ \t]*)?{_CSHARP_ARGUMENTS}"
+)
+
+# #11123: a conversion call is an explicit cast (owner Q1, 2026-12-02, first ruled on Java). The BCL's static conversion
+# API: `Convert`, `BitConverter`, `Parse` / `TryParse` of the value types, the `From*` factories of the date and time
+# types, `Enum.ToObject`, the `char` code-point conversions, and LINQ `Cast<T>()`. An instance `x.ToString()` is not one.
+_CSHARP_PARSED_TYPES = (
+    "sbyte|byte|short|ushort|int|uint|long|ulong|nint|nuint|char|float|double|decimal|bool|"
+    "SByte|Byte|Int16|UInt16|Int32|UInt32|Int64|UInt64|Int128|UInt128|IntPtr|UIntPtr|Half|Single|Double|Decimal|Boolean|Char|"
+    "DateTimeOffset|DateTime|DateOnly|TimeOnly|TimeSpan|Guid|Enum|Version|IPAddress|IPEndPoint|BigInteger"
+)
+_CSHARP_CONVERSION_CALL = (
+    r"(?<![\w.])(?:(?:global::)?System\.(?:Numerics\.|Net\.)?)?(?:"
+    r"Convert\.(?:To\w+|From\w+|TryTo\w+|TryFrom\w+|ChangeType)"
+    r"|BitConverter\.(?:To\w+|GetBytes|TryWriteBytes|\w+BitsTo\w+|\w+To\w*Int\d+Bits)"
+    rf"|(?:{_CSHARP_PARSED_TYPES})\.(?:Try)?Parse(?:Exact)?(?:[ \t]*{_CSHARP_ARGUMENTS})?"
+    r"|(?:DateTimeOffset|DateTime|DateOnly|TimeOnly|TimeSpan)\.From\w+"
+    r"|Enum\.ToObject"
+    r"|(?:char|Char)\.(?:ConvertToUtf32|ConvertFromUtf32|GetNumericValue)"
+    rf")[ \t]*\(|\.Cast[ \t]*{_CSHARP_ARGUMENTS}[ \t]*\("
+)
+
+
+def _not_after_keywords(*keywords: str) -> str:
+    """#9424: negative lookbehinds so a `(` right after a control keyword (0-2 blanks) opens a condition, never a cast."""
+    return "".join(rf"(?<!\b{k})(?<!\b{k}[ \t])(?<!\b{k}[ \t][ \t])" for k in keywords)
+
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -53,10 +161,35 @@ DEFINITION: dict[str, Any] = {
     # Rationale: Uses '//' for line-level literature; multi-line literature
     # (/* */) is handled by the Section 2.3.C.3 Heuristic Pass.
     "lexical_family": "standard_block",
+    "scarcity_bounds_dialect": "csharp",
+    "temporal_verbs_dialect": "csharp",
+    # C# `using` directives resolve by declared namespace and type name, never by file path or bare stem
+    # (`core/csharp_namespaces.py`); read raw source so raw/verbatim/interpolated string literals and comments
+    # are masked in a single C#-aware linear pass before `_dependency_capture` runs.
+    "import_capture_raw": True,
+    "imports_follow_csharp_namespaces": True,
+    # #8161 (PR 5): record each callee's argument counts and argument types at its call sites, and each unit's
+    # declared parameter types and the counts it accepts (defaults, `params` / `vararg`), so the call resolver
+    # chooses among same-named overloads (call_resolver.OVERLOAD_LANGS, core/overload_types.py)
+    "calls_out_arities": True,
+    "calls_out_arg_types": True,
+    # #8161 (PR 5, X3): receiver types for the call resolver's `typed` step: `JsonWriter writer` / `var w = new
+    # JTokenWriter()` / a field types `writer.WriteValue()` (core/overload_types.receiver_types). Not Kotlin yet: on
+    # kotlinpoet it adds recall (35.9 -> 39.1) but its nested same-named `Builder` classes cost precision (97.3 -> 97.0)
+    "calls_out_receiver_types": True,
     "rules": {
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {
+            "branch": "outside_literals",
+            "short_circuit": "outside_literals",
+            "args": "outside_literals",
+        },  # #9784
         # Epic #3264: Explicitly declare the structural invocation paradigm
         # #3644: type-argument lists before `(` (`static_cast<int>(`, `new Array<T>()`).
         "calls_out": CALLS_OUT_C_STYLE_GENERIC,
+        "_calls_out_rewrite": _csharp_calls_view,
         # #3359 (contract C2): keywords and special forms, never calls
         "_calls_out_ignore": frozenset(
             {
@@ -89,12 +222,13 @@ DEFINITION: dict[str, Any] = {
         ),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch (Control Flow / Branching)
-        # Decisions and logical jumps. EXCLUDES throw (bailout_hits).
+        # Decisions and logical jumps. EXCLUDES throw (Error Exits).
         # Includes pattern matching (and, or, not) and null-coalescing.
         "branch": re.compile(
-            r"\b(if|else|switch|case|default|for|foreach|while|do|continue|break|yield\s+return|yield\s+break|and|or|not)\b|\?\?|\?\.|(?<=\s)\?(?=\s)"
+            r"\b(if|else|switch|case|default|for|foreach|while|do|continue|break|yield\s+return|yield\s+break)\b|\?\?|(?<=\s)\?(?=\s)"
         ),
-        # 2. args (Parameters / Coupling)
+        "short_circuit": re.compile(r"&&|\|\||\b(?:and|or)\b"),
+        # 2. args (Calls & Signatures With Arguments)
         # Parameter blocks for methods, primary constructors, and lambdas.
         "args": re.compile(
             # =====================================================================
@@ -122,18 +256,25 @@ DEFINITION: dict[str, Any] = {
             # extraction tests keep passing.
             r"(?:"
             # 1. Standard Methods
-            r"^[ \t]*(?:\[[^\]]*\][ \t\n]*){0,5}(?:(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|file|ref|scoped|readonly)[ \t\n]+){0,5}(?:(?!(?:new|if|for|while|switch|return|yield|delegate|event)\b)(?:[\w<>\[\]?,.*]|\([^()]{0,100}\))+[ \t\n]{1,200}){1,10}(operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|(?!(?:new|if|for|while|switch|return|yield|delegate|event)\b)\w+)(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))|"
+            r"^[ \t]*(?:\[[^\]]*\][ \t\n]*){0,5}(?:(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|file|ref|scoped|readonly)[ \t\n]+){0,5}(?:(?!(?:new|if|for|while|switch|return|yield|delegate|event)\b)(?:[\w<>\[\]?,.*]|\([^()]{0,100}\))+[ \t\n]{1,200}){1,10}(operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|(?!(?:new|if|for|while|switch|return|yield|delegate|event)\b)["
+            + ID_CONTINUE
+            + r"]+)(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))|"
             # 2. Constructors
-            r"^[ \t]*(?:(?:public|private|protected|internal|static|unsafe)[ \t\n]+)?([A-Z]\w*)(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))[ \t\n]*(?::[ \t\n]*(?:base|this)|[{])|"
+            r"^[ \t]*(?:(?:public|private|protected|internal|static|unsafe)[ \t\n]+)?(["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))[ \t\n]*(?::[ \t\n]*(?:base|this)|[{])|"
             # 3. Lambdas
-            r"(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[a-zA-Z_$][\w_$]{0,100})[ \t\n]*=>"
+            r"(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[" + ID_START + r"$][" + ID_CONTINUE + r"$]{0,100})[ \t\n]*=>"
             r")",
             re.M,
         ),
-        # 3. linear (Sequential Boundaries)
-        # Structural boundaries. EXCLUDES: Access modifiers (encapsulation) and const/readonly (freeze_hits).
+        # 3. structural_boundaries (Structural Keywords)
+        # Structural boundaries. EXCLUDES: Access modifiers (encapsulation) and const/readonly (Immutability).
+        # #8010: `=>` is closures' alone (a lambda arrow is not a declaration keyword).
         "structural_boundaries": re.compile(
-            r"\b(var|return|class|interface|struct|record|enum|using|namespace|yield|await|delegate|event|init|required|field|implements|extends|declare)\b|=>"
+            r"\b(var|return|class|interface|struct|record|enum|using|namespace|yield|await|delegate|event|init|required|field|implements|extends|declare)\b"
         ),
         # 4. func_start (Executable Logic Anchors)
         # ONLY executable logic blocks. EXCLUDES types/classes.
@@ -157,10 +298,23 @@ DEFINITION: dict[str, Any] = {
         "func_start": re.compile(
             # 1. THE HORIZONTAL ANCHOR & ATTRIBUTE SHIELD
             # Anchors to the line start. Steps over C# attributes [Obsolete], [Fact], etc.
-            # [REDOS ARMOR]: `[^\]]{0,250}` prevents a missing closing bracket from spiraling
-            # across the entire file. `{0,5}` caps the max number of stacked attributes.
+            # [REDOS ARMOR]: the body is bounded (`{0,250}` units) so a missing closing bracket
+            # can't spiral across the entire file. `{0,5}` caps the max number of stacked attributes.
             # [VERTICAL FIX]: `[ \t\n]*` allows attributes to sit on lines above the function.
-            r"^[ \t]*(?:\[[^\]]{0,250}\][ \t\n]*){0,5}"
+            # #3320: a `[...]` run at a line start had three derivations (this shield, the
+            # return-type loop's single `[`/`]` chars, and its `\[[^\]]{0,80}\]` token), so
+            # k adjacent brackets parsed 3^k ways on failure (`[GetA][Get0][G1][operator]1True`
+            # x6 lines = 12s). Brackets now have ONE owner: this shield at the line start, and
+            # the return-type token's `\[...\]` suffix (`int[]`, `T[,]`); `[` is gone from the
+            # token's char class; a token may START with `[` only as an empty rank specifier
+            # (`byte [] M()`, `T [,] M()`). The shield body tolerates two levels of nested brackets
+            # (`[A(new int[] {1})]`, `[A([B])]`) with char classes that exclude `[`/`]`, so each
+            # attribute still parses exactly one way.
+            # Same mechanism for angle brackets: the return-type token had `<` as a char AND as the
+            # start of its `<...>` group, so `.C0<int>.C1<int>...` (NestedGenericClasses.cs, 260
+            # levels) parsed 2^k ways. The `<` char alternative now applies only where the group
+            # cannot match (3+ levels of nesting), so each `<` has one owner.
+            r"^[ \t]*(?:\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]{0,40}\]){0,80}\]){0,250}\][ \t\n]*){0,5}"
             # =====================================================================
             # [THE INSTANTIATION SHIELD]: AST-FREE HALLUCINATION PREVENTION
             # If an object instantiation `new TargetFunc()` is poorly indented against
@@ -169,7 +323,7 @@ DEFINITION: dict[str, Any] = {
             # FIX: Forcefully abort matching if the sequence begins with the 'new' keyword
             # followed immediately by an identifier and an opening parenthesis.
             # =====================================================================
-            r"(?!new[ \t\n]+[@A-Za-z_$][\w_$.]*(?:<[^>]{0,100}>)?[ \t\n]*\()"
+            r"(?!new[ \t\n]+[@" + ID_START + r"$][" + ID_CONTINUE + r"$.]*(?:<[^>]{0,100}>)?[ \t\n]*\()"
             r"(?:"
             # 2. MODIFIERS (Linkage, Storage, & Access)
             # Matches `public async`, `protected internal static`, etc.
@@ -228,7 +382,7 @@ DEFINITION: dict[str, Any] = {
             # flat `<[^>]{0,100}>` can't span since it stops at the FIRST inner `>`. Bounded to 5
             # nested pairs per outer token -- 3+ levels of nesting (`List<Foo<Bar<Baz>>>`) is a
             # real, accepted gap, not attempted, since it wasn't found in the corpus.
-            r"(?:(?![ \t]*#)(?!(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|file|ref|readonly|delegate|event|if|for|foreach|while|switch|catch|using|lock|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|var|in|when|or|and|not|is)\b)(?!\?)(?:[a-zA-Z0-9_<>\[\]?.*]|\([^()]{0,80}\)|<[^<>]{0,100}(?:<[^<>]{0,100}>[^<>]{0,100}){0,5}>|\[[^\]]{0,80}\])+[ \t\n]{1,200}){0,10}"
+            r"(?:(?![ \t]*#)(?!(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|file|ref|readonly|delegate|event|if|for|foreach|while|switch|catch|using|lock|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|var|in|when|or|and|not|is)\b)(?!\?|[<>][ \t\n]|\[(?![ \t,]*\]))(?:[a-zA-Z0-9_>\]?.*]|(?!<[^<>]{0,100}(?:<[^<>]{0,100}>[^<>]{0,100}){0,5}>)<|\([^()]{0,80}\)|<[^<>]{0,100}(?:<[^<>]{0,100}>[^<>]{0,100}){0,5}>|\[[^\]]{0,80}\])+[ \t\n]{1,200}){0,10}"
             # 4. THE "NOT A FUNCTION" SHIELD
             # Negative lookahead ensuring we don't accidentally capture control flow,
             # primitive type keywords, or object instantiations as function names.
@@ -240,7 +394,7 @@ DEFINITION: dict[str, Any] = {
             # captured whole as a phantom function literally named "static"/"var"/"when"/"or"
             # etc. when no preceding modifier/type tokens were consumed. Confirmed via the
             # same Roslyn corpus files as item 3's fix above.
-            r"(?!(?:if|for|foreach|while|switch|catch|using|lock|new|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|delegate|event|var|in|when|or|and|not|is|static)\b)"
+            r"(?!(?:if|for|foreach|while|switch|catch|using|lock|fixed|checked|unchecked|new|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|delegate|event|var|in|when|or|and|not|is|static)\b)"
             # 5. THE IDENTIFIER CAPTURE (GROUP 1) & GENERIC STEPPER
             # Captures the actual satellite name:
             # - `[@A-Za-z_$]` supports C# verbatim identifiers (e.g., `@class`).
@@ -248,16 +402,24 @@ DEFINITION: dict[str, Any] = {
             # - `(?:[ \t\n]*<[^>]{0,100}>)?` safely steps over method-level generic definitions
             #   like `<T, U>` BEFORE hitting the opening parenthesis.
             # [VERTICAL FIX]: Removed `\n` exclusion from the generic stepper to support multi-line generics.
-            r"((?:operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|[@A-Za-z_$][\w_$.]*))(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]{0,200}\("
+            r"((?:operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|[@"
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$.]*))(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]{0,200}\("
             r"|"
             # Branch B: Has return type (no modifier)
             r"(?:(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|file|ref|readonly)[ \t\n]+){0,5}"
             # #2054: same fix as Branch A's identical token loop above -- see its comment for
             # full rationale (bare comma let call-argument lists be absorbed as return-type
             # tokens; `(?!\?)` closes a ternary `?` being consumed as a nullable-type marker).
-            r"(?:(?![ \t]*#)(?!(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|file|ref|readonly|delegate|event|if|for|foreach|while|switch|catch|using|lock|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|var|in|when|or|and|not|is)\b)(?!\?)(?:[a-zA-Z0-9_<>\[\]?.*]|\([^()]{0,80}\)|<[^<>]{0,100}(?:<[^<>]{0,100}>[^<>]{0,100}){0,5}>|\[[^\]]{0,80}\])+[ \t\n]{1,200}){1,10}"
-            r"(?!(?:if|for|foreach|while|switch|catch|using|lock|new|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|delegate|event|var|in|when|or|and|not|is|static)\b)"
-            r"((?:operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|[@A-Za-z_$][\w_$.]*))(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]{0,200}\("
+            r"(?:(?![ \t]*#)(?!(?:public|private|protected|internal|static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|file|ref|readonly|delegate|event|if|for|foreach|while|switch|catch|using|lock|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|var|in|when|or|and|not|is)\b)(?!\?|[<>][ \t\n]|\[(?![ \t,]*\]))(?:[a-zA-Z0-9_>\]?.*]|(?!<[^<>]{0,100}(?:<[^<>]{0,100}>[^<>]{0,100}){0,5}>)<|\([^()]{0,80}\)|<[^<>]{0,100}(?:<[^<>]{0,100}>[^<>]{0,100}){0,5}>|\[[^\]]{0,80}\])+[ \t\n]{1,200}){1,10}"
+            r"(?!(?:if|for|foreach|while|switch|catch|using|lock|fixed|checked|unchecked|new|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|delegate|event|var|in|when|or|and|not|is|static)\b)"
+            r"((?:operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|[@"
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$.]*))(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]{0,200}\("
             r"|"
             # Branch C: Zero-prefix (No modifier, No return type)
             # #1418: The zero-prefix branch matches ordinary multi-line bare call statements if their
@@ -276,9 +438,19 @@ DEFINITION: dict[str, Any] = {
             # language, deterministically: every `)` before the decisive one must close a
             # segment containing a `(` (the old `\([^)]*\)` arm), the final segment is free.
             # Identical match set by construction; linear per attempt.
-            r"(?!(?:if|for|foreach|while|switch|catch|using|lock|new|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|delegate|event|var|in|when|or|and|not|is|static)\b)"
-            r"((?:operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|[@A-Za-z_$][\w_$.]*))(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]{0,200}\("
-            r"(?=(?:[^()]*\([^)]*\))*[^)]*\)[ \t\n]*(?:\{|=>))"
+            # #5631: `base`/`this` are excluded here only: a constructor initializer on a continuation
+            # line (`Ctor(args) :\n    base(...)\n{`) is a call the signature owns, not a function.
+            r"(?!(?:if|for|foreach|while|switch|catch|using|lock|fixed|checked|unchecked|new|return|class|interface|struct|record|enum|yield|throw|await|sizeof|typeof|nameof|delegate|event|var|in|when|or|and|not|is|static|base|this)\b)"
+            r"((?:operator[ \t\n]+(?:[+\-*/%&|^~!=<>]+|true|false|[\w_$.]+)|[@"
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$.]*))(?:[ \t\n]*<[^>]{0,100}>)?[ \t\n]{0,200}\("
+            # #5685: the parameter list holds no `;` and no brace. A call passing a multi-line lambda
+            # (`Walk(n, (x) => { Use(x); if (Check(x)) {`) otherwise ran through the lambda body to a
+            # later `) {` and was counted as a definition of `Walk`; so did `Walk(n, (x) => f(x));`
+            # followed by an `if (...) {` line.
+            r"(?=(?:[^();{}]*\([^);{}]*\))*[^();{}]*\)[ \t\n]*(?:\{|=>))"
             r")",
             re.M,
         ),
@@ -292,36 +464,74 @@ DEFINITION: dict[str, Any] = {
         # (`record Foo<T>(T Value) : Base<T>`, C# 9+ records / C# 12 primary constructors on
         # classes/structs, mainstream and common) for the same reason -- the `(...)` between the
         # generics and the `:` was equally unconsumed.
-        # #1708: modifier alternation was missing `readonly`/`ref` -- C# 7.2+
-        # `readonly struct`, `ref struct`, and `readonly ref struct` declarations
-        # (mainstream in modern codebases, e.g. Roslyn's own parser) structurally failed to
-        # match, a pure class_recall gap. Verified via roslyn/CSharpCompilation.cs
-        # (`readonly struct ImportInfo`) and roslyn/LanguageParser.cs
-        # (`readonly ref struct ParserSyntaxContextResetter`): found_classes 22 -> 24,
-        # class recall 91.7% -> 100%, zero precision cost (extra_classes still 0).
+        # Issue #1708: `readonly` and `ref` are also valid type-declaration modifiers (C# 7.2+).
+        # `readonly struct` promises the compiler every field is immutable (so it can skip
+        # defensive copies), and `ref struct` pins a struct to the stack (Span<T>-style types
+        # that must never be boxed or captured on the heap). They combine in either order
+        # (`readonly ref struct`, `ref readonly struct`) and with `record struct`. Both keywords
+        # still have to sit in the modifier run directly before a type keyword + name, so
+        # fields (`private readonly Foo _x;`) and ref returns (`public ref readonly T Get()`)
+        # remain unmatched. The modifier run cap is 6 (was 5) to leave room for the longer
+        # stacks these enable (e.g. `public readonly ref partial struct`), still bounded.
         "class_start": re.compile(
-            r"^[ \t]*(?:\[[^\]]*\][ \t]*){0,5}(?:(?:public|internal|private|protected|static|sealed|abstract|partial|file|unsafe|new|readonly|ref)[ \t]+){0,5}(?:class|interface|struct|record(?:[ \t]+(?:struct|class))?|enum)\s+([A-Za-z_$][\w_$]*)(?:\s*<(?:[^<>]|<[^<>]*>)*>)?(?:\s*\((?:[^()]|\([^()]*\))*\))?(?:\s*:\s*([A-Za-z_$][\w_$, \t<>\?]*))?",
+            r"^[ \t]*(?:\[[^\]]*\][ \t]*){0,5}(?:(?:public|internal|private|protected|static|sealed|abstract|partial|file|unsafe|new|readonly|ref)[ \t]+){0,6}(?:class|interface|struct|record(?:[ \t]+(?:struct|class))?|enum)\s+(["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*)(?:\s*<(?:[^<>]|<[^<>]*>)*>)?(?:\s*\((?:[^()]|\([^()]*\))*\))?(?:\s*:\s*(["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$, \t<>\?]*))?",
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming / Validation)
+        # 6. safety (Defensive Checks: assert/try/guards)
+        # #11123: runtime assertion calls and the whole `ThrowIf*` guard family
         "safety": re.compile(
-            r"\b(try|catch|finally|checked|is|as|nameof|required|ArgumentNullException|ThrowIfNull|ThrowIfNullOrWhiteSpace)\b|\[(?:Required|NotNull|Authorize)\]|\?\?|\?\."
+            r"\b(try|catch|finally|checked|is|as|nameof|required|ArgumentNullException|ThrowIfNull|ThrowIfNullOrWhiteSpace)\b|\b(?:Debug|Trace|Contract)\.(?:Assert|Requires|Ensures)\b|\bThrowIf\w{1,40}\b|\[(?:Required|NotNull|Authorize)\]|\?\?|\?\."
         ),
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
+        # 7. safety_bypasses (Unsafe Constructs: sprintf/strcpy/void*/any, unchecked casts)
         # Null-forgiving operator, dynamic, and unsafe bypasses.
-        "safety_bypasses": re.compile(r"!\.|\bnull!|#pragma\s+warning\s+disable|\.Result\b|\.Wait\(\)|\b(dynamic)\b"),
+        "safety_bypasses": re.compile(
+            r"!\.|\bnull!|#pragma\s+warning\s+disable|\.Result\b|\.Wait\(\)|\b(dynamic)\b"
+            # #12190: a postfix null-forgiving `!`, a check switched off, and a swallowed exception.
+            r"|(?<=[\w)\]])!(?=[ \t]*[;,)\]}\[])|\bunchecked\s{0,40}+[({]|#nullable[ \t]+disable\b"
+            r"|\bSuppressMessage(?:Attribute)?[ \t]*\("
+            r"|\bcatch\b(?:[ \t]*\([^()\n]{0,120}\))?(?:\s{0,40}+when[ \t]*\((?:[^()\n]|\([^()\n]{0,60}\)){0,120}\))?"
+            r"\s{0,40}+\{\s{0,200}+\}"
+            r"|\bunsafe\b(?=\s*\{)|\bunsafe[ \t]+(?:static|class|struct|void|partial|delegate|\w+[ \t*]+\w+[ \t]*\()|\bMarshal\.(?:Read|Write|PtrTo|StructureTo|Copy)\w{0,30}|\bUnsafe\.(?:As|Add|Read|Write|AsRef|AsPointer)\w{0,20}|\bMemoryMarshal\.\w+"
+        ),
         # 8. danger (High-Risk Execution / System Calls)
         # Extreme tech debt/vulnerabilities. EXCLUDES TODO (debt) and Console (print).
         # #2878 contract C3: `goto` is a jump inside the unit and nobody's signal (as in c/go/perl).
+        # #12170: assemblies and native libraries loaded, scripts run, processes killed, stores wiped.
         "high_risk_execution": re.compile(
-            r"\b(?:Thread\.Abort|Process\.Start|Environment\.FailFast|Environment\.Exit)\b"
+            r"\b(?:Thread\.Abort|Process\.Start|Environment\.FailFast|Environment\.Exit|Application\.Exit|Debugger\.(?:Break|Launch))[ \t]*\(|(?:[pP]roc|[pP]rocess)\.(?:Start|Kill|CloseMainWindow)[ \t]*\(|Process\.Kill[ \t]*\("
+            r"|\bAssembly\.(?:Load|LoadFrom|LoadFile|UnsafeLoadFrom)[ \t]*\(|\.(?:LoadFromAssembly(?:Path|Name)|LoadFromStream)[ \t]*\(|\bMarshal\.GetDelegateForFunctionPointer\b|\bNativeLibrary\.(?:Load|TryLoad)[ \t]*\("
+            r"|(?<!extern IntPtr )\bLoadLibrary(?:Ex)?[AW]?[ \t]*\(|\bCSharpScript\.\w{1,20}[ \t]*(?:<[^<>()\n]{0,60}>)?[ \t]*\(|\.CompileAssemblyFrom\w{1,12}[ \t]*\("
+            r"|\.(?:Flush(?:AllDatabases|Database)|EnsureDeleted)(?:Async)?[ \t]*\("
+            # #12189: a forced thread stop (by declared type or name), a world-writable mode, a drive root, emitted code
+            r"|\bThread[ \t]+(?P<thread>\w{1,40})\b[^{}]{0,200}?(?<![\w.])(?P=thread)\.(?:Abort|Suspend)[ \t]*\("
+            r"|(?<![\w.])(?:\w{1,30}Thread|thread)\.(?:Abort|Suspend)[ \t]*\(|\bThread\.CurrentThread\.(?:Abort|Suspend)[ \t]*\("
+            r"|\bSetUnixFileMode[ \t]*\([^;{}]{0,300}?\bUnixFileMode\.OtherWrite\b|\bFileSystemAccessRule[ \t]*\([ \t]*\"Everyone\""
+            r"|\bDirectory\.Delete[ \t]*\([ \t]*@?\"(?:/|[A-Za-z]:\\{1,2})\""
+            r"|\bDefineDynamicAssembly[ \t]*\(|\bnew[ \t]+DynamicMethod\b"
         ),
         # 9. io (I/O & Network Boundaries)
+        # #8863: `Path.` (GetFileName / Combine / GetExtension) is string arithmetic on a path, not data crossing the runtime
+        # boundary, so it no longer counts; the stream / socket / file-info types and the HttpClient / Stream async verbs do.
         "io": re.compile(
-            r"\b(File|Directory|Stream|HttpClient|Path|SqlConnection|SqlCommand|DbContext|DbSet|HttpRequest|HttpResponse)\b\.|\[Table\("
+            r"\b(File|Directory|Stream|HttpClient|SqlConnection|SqlCommand|DbContext|DbSet|HttpRequest|HttpResponse)\b\.|\[Table\("
+            r"|\bnew\s+(?:FileStream|StreamReader|StreamWriter|BinaryReader|BinaryWriter|FileInfo|DirectoryInfo|TcpClient|TcpListener|UdpClient|Socket)\b"
+            r"|\.(?:Get|Post|Put|Delete|Send|GetStream|GetString|GetByteArray|Read|Write|CopyTo|Patch|GetFromJson|PostAsJson|PutAsJson|Receive|ReceiveFrom|ReceiveMessageFrom|SendTo|Connect|AcceptTcpClient|AcceptSocket|ExecuteReader|ExecuteScalar|ExecuteNonQuery|SaveChanges)Async(?:<[^<>()\n]{0,60}>)?\("
+            # #12184: ADO.NET's and EF's synchronous names, and Dapper's queries. `ExecuteAsync(` only over literal SQL: a
+            # resilience policy carries the name too.
+            r"|\.(?:ExecuteReader|ExecuteScalar|ExecuteNonQuery|SaveChanges)[ \t]{0,8}\("
+            r"|\.Query(?:First|FirstOrDefault|Single|SingleOrDefault|Multiple)?Async[ \t]{0,8}(?:<[^<>()\n]{0,60}>[ \t]{0,8})?\("
+            r"|\.ExecuteAsync[ \t]{0,8}\([ \t\n]{0,40}[$@]{0,2}\""
         ),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Public exposure surface. Explicit visibility + Controller mapping.
         # BUG FIX #2730 (api contract): a bare `\bpublic|internal\b` counted the
         # access modifier ANYWHERE in the code stream -- inside a string
@@ -341,13 +551,21 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:public|internal)[ \t\n]+"
             r"(?:(?:static|virtual|override|abstract|sealed|async|unsafe|partial|new|extern|readonly|const|volatile|required|ref|event|delegate|implicit|explicit|file)[ \t\n]+){0,5}"
             r"(?:class|interface|struct|record|enum|delegate|event|void\b"
-            r"|(?:\((?:[^()\n]|\([^()\n]*\))*\)\??|[@A-Za-z_][\w.]*(?:[ \t\n]*<(?:[^<>]|<[^<>]*>){0,200}>)?\??(?:\[[ \t\n,]*\])*)"
-            r"[ \t\n]+[@A-Za-z_]\w*(?:[ \t\n]*<(?:[^<>]|<[^<>]*>){0,200}>)?[ \t\n]*[({=;,]"
-            r"|[@A-Za-z_]\w*[ \t\n]*\()"
+            r"|(?:\((?:[^()\n]|\([^()\n]*\))*\)\??|[@"
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r".]*(?:[ \t\n]*<(?:[^<>]|<[^<>]*>){0,200}>)?\??(?:\[[ \t\n,]*\])*)"
+            r"[ \t\n]+[@"
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*(?:[ \t\n]*<(?:[^<>]|<[^<>]*>){0,200}>)?[ \t\n]*[({=;,]"
+            r"|[@" + ID_START + r"][" + ID_CONTINUE + r"]*[ \t\n]*\()"
             r"|\[(?:HttpGet|HttpPost|HttpPut|HttpDelete|Route|ApiController|HubMethodName)\]|\bapp\.Map(?:Get|Post|Put|Delete|Group)\b"
         ),
         # 11. flux (State Mutation)
-        # Mutation of state. EXCLUDES const/readonly (freeze_hits).
+        # Mutation of state. EXCLUDES const/readonly (Immutability).
         # BUG FIX (Rule 13): `^[ \t]*(?:this\.)?\w+[ \t]*=` requires
         # `re.M` for the `^` to anchor per-line -- without it, `^` only
         # matches true string-start, so this alternative (the plain
@@ -367,11 +585,22 @@ DEFINITION: dict[str, Any] = {
             # `ref x` / `out x` count at a CALL site, where the callee writes the caller's
             # variable: one identifier then `,`/`)`. A parameter declaration (`ref int x`)
             # carries a type and is not matched; `out var x` declares.
-            r"(?:^|[;{}])[ \t]*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[[^\]\n]{0,80}\])*"
+            # #11125: a statement also starts after `)`, `:`, `=>`, `else`, `return` and `do`. A `{`
+            # that opens an object or `with` initializer (`{ A = 1 }`, `{ A = 1, B = 2 }`) does not.
+            r"(?:^|[;}):]|=>|\b(?:else|return|do)\b"
+            r"|\{(?![ \t]*[" + ID_CONTINUE + r".]+[ \t]*=(?![=>])[^;,\n(){}]{0,200}[,}]))"
+            r"[ \t]*\**(?:"
+            # `x`, `a.b`, `a!.b`, `p->x`, `a[i]`, `((Foo)o).A`, `Foo().Bar`; then `(x, y) = t`.
+            r"(?:[" + ID_START + r"][" + ID_CONTINUE + r"]*+(?:\((?:[^()\n]|\([^()\n]{0,80}\)){0,120}\)(?=[.\[]))?"
+            r"|\((?:[^()\n]|\((?:[^()\n]|\([^()\n]{0,40}\)){0,40}\)){0,120}\)(?=[.\[]))"
+            r"(?:(?:!?\.|->)[" + ID_START + r"][" + ID_CONTINUE + r"]*+|\[[^\]\n]{0,80}\]){0,16}"
+            r"|\([" + ID_CONTINUE + r".]+(?:,[ \t]*[" + ID_CONTINUE + r".]+){1,8}\))"
             r"[ \t]*(?:[-+*/%&|^]|<<|>>|\?\?)?=(?![=>])(?![^\n(]{0,300},[ \t]*$)"
-            r"|[\w)\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[A-Za-z_(*]"
-            r"|(?<=[(,])[ \t]*(?:ref|out)[ \t]+[A-Za-z_][\w.]*[ \t]*(?=[,)])"
-            r"|\.(?:Add|AddRange|Remove|RemoveAt|Clear|Insert|Push|Pop|Enqueue|Dequeue|TryAdd|Set|Update)\s*\(",
+            r"|[" + ID_CONTINUE + r")\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[" + ID_START + r"(*]"
+            r"|(?<=[(,])[ \t]*(?:ref|out)[ \t]+(?!_\b)[" + ID_START + r"][" + ID_CONTINUE + r".]*[ \t]*(?=[,)])"
+            r"|\.(?:Add|AddRange|AddFirst|AddLast|TryAdd|Remove|RemoveAll|RemoveAt|RemoveFirst|RemoveLast|TryRemove"
+            r"|Clear|Insert|InsertRange|Push|Pop|TryPop|Enqueue|Dequeue|TryDequeue|Set|Update|Sort|UnionWith"
+            r"|ExceptWith|IntersectWith)(?:<[^<>()\n]{0,80}>)?[ \t]*\(",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
@@ -380,7 +609,11 @@ DEFINITION: dict[str, Any] = {
         # `standard_block` language where both styles are equally
         # idiomatic (`/* if (x) foo(); */`).
         "dead_code": re.compile(
-            r"(?://|/\*)[ \t]*(?:public|private|protected|internal|class|void|if|for|foreach|while|return|using)\b"
+            commented_keyword_statement(
+                "public|private|protected|internal|class|void|if|for|foreach|while|return|using"
+            )
+            + r"|"
+            + COMMENTED_STATEMENT_C_FAMILY
         ),
         # 13. doc (Structured Documentation)
         # BUG FIX #2672: apply the family-wide line-marker fix (#2658
@@ -399,19 +632,36 @@ DEFINITION: dict[str, Any] = {
         # matched.
         "test": re.compile(
             r"\[(?:Test|Fact|Theory|TestMethod|TestClass|SetUp|TearDown)\]"
+            # #11121: the rest of the NUnit / MSTest / xUnit declarations (with or without arguments), and Moq named by its own forms
+            r"|\[(?:Test|Fact|Theory|TestMethod|TestCase|TestCaseSource|TestFixture|DataRow|DataTestMethod|InlineData|ClassData|MemberData"
+            r"|OneTimeSetUp|OneTimeTearDown|TestInitialize|TestCleanup|ClassInitialize|ClassCleanup|AssemblyInitialize|AssemblyCleanup)[\](]"
+            r"|\bnew[ \t]{1,20}Mock<|\bIt\.(?:IsAny|Is|IsIn|IsNotIn|IsRegex)<"
             r"|\b(?:Assert\.|Mock\.|Substitute\.For)\b|Should\(\)"
         ),
         # --- PHASE 3: ARCHITECTURE & DOMAIN SENSORS ---
         # 15. concurrency (Asynchronous Execution)
         "concurrency": re.compile(
-            r"\b(async|await|Task|ValueTask|Thread|Parallel|SemaphoreSlim|Mutex|Channel|IAsyncEnumerable|Interlocked)\b"
+            # #12170: starting, scheduling or awaiting work, not the type names `Task` / `Thread` / `Channel`. `SemaphoreSlim`,
+            # `Mutex` and `Interlocked` are `sync_locks`'.
+            r"\b(?:async|await)\b|\bTask\.(?:Run|Factory|WhenAll|WhenAny|WhenEach|WaitAll|WaitAny)\b"
+            r"|\bnew[ \t]+(?:[\w.]{1,60}\.)?(?:Thread|Timer|PeriodicTimer|BackgroundWorker|Task(?:<[^<>\n]{1,80}>)?)[ \t]*\("
+            r"|\bParallel\.(?:For|ForEach|ForEachAsync|Invoke)\b|\bThreadPool\.\w{0,10}QueueUserWorkItem\b"
+            r"|\.(?:AsParallel|ContinueWith|BeginInvoke)[ \t]*\(|(?:(?:[tT]hread|[wW]orker)\w{0,20}|\b(?:t|th|thr)\d?)\.(?:Start|Join)[ \t]*\([ \t]*\)|(?:[tT]asks?\w{0,20}|\bt\d?)\.Wait[ \t]*\([ \t]*\)"
         ),
         # 16. ui_framework (UI / View Components)
         "ui_framework": re.compile(
             r"\b(ControllerBase|IActionResult|Binding|ObservableCollection|DependencyProperty|ComponentBase|RenderFragment|MonoBehaviour)\b"
         ),
         # 17. closures (Closures / Anonymous Functions)
-        "closures": re.compile(r"=>|delegate[ \t]*\{"),
+        # #8863: an anonymous callable only -- a lambda `x =>` / `(a, b) =>` (optionally `async` / `static`) or an anonymous method
+        # `delegate {` / `delegate (...) {`. An expression-bodied member (`int F(int a) => a;`, `int P => 1;`), an accessor
+        # (`get =>`) and a switch-expression arm (`"a" =>`, `Foo f =>`) are not closures: the arrow must follow `(`, `,`, `=`, `:`,
+        # `?`, `=>` or a keyword, never a member header's name or a type.
+        "closures": re.compile(
+            r"delegate[ \t]*(?:\{|\([^()\n]{0,200}\)[ \t]*\{)"
+            r"|(?:[(,=:?]|\b(?:async|static|return)\b|=>|(?m:^)(?![ \t]*(?:_|null|true|false|default|get|set|init|add|remove)\b))[ \t]*"
+            r"(?:(?:async|static)[ \t]+){0,2}(?:@?[" + ID_CONTINUE + r"]+|\([^()\n]{0,200}\))[ \t]*=>"
+        ),
         # 18. globals (Global / Shared State)
         # BUG FIX (Rule 9): the `public static ... = ` alternative ends
         # in `=` (non-word) but shared a trailing `\b` with word-ending
@@ -427,30 +677,64 @@ DEFINITION: dict[str, Any] = {
             # #2858 rule saw. The `[=;]` terminator excludes `static` methods (a `(`
             # follows) and `static { get; }` auto-properties (a `{` follows).
             r"\b(?:ConfigurationManager|AsyncLocal)\b|\bEnvironment\.(?!(?:Exit|FailFast)\b)|"
-            r"\b(?:private|protected|internal|public)?[ \t]*static[ \t]+(?:readonly[ \t]+)?[\w<>\[\].]+[ \t]+\w+[ \t]*[=;]|\[ThreadStatic\]"
+            r"\b(?:private|protected|internal|public)?[ \t]*static[ \t]+(?:readonly[ \t]+)?["
+            + ID_CONTINUE
+            + r"<>\[\].]+[ \t]+["
+            + ID_CONTINUE
+            + r"]+[ \t]*[=;]|\[ThreadStatic\]"
         ),
         # 19. decorators (Decorators / Annotations)
-        "decorators": re.compile(r"^[ \t]*\[[A-Za-z_][^\]]*\]", re.M),
+        # #8863: a collection-initializer / indexer key `[Key] = value` is not an attribute (the `]` is followed by `=`).
+        # A parameter attribute (`[NotNullWhen(true)] out T x`) counts: it attaches to the parameter it precedes.
+        "decorators": re.compile(
+            r"^[ \t]*\[[" + ID_START + r"][^\]\n]*\](?![ \t]*=)"
+            # a parameter attribute inside a parameter list: `([NotNullWhen(true)] out T x)`
+            r"|[(,][ \t]*\[[" + ID_START + r"][^\]\n]{0,80}\][ \t]+[" + ID_START + r"]",
+            re.M,
+        ),
         # 20. generics (Generics / Type Parameters)
-        "generics": re.compile(r"<\s*[A-Z][^>]*>|\bwhere\s+\w+\s*:"),
+        # #11123: a list opening on a built-in type (`ImmutableArray<byte>`) or a tuple is glued to its name
+        "generics": re.compile(
+            r"<\s*[A-Z][^>]*>|\bwhere\s+[" + ID_CONTINUE + r"]+\s*:"
+            r"|(?<=\w)<(?:(?:" + _CSHARP_BUILTIN + r")\b[ \t]*+[>,?\[]|\((?=[^<>;\n]{0,80}\)\??>))"
+        ),
         # 21. comprehensions (Iterators / Comprehensions)
         "comprehensions": re.compile(
-            r"\.(?:Select|Where|OrderBy|GroupBy|Aggregate|Any|All|ToList|ToArray|SelectMany)\(|^[ \t]*from\s+\w+\s+in\s+",
+            r"\.(?:Select|Where|OrderBy|GroupBy|Aggregate|Any|All|ToList|ToArray|SelectMany)\(|(?:^|[=(,]|\breturn\b)[ \t]*from\s+["
+            + ID_CONTINUE
+            + r"]+\s+in\s+",
             re.M,
         ),
         # 22. scientific (Numerical / Compute Libraries)
-        "scientific": re.compile(r"\b(Math\.|MathF\.|Vector[234]|Matrix4x4|Random|Complex|Tensor|TensorPrimitives)\b"),
-        # 23. heat_triggers (Metaprogramming & Reflection)
-        # Reflection and dynamic Emit.
+        # #12195 (owner rulings 2026-12-28): `Math` / `MathF` members but the utilities (Abs, Round, Min, Max, Floor,
+        # Ceiling, Truncate: sites in no language); the System.Numerics vector, matrix, quaternion, complex and big-integer
+        # types, tensors and `Random`; and two dominant libraries: Math.NET Numerics (linear algebra) and TorchSharp (tensors).
+        "scientific": re.compile(
+            r"\b(?:Math|MathF)\.(?!(?:Abs|Round|Min|Max|Floor|Ceiling|Truncate)\b)[A-Za-z_]"
+            r"|\b(?:Vector[234]|Matrix3x2|Matrix4x4|Quaternion|Random|Complex|BigInteger|Tensor|TensorPrimitives|DenseMatrix"
+            r"|SparseMatrix|DenseVector|SparseVector)\b|\b(?:System|MathNet)\.Numerics\b"
+            r"|\b(?:Matrix|Vector)<(?:double|float|Complex|Complex32)>\.Build\b|(?<![\w.])torch\.[a-z]"
+        ),
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto)
+        # Reflection and dynamic Emit. A `using` import and a bare `Emit` name are not a call (#8862).
+        # #12170: calls, not a type name; `Marshal.` moved to `safety_bypasses` (owner ruling 2026-12-26).
         "reflection_metaprogramming": re.compile(
-            r"\b(System\.Reflection|DllImport|LibraryImport|MethodInfo|Activator|Marshal\.|Emit|ILGenerator)\b"
+            r"\b(?:DllImport|LibraryImport)\b|\bActivator\.\w|\bnew[ \t]+DynamicMethod\b|\.Emit(?:Call)?\(|\.GetILGenerator\(|\.Define(?:Method|Type|Field|Property|Constructor|Dynamic\w{1,10}|EnumBuilder)\w{0,10}[ \t]*\("
+            r"|\bAssembly\.Get(?:ExecutingAssembly|EntryAssembly|CallingAssembly|Assembly|Types?|ExportedTypes|ReferencedAssemblies|CustomAttributes?)[ \t]*\(|\.(?:GetType|GetMethods?|GetProperties|GetFields?|GetConstructors?|GetInterfaces?|GetCustomAttributes?|GetGenericArguments|GetGenericTypeDefinition|GetRuntime\w{1,12}"
+            r"|MakeGenericType|MakeGenericMethod|IsAssignableFrom|IsSubclassOf|IsInstanceOfType|CreateDelegate|InvokeMember|IsDefined)[ \t]*(?:<[^<>()\n]{1,60}>)?[ \t]*\("
+            r"|(?:\b\w{0,30}[tT]ype|typeof\([^()\n]{1,60}\)|GetType\(\))\??\.(?:GetProperty|GetMembers?)[ \t]*\(|\.GetTypeInfo\(\)|\b\w{0,30}(?:[mM]ethod|[cC]tor|[cC]onstructor|MethodInfo|\bmi)\??\.Invoke[ \t]*\("
+            r"|\b\w{0,30}(?:[pP]rop|[pP]roperty|[fF]ield|Info|\bpi|\bfi)\??\.(?:Set|Get)Value[ \t]*\(|\bExpression\.[A-Z]\w{1,20}[ \t]*(?:<[^<>()\n]{1,60}>)?[ \t]*\("
         ),
         # 24. import (Dependency Inclusions)
         # #2875 contract C1: the alias directive `using Alias = Target.Namespace;` binds a
         # unit (the capture below already reads it); a `using` statement/declaration
         # (`using (var x = …)`, `using var f = …;`) is a scope, not a binding.
         "import": re.compile(
-            r"^[ \t]*(?:global[ \t]+)?using[ \t]+(?:static[ \t]+)?(?:\w+[ \t]*=[ \t]*)?[\w.]+(?:<[^;\n]*>)?[ \t]*;",
+            r"^[ \t]*(?:global[ \t]+)?using[ \t]+(?:static[ \t]+)?(?:["
+            + ID_CONTINUE
+            + r"]+[ \t]*=[ \t]*)?["
+            + ID_CONTINUE
+            + r".]+(?:<[^;\n]*>)?[ \t]*;",
             re.M,
         ),
         # ALIAS DIRECTIVE FIX (epic #813/#820): `using Alias = Target.Namespace;` (a using-alias
@@ -464,8 +748,9 @@ DEFINITION: dict[str, Any] = {
         # System.Collections.Generic.List<string>;` -- the primary real-world reason alias
         # directives exist, to shorten long generics), and the required trailing `;` check
         # failed on the unconsumed `<...>` without it.
+        # #10715: a statement also starts after the `;` or `}` that ends the one before it on the same line. Or after a namespace `{`.
         "_dependency_capture": re.compile(
-            r"^[ \t]*(?:global[ \t\n]+)?using[ \t\n]+(?:static[ \t\n]+)?(?:[\w]+[ \t\n]*=[ \t\n]*)?([\w.]+)(?:[ \t\n]*<(?:[^<>]|<[^<>]*>)*>)?[ \t\n]*;",
+            r"(?:^|(?<=[;{}]))[ \t]*(?:global[ \t\n]+)?using[ \t\n]+(?:static[ \t\n]+|(?:unsafe[ \t\n]+)?@?[\w]+[ \t\n]*=[ \t\n]*)?(?:unsafe[ \t\n]+)?(?:global[ \t\n]*::[ \t\n]*)?(@?[\w]+(?:[ \t\n]*\.[ \t\n]*@?[\w]+)*)(?:[ \t\n]*<(?:[^<>]|<[^<>]{0,200}>){0,200}>)?[ \t\n]*;",
             re.M,
         ),
         # 25. ownership (Authorship Metadata)
@@ -500,11 +785,27 @@ DEFINITION: dict[str, Any] = {
         # like "MyEvent += handler" (spaced on both sides). Split out
         # unguarded, same fix shape as #621's dash/hash families.
         "events": re.compile(
-            r"\b(event\s+[\w<>]+\s+\w+|EventHandler|Invoke|Raise|MediatR|INotification|IRequest|Publish)\b|\+=\s*|-=\s*"
+            r"\b(event\s+["
+            + ID_CONTINUE
+            + r"<>]+\s+["
+            + ID_CONTINUE
+            + r"]+|EventHandler|Invoke|Raise|MediatR|INotification|IRequest|Publish)\b"
+            # #12196: `+=` / `-=` of a handler only (a lambda, a delegate, a handler-named method); `total += n` is arithmetic.
+            r"|[+-]=\s{0,40}(?=new\s{1,8}[\w.]{0,80}Handler\b|delegate\b|async\b|\w{1,80}\s{0,8}=>|\([\w \t,.<>\[\]?]{0,120}\)\s{0,8}=>"
+            r"|(?:[\w.]{0,80}\.)?(?:On[A-Z]\w{0,80}|Handle\w{0,80}|\w{0,80}(?:[Hh]andler|[Cc]allback|[Ll]istener))\s{0,8};)"
+            # #12196: publish and send calls of the bus and broker libraries, client and channel construction, readiness waits
+            r"|\.(?:PublishAsync|BasicPublish|BasicPublishAsync|ProduceAsync|Produce|DispatchAsync|Dispatch|RaiseEvent)"
+            r"(?:[ \t]{0,8}<[^<>()\n]{0,80}>)?[ \t]{0,8}\("
+            r"|(?i:mediator|bus|sender)\w{0,30}\.(?:Send|SendAsync|SendMessageAsync|SendMessagesAsync)[ \t]*\("
+            r"|\bnew\s+(?:\w{1,40}\.){0,6}(?:ServiceBusClient|ConnectionFactory|ProducerBuilder|ConsumerBuilder"
+            r"|EventHubProducerClient|EventGridPublisherClient|MqttFactory|NatsConnection|EventAggregator|EventBus|MessageBus)\b"
+            r"|\bChannel\.Create(?:Bounded|Unbounded)(?:Prioritized)?\b"
+            r"|\bSocket\.Select[ \t]*\(|\.Poll[ \t]*\([^;\n]{0,80}\bSelectMode\."
         ),
         # 33. dependency_injection (Dependency Injection / IoC)
         "dependency_injection": re.compile(
-            r"\b(IServiceCollection|AddTransient|AddScoped|AddSingleton|AddKeyed|\[Inject\]|FromServices|IServiceProvider)\b"
+            r"\b(IServiceCollection|AddTransient|AddScoped|AddSingleton|AddKeyed|FromServices|IServiceProvider)\b"
+            r"|\[Inject\]"  # #4108: `]` is non-word, so `\[Inject\]` behind `\b(...)\b` needed a word char on both sides
         ),
         # 34. macros (Preprocessor Directives / Macros)
         "macros": re.compile(
@@ -513,27 +814,88 @@ DEFINITION: dict[str, Any] = {
         ),
         # 35. pointers (Pointer Arithmetic / Memory Addressing)
         # Native pointers and modern memory structures (Span/Memory).
-        "pointers": re.compile(r"\b(?:fixed|stackalloc|Unsafe\.AsPointer|IntPtr|UIntPtr|nint|nuint)\b|->"),
+        "pointers": re.compile(
+            r"(?<!@)\b(?:fixed|stackalloc)\b|\b(?:Unsafe\.AsPointer|IntPtr|UIntPtr|nint|nuint)\b|->"
+            # Pointer types, one hit per level (#11125): a cast `(byte*)`, or a declarator `int* p`.
+            r"|(?<=[\w?*\]])\*(?=\*{0,8}(?:[)>\[]|[ \t]{1,8}@?[A-Za-z_]\w{0,128}[ \t]{0,8}[=;,)]))"
+            r"|(?:(?<=\bint )|(?<=\bbyte )|(?<=\bchar )|(?<=\bvoid ))\*(?=\*{0,8}[ \t]{0,8}[\w)])"
+            # Unary address-of and dereference, where an expression starts: `= &x`, `(*p)`, `*p++ = 0`.
+            r"|(?:(?<=[=(,{;])|(?<=[=(,{;] )|(?<=return ))[&*](?=[A-Za-z_(])"
+            r"|(?m:^[ \t]{0,64}\*(?=[A-Za-z_]\w{0,128}(?:\+\+|--)?[ \t]{0,8}[-+*/|&^]?=(?!=)))"
+        ),
         # 36. memory_alloc (Manual Memory Management)
         "memory_alloc": re.compile(
             r"\b(Marshal\.AllocHGlobal|GC\.AllocateArray|MemoryPool|ArrayPool<[^>]*>\.Shared\.Rent|ref\s+struct|scoped\s+ref)\b"
+            # #12170 (ruling 2026-12-27): an array with a dimension, a sized collection or builder, resizes, the native allocators
+            # and the other GC array allocators. `new UserSession()` and `Activator.CreateInstance` are no sites.
+            r"|\bnew[ \t]+[\w.]{1,60}(?:<[^<>\n]{0,40}>)?[ \t]*(?:\[[ \t]*(?!0[ \t]*\])[^\]\s][^\]\n]{0,60}\]){1,4}"
+            r"|\bnew[ \t]+(?:List|Dictionary|HashSet|Queue|Stack|StringBuilder|MemoryStream|ArrayList)(?:<[^<>\n]{0,60}>)?[ \t]*\("
+            + SIZED_ARG
+            + r"|\b(?:Array\.Resize|stackalloc|NativeMemory\.(?:Alloc|AllocZeroed|Realloc|AlignedAlloc)|Marshal\.(?:AllocCoTaskMem|ReAllocHGlobal)|Array\.CreateInstance"
+            r"|GC\.AllocateUninitializedArray)\b|\.[ \t]*EnsureCapacity[ \t]*\("
         ),
         # 37. inline_asm
         "inline_asm": None,
         # --- PHASE 5: RESOURCE MANAGEMENT & STABILITY ---
         # 38. telemetry (Structured Logging / Telemetry)
         "telemetry": re.compile(
-            r"\b(?:ILogger|_logger|Log|TelemetryClient|ActivitySource)\.(?:LogInformation|LogError|LogWarning|LogDebug|StartActivity|TrackEvent)\b|\[LoggerMessage"
+            r"\b(?:ILogger|_logger|Log|TelemetryClient|ActivitySource)\.(?:LogInformation|LogError|LogWarning|LogDebug|StartActivity|TrackEvent)\b"
+            # #12194: ILogger on any logger-named receiver, Serilog's static `Log`, System.Diagnostics Activity / Metrics /
+            # EventSource, and Application Insights (library ruling 2026-12-27: Serilog).
+            r"|\b\w{0,30}[Ll]ogger\.(?:Log\w{0,12}|Information|Error|Warning|Debug|Fatal|Verbose|Write)[ \t]*[(<]"
+            r"|\bLog\.(?:Information|Debug|Error|Warning|Fatal|Verbose|Write)\b"
+            # #12194 (ruling 2026-12-27): `[LoggerMessage]` and `ForContext` set a logger up and record nothing. The level call
+            # ending a `ForContext` chain counts once, as does one on a held Serilog logger named `log`.
+            r"|(?:\bLog|\b\w{0,30}[Ll]ogger)\.ForContext(?:<[^<>\n]{0,80}>)?[ \t]*"
+            + _CSHARP_LOG_ARGS
+            + r"(?:\s{0,40}\.[ \t]*ForContext(?:<[^<>\n]{0,80}>)?[ \t]*"
+            + _CSHARP_LOG_ARGS
+            + r"){0,6}\s{0,40}\.[ \t]*(?:Information|Debug|Error|Warning|Fatal|Verbose|Write)[ \t]*[(<]"
+            r"|\b_?log\.(?:Information|Debug|Error|Warning|Fatal|Verbose)[ \t]*[(<]"
+            r"|\b\w{0,30}[Cc]ounter\.(?:Add|Increment)[ \t]*\(|\b\w{0,30}[Hh]istogram\.Record[ \t]*\("
+            r"|\.[ \t]*(?:StartActivity|AddEvent|TrackException|TrackMetric|TrackTrace)[ \t]*\(|\bEventLog\.WriteEntry\b"
+            r"|\b\w{0,30}[Ee]ventSource\.Write\w{0,8}[ \t]*\("
         ),
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs)
         "debug_prints": re.compile(r"\b(Console\.(?:Write|WriteLine|Error)|Debug\.(?:Write|WriteLine|Print))\b"),
         # # 40. explicit_casts (Explicit Type Casting)
+        # #11123: `as T`, or `(T)` with an operand after it. The operand is a lookahead, so `(A)(object)x` counts both casts.
+        # A `(` glued to a name (`typeof(T)`, `M(A)(b)`) or after a control keyword is no cast. `-` follows a built-in type only:
+        # `(Count) - 1` is a subtraction. A conversion call is a cast too (`_CSHARP_CONVERSION_CALL`).
         "explicit_casts": re.compile(
-            r"\bas\s+[A-Z]\w*|\(\s*(?:int|long|short|byte|char|float|double|decimal|bool|string|[A-Z][A-Za-z0-9_]*)\s*\)\s*[a-zA-Z_$]"
+            rf"\bas\s+(?:(?:{_CSHARP_BUILTIN})\b|{_CSHARP_NAMED_TYPE})|"
+            + _not_after_keywords(
+                "if",
+                "while",
+                "for",
+                "foreach",
+                "switch",
+                "catch",
+                "using",
+                "lock",
+                "fixed",
+                "when",
+                "checked",
+                "unchecked",
+                "typeof",
+                "sizeof",
+                "default",
+                "nameof",
+            )
+            + r"(?:(?<![\w\]])|(?<=\breturn))(?<![\w>\]]>)\(\s*"
+            + rf"(?:(?:(?:{_CSHARP_BUILTIN}){_CSHARP_TYPE_SUFFIX}|void\*{{1,2}})\s*\)(?=\s*(?:[-+&*]|{_CSHARP_OPERAND}))"
+            + rf"|(?:{_CSHARP_NAMED_TYPE}|{_CSHARP_TUPLE_TYPE}){_CSHARP_TYPE_SUFFIX}\s*\)(?=\s*(?:{_CSHARP_OPERAND}))"
+            + rf"|{_CSHARP_FUNCTION_POINTER}\s*\)(?=\s*(?:&|{_CSHARP_OPERAND})))|"
+            + _CSHARP_CONVERSION_CALL
         ),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
-        "panics_and_aborts": re.compile(r"\b(throw|abort|FailFast|Environment\.Exit)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 41. panics_and_aborts (Error Exits: throw/abort/FailFast/Environment.Exit)
+        "panics_and_aborts": re.compile(
+            r"\b(?:throw|abort|FailFast|Environment\.Exit)\b"
+            # #12185: the test and diagnostics fails, the UI process exit, and a captured exception rethrown.
+            r"|\b(?:Assert|Debug|Trace)\.Fail[ \t]*\(|\bApplication\.Exit[ \t]*\("
+            r"|\bExceptionDispatchInfo\b[^;{}\n]{0,120}?\.Throw[ \t]*\("
+        ),
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         # BUG FIX: `Wait\(\)` ends on `)` (non-word), so the shared
         # trailing \b could never fire (`task.Wait();` -- the next
         # char is always `;`, a newline, or another `.method`, never a
@@ -541,14 +903,25 @@ DEFINITION: dict[str, Any] = {
         "thread_sleeps": re.compile(r"\b(?:sleep|delay|Task\.Delay|Thread\.Sleep)\b|\bWait\(\)"),
         # 43. bitwise_ops (Bitwise Operations)
         # Low-level byte manipulation. Safely maps to C# bitwise operators without overlapping language-specific pipelines.
-        "bitwise_ops": re.compile(r"<<|>>|\^|~"),
+        # #8866: a ">>" closing a generic list is not a shift
+        # #8863: `&` / `|` (and `&=` / `|=`) between value operands (`&&` / `||` and a unary address-of are not); a `^` that
+        # is an index-from-end (`xs[^1]`, `[..^2]`) is not xor; a `>>` after `)` closes a tuple generic (`List<(int, int)>>`).
+        "bitwise_ops": re.compile(
+            r"<<|(?:(?<=[\s\]])>>|(?<=\w)>>(?=\w))|(?<![\[.(,])\^|~"
+            r"|(?:[" + ID_CONTINUE + r".]|[)\]])[ \t]+[&|]=?(?![&|=])(?=\s)"
+        ),
         # 44. sync_locks (Resource Management & Stability)
         "sync_locks": re.compile(
-            r"\b(mutex|lock|Monitor|Semaphore|Interlocked|SpinLock|ReaderWriterLockSlim)\b",
-            re.I,
+            # #12170: the `lock` statement and the acquire / release / wait / signal calls; a lock type or a lock being created is not a site
+            # (owner ruling 2026-12-26). `.Wait()` is also a Task's (`concurrency`), so it needs a lock or event's name.
+            r"\block[ \t\n]*\(|\b(?:Monitor|Interlocked)\.\w+(?:<[^<>;()]{0,80}(?:<[^<>;()]{0,80}>)?[^<>;()]{0,20}>)?[ \t]*\(|(?<!Marshal)\.Release[ \t]*\(|\bVolatile\.(?:Read|Write)[ \t]*\(|\bWaitHandle\.\w+[ \t]*\(|\bMethodImplOptions\.Synchronized\b"
+            r"|\.[ \t]*(?:WaitOne|ReleaseMutex|(?:Try)?Enter\w*Lock|Exit\w*Lock|EnterScope|AcquireReaderLock|AcquireWriterLock|SignalAndWait|Signal)[ \t]*\("
+            r"|(?i:gate|sem|semaphore|slim|lock|event|signal|latch|barrier|countdown|throttler?|mutex)\w{0,10}\.(?:Wait|WaitAsync|Set|Reset|Enter|TryEnter|Exit)[ \t]*\("
         ),
-        # 45. immutability_locks (Immutability Constraints)
-        "immutability_locks": re.compile(r"\b(const|readonly|init|Immutable[A-Z]\w*)\b"),
+        # 45. immutability_locks (Immutability (const/readonly/final))
+        "immutability_locks": re.compile(
+            r"\b(const|readonly|init|Immutable[" + CAPITAL + r"][" + ID_CONTINUE + r"]*)\b"
+        ),
         # 46. cleanup (Resource Cleanup / Teardown)
         # BUG FIX (grammar mismatch): this was entirely case-sensitive
         # and only matched lowercase `dispose(`/`close(`/etc -- but
@@ -556,23 +929,55 @@ DEFINITION: dict[str, Any] = {
         # (`.Dispose()`, `.Close()`), so the realistic form never
         # matched at all; only a non-idiomatic lowercase call would.
         "cleanup": re.compile(
-            r"\b(?<!void )(dispose|close|free|delete|GC\.Collect|GC\.SuppressFinalize)\b\s*\(", re.I
-        ),  # #2888 C1: `public void Dispose()` declares the routine
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+            # #12170: `using (..)` / `using var x = ..` and `finally {` open a teardown region (`using X = A.B;` is an alias directive: one name
+            # before the `=`). `void Dispose()` / `ValueTask DisposeAsync()` declare the routine (#2888 C1).
+            r"(?i:(?<!void )(?<!task )\b(?:dispose|disposeasync|close|closeasync|free|delete|shutdown|GC\.Collect|GC\.SuppressFinalize)\b\s*\()"
+            r"|\busing[ \t]*\(|\busing[ \t]+[\w.]{1,80}(?:<[^;=\n]{0,120}>)?\??[ \t]+\w+[ \t]*=|\bfinally[ \t\r\n]*\{"
+            r"|\bMarshal\.(?:Free\w+|Release\w*)[ \t]*\(|\.Shared\.Return[ \t]*\(|(?:[tT]imer|[sS]ubscription)\w{0,40}\.Unsubscribe[ \t]*\("
+            # #12188: pools, safe handles, secrets, registry / store removal, C6 disconnect, timer and listener stop, and
+            # the `-=` that detaches an event handler (never arithmetic `-=`)
+            r"|\bNativeMemory\.AlignedFree[ \t]*\(|(?<!bool )\bCloseHandle[ \t]*\("
+            r"|\.(?:ClearPool|ClearAllPools|DangerousRelease|ZeroFreeBSTR|ZeroFree(?:CoTaskMem|GlobalAlloc)\w{0,10}"
+            r"|DeleteSubKey|DeleteSubKeyTree|DeleteValue|DeleteFile|ZeroMemory|Disconnect)[ \t]*\("
+            r"|[rR]egistration\w{0,40}\.Unregister[ \t]*\(|(?:[tT]imer|[lL]istener|[wW]atcher)\w{0,40}\??\.Stop[ \t]*\("
+            r"|(?:AppDomain|[cC]ontext|\balc)\w{0,20}\.Unload[ \t]*\("
+            r"|-=[ \t]*(?:[\w]{1,60}\.)?(?:On[A-Z]\w{0,60}|Handle\w{0,60}|\w{0,60}(?:Handler|Callback|Listener))[ \t]*;"
+            r"|\.[A-Z]\w{0,60}(?:Changed|Changing|Closed|Opened|Loaded|Event|Completed|Received|Raised|Exited|Tick|Updated"
+            r"|Connected|Disconnected|Click)[ \t]*-=[ \t]*(?:this\.)?[A-Z]\w{0,60}[ \t]*;"
+        ),
+        # 47. encapsulation (Private Scope: private/static/_name)
         "encapsulation": re.compile(r"\b(private|protected|internal|file)\b"),
         # 48. listeners (Event Listeners / Observers)
         # BUG FIX (grammar mismatch): case-sensitive lowercase
         # `subscribe`/`on` never matched idiomatic C# PascalCase
         # (Rx.NET's `.Subscribe(...)`, SignalR's `.On<T>(...)`) --
         # same shape as the `cleanup` fix above.
-        "listeners": re.compile(r"\b(on|addEventListener|subscribe|EventHandler)\b|\+=", re.I),
+        # #10752: `+=` counts only as a handler registration (a lambda, `delegate`, `new XxxHandler(...)`,
+        # an event-named target, or a handler-named method group), never arithmetic/string `+=`; `On` only
+        # in call form `.On(` / `.On<T>(` (`PinyinMode.On` is an enum member), case-sensitive.
+        "listeners": re.compile(
+            r"\b(?:addEventListener|[Ss]ubscribe|EventHandler)\b"
+            r"|\.On\s*(?:<[^<>()]*>)?\("
+            r"|\+=\s*(?:new\s{1,8}[\w.]{0,80}Handler\b|delegate\b|async\b|\w+\s*=>"
+            r"|\([\w \t,.<>\[\]?]{0,120}\)\s{0,8}=>"
+            r"|(?:[\w.]*\.)?(?:On[A-Z]\w*|Handle\w*|\w*(?:Handler|Callback|Listener))\s*;)"
+            r"|\b\w*(?:Click|Changed|Changing|Closed|Closing|Opened|Opening|Loaded|Unloaded|Event|Events|Completed"
+            r"|Received|Raised|Exited|Started|Stopped|Failed|Tick|Pressed|Released|Updated|Created|Deleted"
+            r"|Disposed|Connected|Disconnected|Activated|Deactivated|Shown|Hidden|Selected)\s*\+=\s*[A-Za-z_]"
+            + r"|(?:[tT]oken|\bct)\w{0,20}\.(?:Unsafe)?Register[ \t]*\(|\bPosixSignalRegistration\.Create[ \t]*\(|\bChangeToken\.OnChange\b"
+            r"|\.(?:Unhandled|FirstChance|UnobservedTask)Exception\s*\+=|\.(?:AddEventHandler|BasicConsume(?:Async)?|RegisterChangeCallback)[ \t]*\("
+        ),
         # 49. test_skip (Bypassed Tests / Ignored Specs)
         # BUG FIX (real coverage gap): missing xUnit's `[Fact(Skip =
         # "...")]` / `[Theory(Skip = "...")]` form entirely -- the
         # dominant real xUnit skip idiom (NUnit/MSTest use a standalone
         # `[Ignore]` attribute instead, which was already covered).
         "test_skip": re.compile(
-            r"\[(?:Ignore|Skipped)\]|\[(?:Fact|Theory)\([^)]*Skip\s*=|test\.skip\(|mock\(|stub\(|Substitute\.For"
+            r"\[(?:Ignore|Skipped|Explicit)[\](]|\[(?:Fact|Theory)\([^)]*Skip\s*=|test\.skip\("
+            # #11121: NUnit / MSTest run-time skips and xUnit's Skip helper
+            r"|\bAssert\.(?:Ignore|Inconclusive)[ \t]{0,20}\(|\bSkip\.(?:If|IfNot)[ \t]{0,20}\("
+            + r"|\bAssert\.Skip(?:When|Unless)?[ \t]{0,20}\(|\bAssume\.That[ \t]{0,20}\(|\[Platform\([^()\n]{0,200}\bExclude\b"
+            r"|\[Conditional(?:Fact|Theory|Class)\b|\[(?:SkipOn\w{0,30}|ActiveIssue)\("
         ),
         # --- PHASE 3: HYBRID DOMAIN SENSORS (C# Specifics) ---
         # auth_middleware (#3004): ASP.NET's [Authorize] attribute, the
@@ -584,17 +989,34 @@ DEFINITION: dict[str, Any] = {
             r"|CheckPasswordAsync|VerifyHashedPassword)\("
             r"|\.IsInRole\("
         ),
+        # #12209: encode as well as decode, and by instance (`xmlSerializer.Deserialize(stream)`): System.Text.Json, XmlSerializer,
+        # DataContractSerializer, System.Xml.Linq and Newtonsoft (library ruling 2026-12-27).
         "serialization_parsing": re.compile(
-            r"\b(JsonSerializer\.Deserialize|JsonConvert\.DeserializeObject|XmlSerializer|BinaryFormatter)\b"
+            r"\b(?:XmlSerializer|BinaryFormatter|NetDataContractSerializer)\b"
+            r"|\.[ \t]*(?:Serialize|Deserialize|SerializeAsync|DeserializeAsync|LoadXml)[ \t]*(?:<[^<>\n]{1,80}>[ \t]*)?\("
+            # `this.WriteObject(` / `base.ReadObject(` is the class's own method, not a DataContractSerializer's
+            r"|(?<!\bthis)(?<!\bbase)\.[ \t]*(?:ReadObject|WriteObject)[ \t]*\("
+            r"|\b(?:JsonConvert\.(?:Serialize|Deserialize)\w{0,20}|(?:JsonDocument|JsonNode|JsonObject|JsonArray|JObject|JArray|JToken|XDocument|XElement)\.(?:Parse|ParseAsync|Load|FromObject))\b"
+            r"|\b(?:XmlReader|XmlWriter)\.Create\b|\bnew[ \t]+Utf8Json(?:Reader|Writer)\b"
         ),
-        "regex_execution": re.compile(r"\b(Regex\.Match(?:es)?|Regex\.Replace|Regex\.IsMatch|new\s+Regex)\b"),
+        # #8863: the split / count / enumerate forms, and an instance `regex.IsMatch(` / `.EnumerateMatches(` call.
+        "regex_execution": re.compile(
+            r"\bRegex\.(?:Match(?:es)?|Replace|IsMatch|Split|Count|EnumerateMatches)\b|\bnew\s+Regex\b|\.(?:IsMatch|EnumerateMatches)\("
+        ),
+        # #8863: any `DateTime.` / `Stopwatch.` / `TimeZoneInfo.` / `DateOnly.` / `TimeOnly.` static member (Today, Parse, MinValue,
+        # GetTimestamp ...), `new DateTime(` / `new Stopwatch(`, and the tick counters -- not a bare type name in a signature.
         "time_date_logic": re.compile(
-            r"\b(DateTime\.Now|DateTime\.UtcNow|DateTimeOffset|TimeSpan|Stopwatch\.StartNew)\b"
+            r"\b(?:DateTime|Stopwatch|TimeZoneInfo|DateOnly|TimeOnly)\.[A-Za-z]|\bnew\s+(?:DateTime|Stopwatch|DateOnly|TimeOnly)\b"
+            r"|\bEnvironment\.TickCount(?:64)?\b|\b(?:DateTimeOffset|TimeSpan)\b"
         ),
         "ipc_rpc_bridges": re.compile(r"\b(Process\.Start|NamedPipeServerStream|ChannelFactory|GrpcChannel)\b"),
         # system_config_mutation (#3084): contract-level absence. deferred, see
         # 3084: the Microsoft.Win32.Registry/ServiceController surface is real,
         # but crucible incidence is 0 files today.
         "system_config_mutation": None,
+        # #3171 (see c.py, python.py): the mutator-call arm binds `[ \t]*\(`, not
+        # `\s*\(`, so the rule is provably line-local (zero match movement on the
+        # crucible + rosetta corpora); eligibility is re-proven at cache build.
+        "_line_gates": ("state_mutation",),
     },
 }

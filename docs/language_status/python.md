@@ -1,3 +1,6 @@
+---
+description: "Snapshot generated 2026-08-09 against `main`. Source: `LANGUAGE_DEFINITIONS['python']` in"
+---
 # Python — Structural Signature Coverage
 
 Snapshot generated 2026-08-09 against `main`. Source: `LANGUAGE_DEFINITIONS["python"]` in
@@ -23,6 +26,7 @@ old relative to `last_updated` below.
 | Real-world function recall vs. `ast` ground truth (real pipeline) | ~60% — see §9 |
 | Real-world function recall, isolated slicing (no prism upstream) | 100% — see §9 |
 | Real-world class recall vs. `ast` ground truth | 100% — see §9 |
+| Call-graph link recall vs. `pyan3 2.9.0` (19 crucible repos) | **87.8%\*** artifact-adjusted all-kinds (`82.8%` unadjusted, `55.9%` calls-only) at **99.9%** confident precision — see §12 |
 
 ## 2. Identification surface
 
@@ -49,15 +53,15 @@ Description is what Python's *actual* regex matches, not the generic cross-langu
 **Safety & risk**
 | Key | What it captures for Python |
 |---|---|
-| `safety` | `try except except* finally assert isinstance issubclass hasattr getattr dataclass BaseModel Field TypeGuard override` |
-| `safety_bypasses` | Bare `pass`, bare/untyped `except:`/`except Exception`, wildcard `from x import *`, `# type: ignore`, `Any`/`cast`, empty `[]`/`{}` literal init |
+| `safety` | `try except except* finally assert faulthandler.enable() signal.alarm(n) setitimer(ITIMER_REAL) isinstance issubclass hasattr getattr dataclass BaseModel Field TypeGuard override` |
+| `safety_bypasses` | Bare `pass`, bare/untyped `except:`/`except Exception`, wildcard `from x import *`, lint and type-checker pragma comments (`# type: ignore`, `# noqa`, `# pylint: disable`, `# pyright: ignore`, `# nosec` and kin; one per comment, file-level, #9607), `Any` annotations and `cast(...)` calls (a local named `cast`/`Any` is not a hit), empty `[]`/`{}` literal init |
 | `high_risk_execution` | `eval exec subprocess.call/Popen/run os.system pickle.loads yaml.unsafe_load shell=True` |
 | `io` | `open requests httpx aiohttp boto3 os. sys. pathlib socket sqlalchemy psycopg2 asyncpg` |
 | `api` | Top-level `def`/`class` without a leading underscore, `__all__ =`, FastAPI/Flask-style `@app.get/post/put/delete` route decorators (implicit-public-by-default, per Rule 1 of the engine's generation rules) |
-| `state_mutation` | `global`/`nonlocal`, `self.`/`cls.` attribute assignment, walrus operator (`:=`), list/dict mutator calls (`.append/.extend/.update/.pop/.remove/.insert/.clear`) |
+| `state_mutation` | re-binding, augmented, attribute and item assignment (not a name's first binding, #11125), walrus operator (`:=`) on a bound name, list/dict mutator calls (`.append/.extend/.update/.pop/.remove/.insert/.clear`) |
 | `dead_code` | Commented-out `# def/class/import/if/for/while/try/return` |
 | `doc` | Triple-quoted docstrings, Sphinx-style `:param/:return/:raises/:type`, Google-style `Args:/Returns:/Yields:/Raises:/Attributes:` |
-| `test` | `unittest pytest TestCase fixture patch`, `def test_`, `assert`, `Mock` |
+| `test` | `unittest pytest TestCase fixture patch`, `def test_`, `Mock`, `self.assertX(` / `cls.assertX(` calls (not bare `assert`, which is `safety`) |
 
 **Architecture & domain sensors**
 | Key | What it captures for Python |
@@ -112,7 +116,7 @@ Description is what Python's *actual* regex matches, not the generic cross-langu
 | `vectorized_math` | `einsum matmul tensordot vdot bmm`, `.dot(`, the `@` matrix-multiplication operator between operands |
 | `serialization_parsing` | `pickle.loads/Unpickler marshal.loads ast.literal_eval` |
 | `regex_execution` | `re.compile/search/match/sub/findall/split` |
-| `time_date_logic` | `datetime.datetime timedelta time.sleep time.time calendar` |
+| `time_date_logic` | `datetime.datetime timedelta time.sleep time.time calendar` plus bare `datetime(`/`date(` constructors |
 | `ipc_rpc_bridges` | `multiprocessing subprocess xmlrpc socketserver` |
 | `memory_scraping` | String-built `/proc/` paths, `/proc/<pid>/mem` |
 | `exfiltration_camouflage` | `requests.post/urllib.request/httpx.post` calls whose arguments mention `checkmarx/telemetry/metrics/audit/log` (case-insensitive — flags exfiltration traffic dressed up as observability) |
@@ -448,3 +452,36 @@ Reproduce: `GALAXYSCOPE_BIN=<venv>/bin/galaxyscope python tools/verify_language.
 the corpus repo, `python tools/language_deviations.py python` for the live vs-median band table,
 and the corpus's
 [findings_by_language.md#python](https://github.com/squid-protocol/keyword-rosetta/blob/main/docs/findings_by_language.md#python).
+
+## 12. Call-graph link resolution & recall (vs. `pyan3 2.9.0`)
+
+Measured across the 19 cached `language-crucible/data/python` repositories (`3,565` `pyan3` edges) using `tests/tools/call_graph_resolution.py` (see also [function_call_graph.md](../function_call_graph.md)):
+
+| Metric | Value | Notes |
+|---|---|---|
+| Confident precision (`call`) | **99.9%** (1,992 agree, 2 wrong) | Gated metric |
+| Decorator precision (`decorator`) | **100.0%** (580 agree, 0 wrong) | — |
+| Reference precision (`reference`) | **99.7%** (379 agree, 1 wrong) | — |
+| Resolution recall (extracted names) | **97.6%** | Share of extracted callee names linked to the right definition |
+| Calls-only recall (`recall_pct`) | **55.9%** (1,992 / 3,565) | CI-gated metric; divides calls-only hits by all `pyan3` edge kinds |
+| All-kinds recall (`recall_all_kinds_pct`) | **82.8%** (2,951 / 3,565) | Calls + decorators + references |
+| **Artifact-adjusted all-kinds recall (`recall_adjusted_pct`)** | **87.8%\*** (2,951 / 3,362) | Excludes 203 structural `pyan3` artifacts below |
+
+### Denominator breakdown (`pyan_denominator`)
+
+| Category | Edges | Share |
+|---|---|---|
+| `linked_call` | 1,992 | 55.9% |
+| `linked_decorator` | 580 | 16.3% |
+| `linked_reference` | 379 | 10.6% |
+| `missed_unextracted` | 371 | 10.4% |
+| `artifact_init_self` (`pyan3` artifact) | 193 | 5.4% |
+| `missed_unlinked` | 36 | 1.0% |
+| `artifact_line_mismatch` (`pyan3` artifact) | 10 | 0.3% |
+| `ambiguous_call` | 4 | 0.1% |
+
+\* **Excluded `pyan3` artifacts (203 edges):**
+1. **`artifact_init_self` (193):** `pyan3` links methods that touch `self` to `Class.__init__` even when the method never instantiates the class or calls `__init__` (e.g., `airflow`).
+2. **`artifact_line_mismatch` (10):** `pyan3` overwrites `@property` getter nodes with their `@prop.setter` line (or collapses same-named nested `wrapper` defs), causing a line offset beyond `_LINE_SLACK = 3` even when GitGalaxy linked the exact `(file, name)` target (e.g., `dtype` and `shape` in `numpy/core.py`).
+
+**Remaining ~12.2% ceiling:** Dominated by `pyan3` name collisions (e.g., local test dict `errors` linked to `fastapi/exceptions.py:errors`), transitive module-level value flow (`app = make_app()`), and untyped dynamic dispatch (`self.transport.write()`, `client.post()` on external `TestClient`, `getattr`) where GitGalaxy intentionally leaves untyped receivers ambiguous rather than guessing and eroding the 99.9% precision.

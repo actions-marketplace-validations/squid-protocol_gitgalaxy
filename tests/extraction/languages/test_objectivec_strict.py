@@ -67,7 +67,7 @@ _OBJC_SIMPLE_CASES = [
     ("explicit_casts", "(NSString *)obj", 'NSString *name = @"hello";'),
     ("panics_and_aborts", "@throw exception;", "NSException *exception = [NSException new];"),
     ("thread_sleeps", "sleep(1);", "NSInteger sleepDuration = 1;"),
-    ("sync_locks", "@synchronized(self) { }", "dispatch_semaphore_signal(sem);"),
+    ("sync_locks", "@synchronized(self) { }", "NSLock *lock = [[NSLock alloc] init];"),
     ("immutability_locks", "const int x = 1;", "int x = 1;"),
     ("cleanup", "[obj release];", "[obj retain];"),
     ("encapsulation", "@private\nint _secret;", "@public\nint _secret;"),
@@ -108,10 +108,10 @@ _OBJC_SIMPLE_CASES = [
     ("func_start", "static void (*my_func_ptr)(int) {", "struct Node {"),
     ("func_start", 'extern "C" void my_export_func(void);', "typedef int MyInt;"),
     ("class_start", "@interface MyClass // comment", "@interfaceFoo"),
-    ("class_start", "@implementation MyClass {", "@implementationBar"),
+    ("class_start", "@protocol MyProto {", "@implementationBar"),
     ("class_start", "@interface MyClass /* comment */", "my_struct"),
     ("class_start", "@interface MyClass: NSObject", "@class Foo;"),
-    ("class_start", "@interface MyClass (Category)", "int my_interface = 1;"),
+    ("class_start", "@interface MyClass <P>", "int my_interface = 1;"),
     ("structural_boundaries", "@interface Foo : NSObject", "@interfaceFoo"),
     ("structural_boundaries", "__strong id obj = nil;", "my_strong_var"),
     ("structural_boundaries", "@synthesize prop = _prop;", "@synthesize_it"),
@@ -158,11 +158,69 @@ def test_objectivec_func_start_handles_vertical_method_signatures():
     assert pattern.search("static int myCFunction(int a) {")
 
 
+def test_objectivec_func_start_counts_interface_prototypes_11125():
+    """The Objective-C residual of #11125 (AFURLRequestSerialization.m: 12 over the parser) is bodiless method prototypes
+    in a private `@interface` block. The rule counts them today (the open bodiless-signature reading); this pins it, so
+    an owner ruling that bodiless signatures are not a `func_start` changes it on purpose, in every language at once."""
+    pattern = OBJC_RULES["func_start"]
+    assert pattern.search("- (instancetype)initWithField:(id)field value:(id)value;")
+    assert pattern.search("- (NSInteger)read:(uint8_t *)buffer\n         maxLength:(NSUInteger)length;")
+    assert pattern.search("- (BOOL)transitionToNextPhase;")
+
+
 def test_objectivec_class_start_captures_name():
     pattern = OBJC_RULES["class_start"]
     m = pattern.search("@interface MyClass : NSObject")
     assert m is not None
     assert m.group(1) == "MyClass"
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "@implementation MyClass",
+        "@implementation MyClass : NSObject {",
+        "@implementation MyClass (Cat)",
+        "@interface MyClass (Cat)",
+        "@interface MyClass ()",
+        "@interface MyClass (Cat) <P>",
+    ],
+)
+def test_objectivec_class_start_skips_implementation_category_extension_11125(src):
+    assert OBJC_RULES["class_start"].search(src) is None
+
+
+@pytest.mark.parametrize(
+    "src,name",
+    [
+        ("@interface MyClass : NSObject", "MyClass"),
+        ("@interface MyClass<T> : NSObject", "MyClass"),
+        ("@protocol P <NSObject>", "P"),
+        ("@protocol P\n- (void)m;\n@end", "P"),
+        ("struct Point {\n int x;\n};", "Point"),
+        ("typedef struct Node {\n int v;\n} Node;", "Node"),
+        ("typedef enum Mode : NSInteger {\n A,\n} Mode;", "Mode"),
+        ("union Val {\n int i;\n};", "Val"),
+    ],
+)
+def test_objectivec_class_start_counts_declarations_11125(src, name):
+    m = OBJC_RULES["class_start"].search(src)
+    assert m is not None and m.group(m.lastindex) == name
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "struct Point *p;",
+        "struct Point p = {0};",
+        "struct Point;",
+        "typedef struct { int x; } Point;",
+        "enum { A, B };",
+        "    struct Foo foo(int a) {",
+    ],
+)
+def test_objectivec_class_start_skips_struct_use_and_unnamed_11125(src):
+    assert OBJC_RULES["class_start"].search(src) is None
 
 
 def test_objectivec_import_dependency_capture():
@@ -190,20 +248,84 @@ def test_objectivec_args_and_macros_no_false_collision():
     assert not args.search("if (x) {"), "args incorrectly matched a bare if statement as a function signature"
 
 
-def test_objectivec_ampersand_dual_classification_is_known_not_a_bug():
-    """
-    `&foo` (address-of) intentionally triggers both bitwise_ops and pointers
-    -- the `&` token is genuinely overloaded in C-family syntax for both
-    unary address-of and binary bitwise-AND, and disambiguating requires
-    real parsing, not a regex fix. This documents the current, accepted
-    dual-classification rather than treating it as a bug.
-    """
+def test_objectivec_address_of_is_not_bitwise_8907():
+    """`&foo` (address-of) is a pointer signal only; a binary `&` stays bitwise (#8907)."""
     bitwise = OBJC_RULES["bitwise_ops"]
     pointers = OBJC_RULES["pointers"]
-    assert bitwise.search("&foo"), "bitwise_ops no longer matches address-of syntax"
+    assert not bitwise.search("int *p = &a;")
     assert pointers.search("&foo"), "pointers no longer matches address-of syntax"
     assert bitwise.search("a & b"), "bitwise_ops failed on a real binary AND"
     assert not pointers.search("a & b"), "pointers incorrectly matched a spaced binary AND as address-of"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "void (^blk)(void) = ^{ int x = 1; };",
+        'NSString *(^b)(int) = ^NSString *(int i) { return @""; };',
+        "[x foo:^{ }];",
+        "dispatch_async(q, ^(void){ });",
+        "return ^{ };",
+        "int *p = &a;",
+        "f(&a, &b);",
+        "return &a;",
+        "if (a && b) {",
+    ],
+)
+def test_objectivec_bitwise_ops_rejects_unary_and_block_8907(text):
+    assert not OBJC_RULES["bitwise_ops"].search(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["a & b", "f(x) & m", "a[i] ^ b", "x ^ y", "x &= m;", "x ^= 1;", "a | b", "a << 2", "~a"],
+)
+def test_objectivec_bitwise_ops_accepts_binary_8907(text):
+    assert OBJC_RULES["bitwise_ops"].search(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[NSThread sleepForTimeInterval:1.0];",
+        "[NSThread sleepUntilDate:d];",
+        "dispatch_after(t, q, ^{ });",
+        "[self performSelector:@selector(go) withObject:nil afterDelay:1.0];",
+    ],
+)
+def test_objectivec_thread_sleeps_foundation_forms_8907(text):
+    assert OBJC_RULES["thread_sleeps"].search(text)
+
+
+def test_objectivec_thread_sleeps_ignores_other_nsthread_8907():
+    assert not OBJC_RULES["thread_sleeps"].search("[NSThread currentThread];")
+
+
+_REPRO_8907 = """\
+void blockCaret(void) { void (^blk)(void) = ^{ int x = 1; }; blk(); }
+int addrOf(int a) { int *p = &a; return *p; }
+void sleeper(void) { [NSThread sleepForTimeInterval:1.0]; }
+"""
+
+
+def _function_bodies_8907():
+    from gitgalaxy.core.detector import StructuralExtractor
+
+    funcs = StructuralExtractor("objective-c", LANGUAGE_DEFINITIONS).splice(_REPRO_8907, "")["functions"]
+    return {f["name"]: _REPRO_8907[f["start_idx"] : f["end_idx"]] for f in funcs}
+
+
+def test_objectivec_issue_8907_repros_per_function():
+    """The issue's three repros, sliced as functions: block caret and address-of are not
+    bitwise, the Foundation sleep is a thread sleep (#8907). The oracle's judgement call:
+    dispatch_after / performSelector:afterDelay: stay in thread_sleeps (timeout-driven deferral)."""
+    bodies = _function_bodies_8907()
+    assert set(bodies) == {"blockCaret", "addrOf", "sleeper"}
+    bitwise = OBJC_RULES["bitwise_ops"]
+    sleeps = OBJC_RULES["thread_sleeps"]
+    assert not bitwise.findall(bodies["blockCaret"])
+    assert not bitwise.findall(bodies["addrOf"])
+    assert len(sleeps.findall(bodies["sleeper"])) == 1
 
 
 def test_objectivec_at_prefixed_directives_regression():
@@ -363,25 +485,36 @@ def test_objectivec_api_contract_2730():
     # ReDoS detonation on an unclosed method type cast.
     assert_redos_immune(api, "- (" + "a " * 40000, timeout_sec=3.0)
 
+
 def test_objectivec_calls_out():
     from gitgalaxy.standards.language_standards.languages.objectivec import DEFINITION
     from _strict_harness import assert_redos_immune
+
     pattern = DEFINITION["rules"]["calls_out"]
     ignore_set = DEFINITION["rules"]["_calls_out_ignore"]
-    
-    assert pattern.groups == 1
-    assert pattern.findall("[self probeBranch:argv]") == ["probeBranch"]
-    assert pattern.findall("[self probeIo:argv]") == ["probeIo"]
-    assert pattern.findall("[self probeRisk:argv]") == ["probeRisk"]
-    assert pattern.findall("free(x)") == ["free"]
-    assert pattern.findall("abort()") == ["abort"]
-    assert pattern.findall("exit(payload)") == ["exit"]
-    
-    assert "self" in ignore_set
-    
+
+    # #5639: group 1 is a C call, group 2 a send's receiver, group 3 its selector, group 4 the selector of a
+    # keyword send to a call receiver (`[f(x) a:1]`).
+    assert pattern.groups == 4
+
+    def callees(text):
+        return [m.group(1) or m.group(3) or m.group(4) for m in pattern.finditer(text)]
+
+    assert callees("[self probeBranch:argv]") == ["probeBranch"]
+    assert callees("[self probeIo:argv]") == ["probeIo"]
+    assert callees("[self probeRisk:argv]") == ["probeRisk"]
+    assert callees("free(x)") == ["free"]
+    assert callees("abort()") == ["abort"]
+    assert callees("exit(payload)") == ["exit"]
+
+    # #10128: `self` is a receiver (group 2), not an ignored name; as a selector `[Cls self]` it is a send.
+    assert "self" not in ignore_set
+    assert callees("[Cls self]") == ["self"]
+    assert callees("[self foo]") == ["foo"]
+
     # Negatives
-    assert pattern.findall("id x = condition ? self: other;") == ["self"] # The regex captures it without space, but it's in the ignore set
-    assert pattern.findall("goto fail;") == []
-    
+    assert callees("id x = condition ? self: other;") == []  # a ternary colon is not a send
+    assert callees("goto fail;") == []
+
     # ReDoS check
     assert_redos_immune(pattern, "a" * 50000 + " (", timeout_sec=2.0)

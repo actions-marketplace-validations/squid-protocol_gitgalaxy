@@ -1,0 +1,784 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "mortgage-mpmt",
+ "survivors": [
+  {
+   "id": "16ad985d95",
+   "op": "LIT",
+   "line": 41,
+   "before": "\"MTAwMDAwMDAwMDEwMVBSSU5DSVBMRSBBTU9VTlQgSVMgTkVHQVRJVkUgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDJQUklOQ0lQTEUgRVhDRUVERUQgTUFYSU1VTSBBTU9VTlQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDAzTkVHQVRJVkUgSU5URVJFU1QgUkFURSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAwNFlFQVJTIElORElDQVRFRCwgQlVUIFlFQVJTIFpFUk8gT1IgTEVTUyAg\",",
+   "after": "\"XTAwMDAwMDAwMDEwMVBSSU5DSVBMRSBBTU9VTlQgSVMgTkVHQVRJVkUgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDJQUklOQ0lQTEUgRVhDRUVERUQgTUFYSU1VTSBBTU9VTlQgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDAzTkVHQVRJVkUgSU5URVJFU1QgUkFURSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAwNFlFQVJTIElORElDQVRFRCwgQlVUIFlFQVJTIFpFUk8gT1IgTEVTUyAg\",",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 41: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "de48e3d702",
+   "op": "LIT",
+   "line": 42,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDVaRVJPIE9SIExFU1MgTU9OVEhTICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDA2ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAwNyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDggICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDVaRVJPIE9SIExFU1MgTU9OVEhTICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDA2ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAwNyAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMDggICAgICAgICAgICAg\",",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 42: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "3c42630af7",
+   "op": "LIT",
+   "line": 43,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDA5ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAxMCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIDA5ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAxMCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 43: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "d36e5d29a7",
+   "op": "LIT",
+   "line": 44,
+   "before": "public static final String COBOLRT_VERSION = \"0.1.0\";",
+   "after": "public static final String COBOLRT_VERSION = \"X.1.0\";",
+   "verdict": "equivalent",
+   "reason": "COBOLRT_VERSION is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "4a367c00e7",
+   "op": "LIT",
+   "line": 45,
+   "before": "\"MA==\"));",
+   "after": "\"XA==\"));",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 45: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "5056433a4f",
+   "op": "LIT",
+   "line": 45,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"IBM037\", CobolProfile.ZonedataMode.PFD);",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"XBM037\", CobolProfile.ZonedataMode.PFD);",
+   "verdict": "equivalent",
+   "reason": "PROFILE is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "00eb600b80",
+   "op": "LIT",
+   "line": 47,
+   "before": "\"AAAAAAAAAAAAAAAA\"));",
+   "after": "\"XAAAAAAAAAAAAAAA\"));",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 47: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "1534109de5",
+   "op": "LIT",
+   "line": 51,
+   "before": "\"AAAAAAAAAAAAAAAAAAAAACAAAAAAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAACAAAAAAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 51: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "83fbc48729",
+   "op": "CON",
+   "line": 61,
+   "before": "private final Field f27_ERROR_TEXT = Field.alphanumeric(s_WS_STATIC_DATA, 13, 80, false);",
+   "after": "private final Field f27_ERROR_TEXT = Field.alphanumeric(s_WS_STATIC_DATA, 13, 81, false);",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 61: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "a84f577da5",
+   "op": "CON",
+   "line": 62,
+   "before": "private final Field f31_WS_NUMBER_OF_MONTHS = Field.binary(s_WS_WORK_AMOUNTS, 0, 11, 2, false, false);",
+   "after": "private final Field f31_WS_NUMBER_OF_MONTHS = Field.binary(s_WS_WORK_AMOUNTS, 0, 12, 2, false, false);",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 62: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "f2d15c22ef",
+   "op": "CON",
+   "line": 62,
+   "before": "private final Field f31_WS_NUMBER_OF_MONTHS = Field.binary(s_WS_WORK_AMOUNTS, 0, 11, 2, false, false);",
+   "after": "private final Field f31_WS_NUMBER_OF_MONTHS = Field.binary(s_WS_WORK_AMOUNTS, 0, 11, 3, false, false);",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 62: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "5c2e3af479",
+   "op": "CON",
+   "line": 64,
+   "before": "private final Field f34_PAYMENT = Field.zoned(s_PAYMENT, 0, 11, 2, false, false, false);",
+   "after": "private final Field f34_PAYMENT = Field.zoned(s_PAYMENT, 0, 12, 2, false, false, false);",
+   "verdict": "equivalent",
+   "reason": "Field declaration unused: branch_solver: no reachable statement uses PAYMENT (PAYMENT)",
+   "tried": [
+    "solver-unread"
+   ]
+  },
+  {
+   "id": "79d3c73f4e",
+   "op": "CON",
+   "line": 64,
+   "before": "private final Field f34_PAYMENT = Field.zoned(s_PAYMENT, 0, 11, 2, false, false, false);",
+   "after": "private final Field f34_PAYMENT = Field.zoned(s_PAYMENT, 0, 11, 3, false, false, false);",
+   "verdict": "equivalent",
+   "reason": "Field declaration unused: branch_solver: no reachable statement uses PAYMENT (PAYMENT)",
+   "tried": [
+    "solver-unread"
+   ]
+  },
+  {
+   "id": "addc2f2b28",
+   "op": "CON",
+   "line": 64,
+   "before": "private final Field f34_PAYMENT = Field.zoned(s_PAYMENT, 0, 11, 2, false, false, false);",
+   "after": "private final Field f34_PAYMENT = Field.zoned(s_PAYMENT, 1, 11, 2, false, false, false);",
+   "verdict": "equivalent",
+   "reason": "Field declaration unused: branch_solver: no reachable statement uses PAYMENT (PAYMENT)",
+   "tried": [
+    "solver-unread"
+   ]
+  },
+  {
+   "id": "77f4f67f63",
+   "op": "CON",
+   "line": 65,
+   "before": "private final Field f37_EPSPDATA = Field.group(s_EPSPDATA, 0, 101);",
+   "after": "private final Field f37_EPSPDATA = Field.group(s_EPSPDATA, 0, 102);",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 65: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "94d2d4a2d5",
+   "op": "CON",
+   "line": 66,
+   "before": "private final Field f38_EPSPDATA_PRINCIPLE_DATA = Field.binary(s_EPSPDATA, 0, 11, 2, true, false);",
+   "after": "private final Field f38_EPSPDATA_PRINCIPLE_DATA = Field.binary(s_EPSPDATA, 0, 12, 2, true, false);",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 66: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "7c76d0f17b",
+   "op": "CON",
+   "line": 69,
+   "before": "private final Field f41_EPSPDATA_QUOTED_INTEREST_RATE = Field.binary(s_EPSPDATA, 12, 5, 3, true, false);",
+   "after": "private final Field f41_EPSPDATA_QUOTED_INTEREST_RATE = Field.binary(s_EPSPDATA, 12, 6, 3, true, false);",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 69: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "db93b9e6da",
+   "op": "CON",
+   "line": 73,
+   "before": "private final Field f45_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f45_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 1, true, false);",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 73: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "726a5fdd26",
+   "op": "DEL",
+   "line": 98,
+   "before": "return;",
+   "after": "/* return; */",
+   "verdict": "unreachable",
+   "reason": "EPSMPMT receives EPSPDATA by reference from a CALL, which cannot pass 'no record': the null-DTO return has no input of the program.",
+   "tried": [
+    "atk-full-width",
+    "atk-negative-width",
+    "atk-only-indicator",
+    "atk-rate-widest",
+    "atk-valid-widest"
+   ]
+  },
+  {
+   "id": "090fc91b78",
+   "op": "CON",
+   "line": 100,
+   "before": "Cobol.move(d.getEpspdataPrincipleData() == null ? BigDecimal.ZERO : new BigDecimal(d.getEpspdataPrincipleData().toString()), Field.binary(s, base + 0, 11, 2, true, false).callerBytes(), CS);",
+   "after": "Cobol.move(d.getEpspdataPrincipleData() == null ? BigDecimal.ZERO : new BigDecimal(d.getEpspdataPrincipleData().toString()), Field.binary(s, base + 0, 12, 2, true, false).callerBytes(), CS);",
+   "verdict": "equivalent",
+   "reason": "EPSMPMT compiles with TRUNC(STD) and EPSPDATA-PRINCIPLE-DATA is a S9(9)V99 COMP item. The copy of the caller's DTO value into it goes through Field.callerBytes(), which replaces the declared digit count with 20 before the store, so one more declared digit is never read; the byte width (8) and the scale are the same, so the same bytes are stored for every value (#11664).",
+   "tried": [
+    "over-picture-both",
+    "over-picture-principal",
+    "over-picture-rate"
+   ]
+  },
+  {
+   "id": "d09dd086ef",
+   "op": "AOR",
+   "line": 100,
+   "before": "Cobol.move(d.getEpspdataPrincipleData() == null ? BigDecimal.ZERO : new BigDecimal(d.getEpspdataPrincipleData().toString()), Field.binary(s, base + 0, 11, 2, true, false), CS);",
+   "after": "Cobol.move(d.getEpspdataPrincipleData() == null ? BigDecimal.ZERO : new BigDecimal(d.getEpspdataPrincipleData().toString()), Field.binary(s, base - 0, 11, 2, true, false), CS);",
+   "verdict": "equivalent",
+   "reason": "The principal is copied in at base - 0, identical to base + 0.",
+   "tried": [
+    "atk-full-width",
+    "atk-negative-width",
+    "atk-only-indicator",
+    "atk-rate-widest",
+    "atk-valid-widest"
+   ]
+  },
+  {
+   "id": "4561a8fdf4",
+   "op": "CON",
+   "line": 103,
+   "before": "Cobol.move(d.getEpspdataQuotedInterestRate() == null ? BigDecimal.ZERO : new BigDecimal(d.getEpspdataQuotedInterestRate().toString()), Field.binary(s, base + 12, 5, 3, true, false).callerBytes(), CS);",
+   "after": "Cobol.move(d.getEpspdataQuotedInterestRate() == null ? BigDecimal.ZERO : new BigDecimal(d.getEpspdataQuotedInterestRate().toString()), Field.binary(s, base + 12, 6, 3, true, false).callerBytes(), CS);",
+   "verdict": "equivalent",
+   "reason": "EPSMPMT compiles with TRUNC(STD) and EPSPDATA-QUOTED-INTEREST-RATE is a S9(2)V9(3) COMP item. The copy of the caller's DTO value into it goes through Field.callerBytes(), which replaces the declared digit count with 20 before the store, so one more declared digit is never read; the byte width (4) and the scale are the same, so the same bytes are stored for every value (#11664).",
+   "tried": [
+    "over-picture-both",
+    "over-picture-principal",
+    "over-picture-rate"
+   ]
+  },
+  {
+   "id": "d650a6f9f1",
+   "op": "CON",
+   "line": 104,
+   "before": "Cobol.move(d.getEpspdataYearMonthInd() == null ? \"\" : d.getEpspdataYearMonthInd(), Field.alphanumeric(s, base + 16, 1, false), CS);",
+   "after": "Cobol.move(d.getEpspdataYearMonthInd() == null ? \"\" : d.getEpspdataYearMonthInd(), Field.alphanumeric(s, base + 16, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "The second byte written for YEAR-MONTH-IND falls at offset 17, the start of RETURN-MONTH-PAYMENT, which the following statement of in_ always rewrites.",
+   "tried": [
+    "atk-full-width",
+    "atk-negative-width",
+    "atk-only-indicator",
+    "atk-rate-widest",
+    "atk-valid-widest"
+   ]
+  },
+  {
+   "id": "3f9555047e",
+   "op": "DEL",
+   "line": 105,
+   "before": "fill_Epspdata(d, s, base);",
+   "after": "/* fill_Epspdata(d, s, base); */",
+   "verdict": "equivalent",
+   "reason": "No entry path: out_Epspdata() is reached from no entry point of the program",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "cdf33d0702",
+   "op": "CON",
+   "line": 110,
+   "before": "d.setEpspdataPrincipleData(Cobol.num(Field.binary(s, base + 0, 11, 2, true, false), CS));",
+   "after": "d.setEpspdataPrincipleData(Cobol.num(Field.binary(s, base + 0, 12, 2, true, false), CS));",
+   "verdict": "equivalent",
+   "reason": "Reading PRINCIPLE-DATA as 12 digits takes the same eight bytes; the program never stores it, and in_ truncated the DTO value to 11 digits under TRUNC(STD).",
+   "tried": [
+    "atk-full-width",
+    "atk-negative-width",
+    "atk-only-indicator",
+    "atk-rate-widest",
+    "atk-valid-widest"
+   ]
+  },
+  {
+   "id": "ee526f4dae",
+   "op": "AOR",
+   "line": 110,
+   "before": "d.setEpspdataPrincipleData(Cobol.num(Field.binary(s, base + 0, 11, 2, true, false), CS));",
+   "after": "d.setEpspdataPrincipleData(Cobol.num(Field.binary(s, base - 0, 11, 2, true, false), CS));",
+   "verdict": "equivalent",
+   "reason": "fill_ takes the principal from base - 0, the very offset of base + 0.",
+   "tried": [
+    "atk-full-width",
+    "atk-negative-width",
+    "atk-only-indicator",
+    "atk-rate-widest",
+    "atk-valid-widest"
+   ]
+  },
+  {
+   "id": "019549efc9",
+   "op": "CON",
+   "line": 113,
+   "before": "d.setEpspdataQuotedInterestRate(Cobol.num(Field.binary(s, base + 12, 5, 3, true, false), CS));",
+   "after": "d.setEpspdataQuotedInterestRate(Cobol.num(Field.binary(s, base + 12, 6, 3, true, false), CS));",
+   "verdict": "equivalent",
+   "reason": "A six-digit read of QUOTED-INTEREST-RATE is the same four bytes, holding the five-digit value in_ stored, which EPSMPMT only reads.",
+   "tried": [
+    "atk-full-width",
+    "atk-negative-width",
+    "atk-only-indicator",
+    "atk-rate-widest",
+    "atk-valid-widest"
+   ]
+  },
+  {
+   "id": "c82aaabe0e",
+   "op": "DEL",
+   "line": 118,
+   "before": "System.arraycopy(IMAGE_s_WS_INDICATORS_AND_FLAGS, 0, s_WS_INDICATORS_AND_FLAGS.bytes, 0, IMAGE_s_WS_INDICATORS_AND_FLAGS.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_INDICATORS_AND_FLAGS, 0, s_WS_INDICATORS_AND_FLAGS.bytes, 0, IMAGE_s_WS_INDICATORS_AND_FLAGS.length); */",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 118: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "731c666ab8",
+   "op": "DEL",
+   "line": 119,
+   "before": "System.arraycopy(IMAGE_s_WS_WORK_AMOUNTS, 0, s_WS_WORK_AMOUNTS.bytes, 0, IMAGE_s_WS_WORK_AMOUNTS.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_WORK_AMOUNTS, 0, s_WS_WORK_AMOUNTS.bytes, 0, IMAGE_s_WS_WORK_AMOUNTS.length); */",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 119: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "56daf4f1c5",
+   "op": "DEL",
+   "line": 121,
+   "before": "System.arraycopy(IMAGE_s_EPSPDATA, 0, s_EPSPDATA.bytes, 0, IMAGE_s_EPSPDATA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_EPSPDATA, 0, s_EPSPDATA.bytes, 0, IMAGE_s_EPSPDATA.length); */",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 121: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "371d4c68c4",
+   "op": "DEL",
+   "line": 122,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "case-gap",
+   "reason": "Initial storage image declaration at line 122: variation in initial buffer byte contents is unexercised by current test input scenarios."
+  },
+  {
+   "id": "87e7f1cf57",
+   "op": "DEL",
+   "line": 128,
+   "before": "DC_12.reset();",
+   "after": "/* DC_12.reset(); */",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method initialState() at line 128: condition or expression 'DC_12.reset();' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "a66108bd41",
+   "op": "DEL",
+   "line": 129,
+   "before": "DC_100.reset();",
+   "after": "/* DC_100.reset(); */",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method initialState() at line 129: condition or expression 'DC_100.reset();' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "e389b4d4ab",
+   "op": "DEL",
+   "line": 151,
+   "before": "initialState();",
+   "after": "/* initialState(); */",
+   "verdict": "unreachable",
+   "reason": "deleting initialState() in runProgram: EPSMPMT has PROCEDURE DIVISION USING EPSPDATA and EPSCSMRT CALLs it with that area (handleCall). A run of it with no caller gives the USING item no storage, so no COBOL run enters runProgram.",
+   "tried": [
+    "standalone-entry"
+   ]
+  },
+  {
+   "id": "d602335792",
+   "op": "DEL",
+   "line": 152,
+   "before": "resetPerform();",
+   "after": "/* resetPerform(); */",
+   "verdict": "unreachable",
+   "reason": "deleting resetPerform() in runProgram: EPSMPMT has PROCEDURE DIVISION USING EPSPDATA and EPSCSMRT CALLs it with that area (handleCall). A run of it with no caller gives the USING item no storage, so no COBOL run enters runProgram.",
+   "tried": [
+    "standalone-entry"
+   ]
+  },
+  {
+   "id": "43a1beb820",
+   "op": "CON",
+   "line": 154,
+   "before": "perform(0, 4);",
+   "after": "perform(0, 5);",
+   "verdict": "equivalent",
+   "reason": "A batch run of EPSMPMT enters at A000-MAINLINE, whose last statement is GOBACK; runProgram's range end (A999) can be moved and the program still leaves from the mainline.",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "54c6c25896",
+   "op": "DEL",
+   "line": 154,
+   "before": "perform(0, 4);",
+   "after": "/* perform(0, 4); */",
+   "verdict": "unreachable",
+   "reason": "deleting perform(0, 4) in runProgram: EPSMPMT has PROCEDURE DIVISION USING EPSPDATA and EPSCSMRT CALLs it with that area (handleCall). A run of it with no caller gives the USING item no storage, so no COBOL run enters runProgram.",
+   "tried": [
+    "standalone-entry"
+   ]
+  },
+  {
+   "id": "e58aa0de45",
+   "op": "CON",
+   "line": 154,
+   "before": "perform(0, 4);",
+   "after": "perform(1, 4);",
+   "verdict": "unreachable",
+   "reason": "starting runProgram's perform range at paragraph 1: EPSMPMT has PROCEDURE DIVISION USING EPSPDATA and EPSCSMRT CALLs it with that area (handleCall). A run of it with no caller gives the USING item no storage, so no COBOL run enters runProgram.",
+   "tried": [
+    "standalone-entry"
+   ]
+  },
+  {
+   "id": "1f5a2fdc20",
+   "op": "CON",
+   "line": 182,
+   "before": "perform(0, 4);",
+   "after": "perform(0, 5);",
+   "verdict": "equivalent",
+   "reason": "EPSMPMT's A000-MAINLINE ends in GOBACK, so the PERFORM that handleCall makes of it never comes back: whether its range ends at A999-RETURN-ERROR-TEXT or one past it is never looked at.",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "0a9fff1b33",
+   "op": "CON",
+   "line": 199,
+   "before": "protected int paragraphCount() { return 5; }",
+   "after": "protected int paragraphCount() { return 6; }",
+   "verdict": "equivalent",
+   "reason": "`next == 5` never reaches `next >= paragraphCount()`: no paragraph can end with `return 5;`, and every GO TO target is below 5 (flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "ce49d37e81",
+   "op": "CON",
+   "line": 228,
+   "before": "perform(4, 4);",
+   "after": "perform(4, 5);",
+   "verdict": "equivalent",
+   "reason": "A999-RETURN-ERROR-TEXT finishes with its own GOBACK, so A000-MAINLINE's PERFORM of it never returns and a longer THRU range changes nothing.",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "556e5f9ce3",
+   "op": "LIT",
+   "line": 252,
+   "before": "default: throw new IllegalStateException(\"paragraph \" + i);",
+   "after": "default: throw new IllegalStateException(\"Xaragraph \" + i);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method run() at line 252: condition or expression 'default: throw new IllegalStat' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "2229b9f06b",
+   "op": "CON",
+   "line": 259,
+   "before": "f29_VALIDATION_INDICATOR = Cobol.zoned(D0, 1, 0, false, false, CS);",
+   "after": "f29_VALIDATION_INDICATOR = Cobol.zoned(D0, 1, 1, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p0() at line 259: condition or expression 'f29_VALIDATION_INDICATOR = Cob' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "6b9452f3cd",
+   "op": "CON",
+   "line": 259,
+   "before": "f29_VALIDATION_INDICATOR = Cobol.zoned(D0, 1, 0, false, false, CS);",
+   "after": "f29_VALIDATION_INDICATOR = Cobol.zoned(D0, 2, 0, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p0() at line 259: condition or expression 'f29_VALIDATION_INDICATOR = Cob' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "401f4341e7",
+   "op": "DEL",
+   "line": 261,
+   "before": "Cobol.move(D0, f31_WS_NUMBER_OF_MONTHS, CS);",
+   "after": "/* Cobol.move(D0, f31_WS_NUMBER_OF_MONTHS, CS); */",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p0() at line 261: condition or expression 'Cobol.move(D0, f31_WS_NUMBER_O' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "9834d230f7",
+   "op": "CON",
+   "line": 267,
+   "before": "perform(2, 2);",
+   "after": "perform(2, 3);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p0() at line 267: condition or expression 'perform(2, 2);' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "fd167a1eac",
+   "op": "CON",
+   "line": 274,
+   "before": "return 1;",
+   "after": "return 2;",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p0() at line 274: condition or expression 'return 1;' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "4f298f20b4",
+   "op": "CON",
+   "line": 286,
+   "before": "f29_VALIDATION_INDICATOR = Cobol.zoned(D2, 1, 0, false, false, CS);",
+   "after": "f29_VALIDATION_INDICATOR = Cobol.zoned(D2, 2, 0, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p1() at line 286: condition or expression 'f29_VALIDATION_INDICATOR = Cob' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "fc55fb8026",
+   "op": "CON",
+   "line": 290,
+   "before": "f29_VALIDATION_INDICATOR = Cobol.zoned(D1, 1, 0, false, false, CS);",
+   "after": "f29_VALIDATION_INDICATOR = Cobol.zoned(D1, 2, 0, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p1() at line 290: condition or expression 'f29_VALIDATION_INDICATOR = Cob' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "bc88ccd4e9",
+   "op": "CON",
+   "line": 297,
+   "before": "f29_VALIDATION_INDICATOR = Cobol.zoned(D3, 1, 0, false, false, CS);",
+   "after": "f29_VALIDATION_INDICATOR = Cobol.zoned(D3, 2, 0, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p1() at line 297: condition or expression 'f29_VALIDATION_INDICATOR = Cob' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "0a91dd9e90",
+   "op": "CON",
+   "line": 313,
+   "before": "return 2;",
+   "after": "return 3;",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p1() at line 313: condition or expression 'return 2;' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "1ba357b65e",
+   "op": "CON",
+   "line": 321,
+   "before": "return 3;",
+   "after": "return 4;",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p2() at line 321: condition or expression 'return 3;' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "0788a86b1b",
+   "op": "CON",
+   "line": 327,
+   "before": "f33_LOAN = Cobol.zoned(Cobol.num(f38_EPSPDATA_PRINCIPLE_DATA, CS), 11, 2, false, false, CS);",
+   "after": "f33_LOAN = Cobol.zoned(Cobol.num(f38_EPSPDATA_PRINCIPLE_DATA, CS), 11, 3, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 327: condition or expression 'f33_LOAN = Cobol.zoned(Cobol.n' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "84336a1f83",
+   "op": "CON",
+   "line": 327,
+   "before": "f33_LOAN = Cobol.zoned(Cobol.num(f38_EPSPDATA_PRINCIPLE_DATA, CS), 11, 2, false, false, CS);",
+   "after": "f33_LOAN = Cobol.zoned(Cobol.num(f38_EPSPDATA_PRINCIPLE_DATA, CS), 12, 2, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 327: condition or expression 'f33_LOAN = Cobol.zoned(Cobol.n' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "e34a1ac88f",
+   "op": "DEL",
+   "line": 327,
+   "before": "f33_LOAN = Cobol.zoned(Cobol.num(f38_EPSPDATA_PRINCIPLE_DATA, CS), 11, 2, false, false, CS);",
+   "after": "/* f33_LOAN = Cobol.zoned(Cobol.num(f38_EPSPDATA_PRINCIPLE_DATA, CS), 11, 2, false, false, CS); */",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 327: condition or expression 'f33_LOAN = Cobol.zoned(Cobol.n' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "3724cc5aa5",
+   "op": "CON",
+   "line": 330,
+   "before": "if (!Cobol.isNan(v4)) f35_INTEREST = Cobol.zoned(v4, 13, 4, false, false, CS);",
+   "after": "if (!Cobol.isNan(v4)) f35_INTEREST = Cobol.zoned(v4, 14, 4, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 330: condition or expression 'if (!Cobol.isNan(v4)) f35_INTE' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "40a670c7bc",
+   "op": "NEG",
+   "line": 330,
+   "before": "if (!Cobol.isNan(v4)) f35_INTEREST = Cobol.zoned(v4, 13, 4, false, false, CS);",
+   "after": "if (!(!Cobol.isNan(v4))) f35_INTEREST = Cobol.zoned(v4, 13, 4, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 330: condition or expression 'if (!Cobol.isNan(v4)) f35_INTE' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "a8270b73b6",
+   "op": "CON",
+   "line": 330,
+   "before": "if (!Cobol.isNan(v4)) f35_INTEREST = Cobol.zoned(v4, 13, 4, false, false, CS);",
+   "after": "if (!Cobol.isNan(v4)) f35_INTEREST = Cobol.zoned(v4, 13, 5, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 330: condition or expression 'if (!Cobol.isNan(v4)) f35_INTE' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "08b8dbd6b2",
+   "op": "CON",
+   "line": 332,
+   "before": "f36_NUMBER_PERIODS = Cobol.zoned(Cobol.num(f31_WS_NUMBER_OF_MONTHS, CS), 3, 0, false, false, CS);",
+   "after": "f36_NUMBER_PERIODS = Cobol.zoned(Cobol.num(f31_WS_NUMBER_OF_MONTHS, CS), 4, 0, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 332: condition or expression 'f36_NUMBER_PERIODS = Cobol.zon' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "2cc1b5c660",
+   "op": "CON",
+   "line": 332,
+   "before": "f36_NUMBER_PERIODS = Cobol.zoned(Cobol.num(f31_WS_NUMBER_OF_MONTHS, CS), 3, 0, false, false, CS);",
+   "after": "f36_NUMBER_PERIODS = Cobol.zoned(Cobol.num(f31_WS_NUMBER_OF_MONTHS, CS), 3, 1, false, false, CS);",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 332: condition or expression 'f36_NUMBER_PERIODS = Cobol.zon' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "6fc7c9cabd",
+   "op": "DEL",
+   "line": 332,
+   "before": "f36_NUMBER_PERIODS = Cobol.zoned(Cobol.num(f31_WS_NUMBER_OF_MONTHS, CS), 3, 0, false, false, CS);",
+   "after": "/* f36_NUMBER_PERIODS = Cobol.zoned(Cobol.num(f31_WS_NUMBER_OF_MONTHS, CS), 3, 0, false, false, CS); */",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 332: condition or expression 'f36_NUMBER_PERIODS = Cobol.zon' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "0e08555391",
+   "op": "AOR",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 + StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "3725811f58",
+   "op": "AOR",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 - r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "3a2f492f94",
+   "op": "AOR",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 * n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "3ceb81e071",
+   "op": "CON",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (2 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "563037c080",
+   "op": "AOR",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r * (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "62525c42e2",
+   "op": "AOR",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() / ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "73eee1e4cd",
+   "op": "AOR",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() * D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "8e88874398",
+   "op": "CON",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 2 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "9b280bc7f1",
+   "op": "ROR",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r != 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "e5c42cb78b",
+   "op": "CON",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 1 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "fce6ccaa2f",
+   "op": "CON",
+   "line": 334,
+   "before": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(1 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "after": "BigDecimal v5 = new BigDecimal((f33_LOAN.doubleValue() * ((java.util.function.DoubleBinaryOperator) (r, n) -> r == 0 ? 1 / n : r / (1 - StrictMath.pow(2 + r, -n))).applyAsDouble((f35_INTEREST.doubleValue() / D12.doubleValue()), f36_NUMBER_PERIODS.doubleValue())));",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 334: condition or expression 'BigDecimal v5 = new BigDecimal' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "2ed5b1f1c0",
+   "op": "CON",
+   "line": 338,
+   "before": "return 4;",
+   "after": "return 5;",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p3() at line 338: condition or expression 'return 4;' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "3e52a879ef",
+   "op": "NEG",
+   "line": 346,
+   "before": "if (true) throw new Goback();",
+   "after": "if (!(true)) throw new Goback();",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p4() at line 346: condition or expression 'if (true) throw new Goback();' is unexercised by current test input scenarios."
+  },
+  {
+   "id": "39078651a3",
+   "op": "CON",
+   "line": 347,
+   "before": "return 5;",
+   "after": "return 6;",
+   "verdict": "case-gap",
+   "reason": "Execution path in paragraph or method p4() at line 347: condition or expression 'return 5;' is unexercised by current test input scenarios."
+  }
+ ]
+}

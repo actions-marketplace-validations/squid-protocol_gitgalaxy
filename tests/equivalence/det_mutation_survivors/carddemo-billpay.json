@@ -1,0 +1,509 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "carddemo-billpay",
+ "survivors": [
+  {
+   "id": "89feb16c80",
+   "op": "LIT",
+   "line": 100,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "DFHCOMMAREA's initial image past byte 218: COBIL00C reads the area only as DFHCOMMAREA(1:EIBCALEN), EIBCALEN is 218 (the typed CARDDEMO-COMMAREA fills the first 218 bytes) or 0 (XCTL to COSGN00C before any read), so these bytes are never addressed"
+  },
+  {
+   "id": "951292f882",
+   "op": "LIT",
+   "line": 103,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "DFHCOMMAREA's initial image past byte 218: COBIL00C reads the area only as DFHCOMMAREA(1:EIBCALEN), EIBCALEN is 218 (the typed CARDDEMO-COMMAREA fills the first 218 bytes) or 0 (XCTL to COSGN00C before any read), so these bytes are never addressed"
+  },
+  {
+   "id": "fbf09a6c38",
+   "op": "LIT",
+   "line": 114,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "DFHCOMMAREA's initial image past byte 218: COBIL00C reads the area only as DFHCOMMAREA(1:EIBCALEN), EIBCALEN is 218 (the typed CARDDEMO-COMMAREA fills the first 218 bytes) or 0 (XCTL to COSGN00C before any read), so these bytes are never addressed"
+  },
+  {
+   "id": "fa93f56646",
+   "op": "LIT",
+   "line": 135,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "DFHCOMMAREA's initial image past byte 218: COBIL00C reads the area only as DFHCOMMAREA(1:EIBCALEN), EIBCALEN is 218 (the typed CARDDEMO-COMMAREA fills the first 218 bytes) or 0 (XCTL to COSGN00C before any read), so these bytes are never addressed"
+  },
+  {
+   "id": "c4f54dec99",
+   "op": "LIT",
+   "line": 160,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "DFHCOMMAREA's initial image past byte 218: COBIL00C reads the area only as DFHCOMMAREA(1:EIBCALEN), EIBCALEN is 218 (the typed CARDDEMO-COMMAREA fills the first 218 bytes) or 0 (XCTL to COSGN00C before any read), so these bytes are never addressed"
+  },
+  {
+   "id": "3c42d8ebf9",
+   "op": "LIT",
+   "line": 167,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "DFHCOMMAREA's initial image past byte 218: COBIL00C reads the area only as DFHCOMMAREA(1:EIBCALEN), EIBCALEN is 218 (the typed CARDDEMO-COMMAREA fills the first 218 bytes) or 0 (XCTL to COSGN00C before any read), so these bytes are never addressed"
+  },
+  {
+   "id": "bdd4b5b7c2",
+   "op": "CON",
+   "line": 222,
+   "before": "private final Field f51_TRNNAMEL = Field.binary(s_COBIL0AI, 12, 4, 0, true, false);",
+   "after": "private final Field f51_TRNNAMEL = Field.binary(s_COBIL0AI, 12, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "TRNNAMEL is read only by DetCics.subfields, which compares it to -1 with BigDecimal.compareTo (scale-blind); the typed length written by RECEIVE is never -1 either way, and COBIL00C never references it"
+  },
+  {
+   "id": "20b9fbda1d",
+   "op": "CON",
+   "line": 246,
+   "before": "private final Field f99_CONFIRML = Field.binary(s_COBIL0AI, 201, 4, 0, true, false);",
+   "after": "private final Field f99_CONFIRML = Field.binary(s_COBIL0AI, 201, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "CONFIRML is only MOVEd -1 by the program and read back only by DetCics.subfields' compareTo(-1), which ignores scale: -1 stored at scale 1 still compares equal, so the cursor lands on CONFIRM as before"
+  },
+  {
+   "id": "fb493897a7",
+   "op": "CON",
+   "line": 268,
+   "before": "private final Field f144_CURTIMEC = Field.alphanumeric(s_COBIL0AI, 150, 1, false);",
+   "after": "private final Field f144_CURTIMEC = Field.alphanumeric(s_COBIL0AI, 150, 2, false);",
+   "verdict": "equivalent",
+   "reason": "CicsTask's DetCics.subfields reads only the first byte of an attribute / colour / highlight field, so a wider read of the same offset gives the same sub-field"
+  },
+  {
+   "id": "9c8f4fc7ce",
+   "op": "CON",
+   "line": 269,
+   "before": "private final Field f146_CURTIMEH = Field.alphanumeric(s_COBIL0AI, 152, 1, false);",
+   "after": "private final Field f146_CURTIMEH = Field.alphanumeric(s_COBIL0AI, 153, 1, false);",
+   "verdict": "equivalent",
+   "reason": "CURTIMEH is shifted one byte to CURTIMEV, the validation byte that follows it; COBIL00C never sets either, both stay at the image's NUL / blank, which DetCics.subfields reports as no attribute"
+  },
+  {
+   "id": "78f47a80b2",
+   "op": "CON",
+   "line": 272,
+   "before": "private final Field f152_ACTIDINH = Field.alphanumeric(s_COBIL0AI, 167, 1, false);",
+   "after": "private final Field f152_ACTIDINH = Field.alphanumeric(s_COBIL0AI, 167, 2, false);",
+   "verdict": "equivalent",
+   "reason": "CicsTask's DetCics.subfields reads only the first byte of an attribute / colour / highlight field, so a wider read of the same offset gives the same sub-field"
+  },
+  {
+   "id": "57998a2b21",
+   "op": "CON",
+   "line": 320,
+   "before": "private final Field f254_DFHNULL = Field.alphanumeric(s_DFHAID, 0, 1, false);",
+   "after": "private final Field f254_DFHNULL = Field.alphanumeric(s_DFHAID, 0, 2, false);",
+   "verdict": "equivalent",
+   "reason": "DFHNULL is moved into the one-byte EIBAID for a terminal event with no AID key; a MOVE of a longer alphanumeric truncates to the leftmost byte, the same value, and COBIL00C branches only on DFHENTER / DFHPF3 / DFHPF4"
+  },
+  {
+   "id": "23786ebdfc",
+   "op": "CON",
+   "line": 332,
+   "before": "private final Field f266_DFHPF1 = Field.alphanumeric(s_DFHAID, 12, 1, false);",
+   "after": "private final Field f266_DFHPF1 = Field.alphanumeric(s_DFHAID, 13, 1, false);",
+   "verdict": "equivalent",
+   "reason": "DFHPF1 would read DFHPF2's byte; COBIL00C's EVALUATE EIBAID tells only DFHENTER, DFHPF3 and DFHPF4 apart (PF1 and PF2 are both WHEN OTHER), and EIBAID is not otherwise shown"
+  },
+  {
+   "id": "589f00af11",
+   "op": "CON",
+   "line": 343,
+   "before": "private final Field f277_DFHPF12 = Field.alphanumeric(s_DFHAID, 23, 1, false);",
+   "after": "private final Field f277_DFHPF12 = Field.alphanumeric(s_DFHAID, 24, 1, false);",
+   "verdict": "equivalent",
+   "reason": "DFHPF12 would read DFHPF13's byte; COBIL00C's EVALUATE EIBAID tells only DFHENTER, DFHPF3 and DFHPF4 apart (PF12 and PF13 are both WHEN OTHER), and EIBAID is not otherwise shown"
+  },
+  {
+   "id": "80fbbb7fd0",
+   "op": "CON",
+   "line": 367,
+   "before": "private final Field f392_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f392_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "GG_RETURN_CODE is the RETURN-CODE special register, which COBIL00C never references; its scale is never read"
+  },
+  {
+   "id": "0d944a01af",
+   "op": "CON",
+   "line": 400,
+   "before": "Cobol.putText(Field.alphanumeric(s_WS_VARIABLES, 12, 80, false), f4_WS_MESSAGE, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_WS_VARIABLES, 13, 80, false), f4_WS_MESSAGE, CS);",
+   "verdict": "equivalent",
+   "reason": "pack of WS-MESSAGE before STRING ... INTO WS-MESSAGE writes the cached message one byte right; it runs straight after MOVE SPACES TO WS-MESSAGE (COBIL00C line 525), so it writes spaces, the STRING overwrites from the first byte, and the one space spilled onto byte 92 lands on WS-TRANSACT-FILE, which the port reads only from its cached String ('TRANSACT'), never from WS-VARIABLES' bytes",
+   "tried": [
+    "attack-msg-pay-2",
+    "attack-msg-pay-5"
+   ]
+  },
+  {
+   "id": "052fc635cb",
+   "op": "LIT",
+   "line": 414,
+   "before": "case \"ACCTDAT\" -> new DetCics.Store<AccountRecord>(accountRecordRepository::findAll, e -> e.toRecord(CS), b -> AccountRecord.fromRecord(b, CS), e -> task.write(\"ACCTDAT\", () -> accountRecordRepository.save(e)), e -> task.write(\"ACCTDAT\", () -> accountRecordRepository.delete(e)), 0, 11, CS).withFindById(rec -> accountRecordRepository.findById(id_AccountRecord(rec))).withLengths(CicsTask.recordLengths(\"AccountRecord\"));",
+   "after": "case \"ACCTDAT\" -> new DetCics.Store<AccountRecord>(accountRecordRepository::findAll, e -> e.toRecord(CS), b -> AccountRecord.fromRecord(b, CS), e -> task.write(\"ACCTDAT\", () -> accountRecordRepository.save(e)), e -> task.write(\"ACCTDAT\", () -> accountRecordRepository.delete(e)), 0, 11, CS).withFindById(rec -> accountRecordRepository.findById(id_AccountRecord(rec))).withLengths(CicsTask.recordLengths(\"XccountRecord\"));",
+   "verdict": "equivalent",
+   "reason": "ACCTDAT is a fixed-length VSAM dataset (reclen 300) without variable record lengths in case.json, so CicsTask.RECORD_LENGTHS has no entry for AccountRecord; both original and mutant pass null to withLengths and leave store lengths unconfigured",
+   "tried": [
+    "pay-new-account-record"
+   ]
+  },
+  {
+   "id": "711305ddb4",
+   "op": "LIT",
+   "line": 422,
+   "before": "java.util.Map.entry(\"ENDBR-TRANSACT-FILE\", 12),",
+   "after": "java.util.Map.entry(\"XNDBR-TRANSACT-FILE\", 12),",
+   "verdict": "unreachable",
+   "reason": "the paragraph table is read only to resolve a HANDLE CONDITION label or a GO TO by name; COBIL00C has no HANDLE, IGNORE or GO TO, so no lookup of this entry (or of a missing name) ever runs"
+  },
+  {
+   "id": "f3f65d206f",
+   "op": "LIT",
+   "line": 424,
+   "before": "java.util.Map.entry(\"STARTBR-TRANSACT-FILE\", 10),",
+   "after": "java.util.Map.entry(\"XTARTBR-TRANSACT-FILE\", 10),",
+   "verdict": "unreachable",
+   "reason": "the paragraph table is read only to resolve a HANDLE CONDITION label or a GO TO by name; COBIL00C has no HANDLE, IGNORE or GO TO, so no lookup of this entry (or of a missing name) ever runs"
+  },
+  {
+   "id": "4ca898b481",
+   "op": "LIT",
+   "line": 426,
+   "before": "java.util.Map.entry(\"UPDATE-ACCTDAT-FILE\", 8),",
+   "after": "java.util.Map.entry(\"XPDATE-ACCTDAT-FILE\", 8),",
+   "verdict": "unreachable",
+   "reason": "the paragraph table is read only to resolve a HANDLE CONDITION label or a GO TO by name; COBIL00C has no HANDLE, IGNORE or GO TO, so no lookup of this entry (or of a missing name) ever runs"
+  },
+  {
+   "id": "c719791a88",
+   "op": "CON",
+   "line": 434,
+   "before": "java.util.Map.entry(\"MAIN-PARA\", 0)",
+   "after": "java.util.Map.entry(\"MAIN-PARA\", 1)",
+   "verdict": "unreachable",
+   "reason": "the paragraph table is read only to resolve a HANDLE CONDITION label or a GO TO by name; COBIL00C has no HANDLE, IGNORE or GO TO, so no lookup of this entry (or of a missing name) ever runs"
+  },
+  {
+   "id": "4e1f5d2352",
+   "op": "NEG",
+   "line": 439,
+   "before": "if (i == null) {",
+   "after": "if (!(i == null)) {",
+   "verdict": "unreachable",
+   "reason": "the paragraph table is read only to resolve a HANDLE CONDITION label or a GO TO by name; COBIL00C has no HANDLE, IGNORE or GO TO, so no lookup of this entry (or of a missing name) ever runs"
+  },
+  {
+   "id": "d8150d4c30",
+   "op": "ROR",
+   "line": 439,
+   "before": "if (i == null) {",
+   "after": "if (i != null) {",
+   "verdict": "unreachable",
+   "reason": "the paragraph table is read only to resolve a HANDLE CONDITION label or a GO TO by name; COBIL00C has no HANDLE, IGNORE or GO TO, so no lookup of this entry (or of a missing name) ever runs"
+  },
+  {
+   "id": "6ff09f44d9",
+   "op": "DEL",
+   "line": 588,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, f14_WS_CURR_BAL, CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.ZEROS, f14_WS_CURR_BAL, CS); */",
+   "verdict": "equivalent",
+   "reason": "WS-CURR-BAL is read only after PROCESS-ENTER-KEY's MOVE ACCT-CURR-BAL TO WS-CURR-BAL (to CURBALI), so its initial value is overwritten before any read"
+  },
+  {
+   "id": "05c64b4b86",
+   "op": "LIT",
+   "line": 599,
+   "before": "f19_WS_CUR_TIME_X08 = \"        \";",
+   "after": "f19_WS_CUR_TIME_X08 = \"X       \";",
+   "verdict": "equivalent",
+   "reason": "WS-CUR-TIME-X08's initial value is packed (line 1018) and then fully overwritten by FORMATTIME's 8-byte time before unpack and the read at line 1034.",
+   "tried": [
+    "atk-a",
+    "atk-b",
+    "atk-c",
+    "atk-d",
+    "atk-e",
+    "atk-f",
+    "atk-g",
+    "atk-h"
+   ]
+  },
+  {
+   "id": "15f54c8f75",
+   "op": "COR",
+   "line": 684,
+   "before": "if (task.exactCommarea() && calen < s_DFHCOMMAREA.bytes.length) {",
+   "after": "if (task.exactCommarea() || calen < s_DFHCOMMAREA.bytes.length) {",
+   "verdict": "unreachable",
+   "reason": "task.exactCommarea() is set only for a LINK that names the COMMAREA length; no CardDemo program LINKs COBIL00C, and the typed 218-byte COMMAREA makes calen < 218 false in any case"
+  },
+  {
+   "id": "bf621215f7",
+   "op": "DEL",
+   "line": 686,
+   "before": "s_DFHCOMMAREA.bytes = java.util.Arrays.copyOf(caWhole, calen);",
+   "after": "/* s_DFHCOMMAREA.bytes = java.util.Arrays.copyOf(caWhole, calen); */",
+   "verdict": "unreachable",
+   "reason": "inside `if (task.exactCommarea() && calen < 218)`: exactCommarea() is true only for a LINK naming a COMMAREA length, which never reaches COBIL00C (a terminal transaction entered by XCTL)"
+  },
+  {
+   "id": "9832b6ea10",
+   "op": "ROR",
+   "line": 699,
+   "before": "if (caWhole == null) {",
+   "after": "if (caWhole != null) {",
+   "verdict": "unreachable",
+   "reason": "the catch of IndexOutOfBoundsException runs only if the program indexes DFHCOMMAREA past its storage; COBIL00C reads only DFHCOMMAREA(1:EIBCALEN) and EIBCALEN is the 218 bytes the storage holds, so none is thrown"
+  },
+  {
+   "id": "306336791f",
+   "op": "DEL",
+   "line": 820,
+   "before": "performThru = java.util.Arrays.copyOf(performThru, mine * 2);",
+   "after": "/* performThru = java.util.Arrays.copyOf(performThru, mine * 2); */",
+   "verdict": "unreachable",
+   "reason": "performThru grows only at a PERFORM nesting depth of 64; COBIL00C nests a handful of paragraphs deep"
+  },
+  {
+   "id": "540290df6d",
+   "op": "AOR",
+   "line": 833,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine - 1; d >= 0; d++) {",
+   "verdict": "unreachable",
+   "reason": "perform() reaches this only after a paragraph that is not its range's last returns; COBIL00C's PERFORMs each name one paragraph (from == thru) and MAIN-PARA (runTask's 0-15) always ends in RETURN / XCTL / an abend, so the scan over outer PERFORMs never iterates"
+  },
+  {
+   "id": "ac48b5951a",
+   "op": "NEG",
+   "line": 834,
+   "before": "if (performThru[d] == i) {",
+   "after": "if (!(performThru[d] == i)) {",
+   "verdict": "unreachable",
+   "reason": "perform() reaches this only after a paragraph that is not its range's last returns; COBIL00C's PERFORMs each name one paragraph (from == thru) and MAIN-PARA (runTask's 0-15) always ends in RETURN / XCTL / an abend, so the scan over outer PERFORMs never iterates"
+  },
+  {
+   "id": "9971e450a1",
+   "op": "NEG",
+   "line": 839,
+   "before": "if (next >= 16) {",
+   "after": "if (!(next >= 16)) {",
+   "verdict": "unreachable",
+   "reason": "`next >= 16` is true only when control runs past the last paragraph; MAIN-PARA (runTask's 0-15) always ends in RETURN / XCTL / an abend, so control never falls off the end"
+  },
+  {
+   "id": "a94de8c9f8",
+   "op": "ROR",
+   "line": 845,
+   "before": "if (e.depth != mine) {",
+   "after": "if (e.depth == mine) {",
+   "verdict": "unreachable",
+   "reason": "perform() reaches this only after a paragraph that is not its range's last returns; COBIL00C's PERFORMs each name one paragraph (from == thru) and MAIN-PARA (runTask's 0-15) always ends in RETURN / XCTL / an abend, so the scan over outer PERFORMs never iterates"
+  },
+  {
+   "id": "d0c90e0f05",
+   "op": "LIT",
+   "line": 951,
+   "before": "f12_WS_CONF_PAY_FLG = \"N\";",
+   "after": "f12_WS_CONF_PAY_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "the program tests only CONF-PAY-YES ('Y'), never CONF-PAY-NO, and SET CONF-PAY-NO moves 'N' where the mutant moves 'X': both are not 'Y', and the flag is not shown anywhere"
+  },
+  {
+   "id": "0e3854fb59",
+   "op": "DEL",
+   "line": 1035,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f238_TRAN_RECORD.storage(), f238_TRAN_RECORD.offset() + 18, 4, 0, false, false, false), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f238_TRAN_RECORD.storage(), f238_TRAN_RECORD.offset() + 18, 4, 0, false, false, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE TRAN-RECORD's zero of TRAN-CAT-CD is overwritten by MOVE 2 TO TRAN-CAT-CD before the record is written"
+  },
+  {
+   "id": "bac8404fe0",
+   "op": "DEL",
+   "line": 1038,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f238_TRAN_RECORD.storage(), f238_TRAN_RECORD.offset() + 132, 11, 2, true, false, false), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f238_TRAN_RECORD.storage(), f238_TRAN_RECORD.offset() + 132, 11, 2, true, false, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE TRAN-RECORD's zero of TRAN-AMT is overwritten by MOVE ACCT-CURR-BAL TO TRAN-AMT before the record is written"
+  },
+  {
+   "id": "38a507c094",
+   "op": "CON",
+   "line": 1039,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f238_TRAN_RECORD.storage(), f238_TRAN_RECORD.offset() + 143, 9, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f238_TRAN_RECORD.storage(), f238_TRAN_RECORD.offset() + 144, 9, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE TRAN-RECORD's zero of TRAN-MERCHANT-ID is shifted one byte; MOVE 999999999 TO TRAN-MERCHANT-ID and MOVE 'BILL PAYMENT' TO TRAN-MERCHANT-NAME then overwrite every byte it touched (TRAN-MERCHANT-ID and the first byte of the name) before the record is written"
+  },
+  {
+   "id": "5e4565974e",
+   "op": "AOR",
+   "line": 1101,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f202_WS_TIMESTAMP.storage(), f202_WS_TIMESTAMP.offset() + 5, 2, 0, false, false, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.ZEROS, Field.zoned(f202_WS_TIMESTAMP.storage(), f202_WS_TIMESTAMP.offset() - 5, 2, 0, false, false, false), CS);",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE WS-TIMESTAMP's zero of the month moves five bytes back to WS-CURTIME-MM (offset 27 of WS-DATE-TIME); POPULATE-HEADER-INFO MOVEs WS-CURTIME-MINUTE TO it before WS-CURTIME-HH-MM-SS is read, and the month bytes are overwritten by MOVE WS-CUR-DATE-X10 TO WS-TIMESTAMP(1:10)"
+  },
+  {
+   "id": "3ebb387cba",
+   "op": "COR",
+   "line": 1119,
+   "before": "if ((Cobol.compareFigurative(f25_CDEMO_TO_PROGRAM, Figurative.LOW_VALUES, CS) == 0 || Cobol.compareFigurative(f25_CDEMO_TO_PROGRAM, Figurative.SPACES, CS) == 0)) {",
+   "after": "if ((Cobol.compareFigurative(f25_CDEMO_TO_PROGRAM, Figurative.LOW_VALUES, CS) == 0 && Cobol.compareFigurative(f25_CDEMO_TO_PROGRAM, Figurative.SPACES, CS) == 0)) {",
+   "verdict": "unreachable",
+   "reason": "RETURN-TO-PREV-SCREEN is entered with CDEMO-TO-PROGRAM just set to 'COSGN00C', 'COMEN01C' or a CDEMO-FROM-PROGRAM that is neither SPACES nor LOW-VALUES, so both operands are false and `||` and `&&` agree"
+  },
+  {
+   "id": "098a895ff7",
+   "op": "CON",
+   "line": 1160,
+   "before": "f9_WS_RESP_CD = Cobol.binary(BigDecimal.valueOf(read13.resp()), 9, true, false, CS);",
+   "after": "f9_WS_RESP_CD = Cobol.binary(BigDecimal.valueOf(read13.resp()), 10, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "READ-ACCTDAT-FILE: WS-RESP-CD from EXEC CICS READ UPDATE of ACCTDAT; its EVALUATE tests it against NORMAL and NOTFND and the other branch DISPLAYs it with a fixed width of 9, not the mutated one. The new argument only picks the scratch item's width (4 bytes at 9 digits, 8 at 10) before the value is read back into the long, so the two differ only for |value| >= 10^9; a CICS RESP is a small DFHRESP number.",
+   "tried": [
+    "attack-read-disabled",
+    "attack-read-notauth",
+    "attack-rewrite-invreq",
+    "attack-rewrite-nospace"
+   ]
+  },
+  {
+   "id": "010617fd02",
+   "op": "DEL",
+   "line": 1173,
+   "before": "Cobol.store(f390_EIBRESP2, BigDecimal.valueOf(0), false, CS);",
+   "after": "/* Cobol.store(f390_EIBRESP2, BigDecimal.valueOf(0), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "COBIL00C never references EIBRESP or EIBRESP2 (its commands use RESP(WS-RESP-CD) / RESP2(WS-REAS-CD)), so the store's value or absence cannot show"
+  },
+  {
+   "id": "081550f0c5",
+   "op": "CON",
+   "line": 1196,
+   "before": "f9_WS_RESP_CD = Cobol.binary(BigDecimal.valueOf(resp15), 9, true, false, CS);",
+   "after": "f9_WS_RESP_CD = Cobol.binary(BigDecimal.valueOf(resp15), 10, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "UPDATE-ACCTDAT-FILE: WS-RESP-CD from EXEC CICS REWRITE of ACCTDAT, read by the EVALUATE that follows (NORMAL, NOTFND, WHEN OTHER) and the WHEN OTHER DISPLAY, which formats it at its own 9 digits. The new argument only picks the scratch item's width (4 bytes at 9 digits, 8 at 10) before the value is read back into the long, so the two differ only for |value| >= 10^9; a CICS RESP is a small DFHRESP number.",
+   "tried": [
+    "attack-read-disabled",
+    "attack-read-notauth",
+    "attack-rewrite-invreq",
+    "attack-rewrite-nospace"
+   ]
+  },
+  {
+   "id": "0af840d00e",
+   "op": "LIT",
+   "line": 1197,
+   "before": "if (typed10.get(\"TITLE01\") != null) {",
+   "after": "if (typed10.get(\"XITLE01\") != null) {",
+   "verdict": "equivalent",
+   "reason": "TITLE01 is an autoskip screen title never read by COBIL00C; any value received into TITLE01I is unread, and SEND-BILLPAY-SCREEN calls POPULATE-HEADER-INFO which unconditionally overwrites TITLE01O with CCDA-TITLE01 before SEND MAP",
+   "tried": [
+    "readprev-fault-attempt",
+    "receive-map-fault-attempt",
+    "receive-title01-attempt"
+   ]
+  },
+  {
+   "id": "0dbca34e8e",
+   "op": "DEL",
+   "line": 1225,
+   "before": "Cobol.store(f389_EIBRESP, BigDecimal.valueOf(resp11), false, CS);",
+   "after": "/* Cobol.store(f389_EIBRESP, BigDecimal.valueOf(resp11), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "RECEIVE-BILLPAY-SCREEN stores return code into WS-RESP-CD which is tested; EIBRESP is unreferenced by COBIL00C and f389_EIBRESP is never read anywhere in the port, so deleting the store leaves program execution and outputs identical",
+   "tried": [
+    "readprev-fault-attempt",
+    "receive-map-fault-attempt",
+    "receive-title01-attempt"
+   ]
+  },
+  {
+   "id": "cd6d6d95f5",
+   "op": "LIT",
+   "line": 1361,
+   "before": "f8_WS_ERR_FLG = \"Y\";",
+   "after": "f8_WS_ERR_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "WS-ERR-FLG 'X' instead of 'Y' differs only where ERR-FLG-ON is tested, which is PROCESS-ENTER-KEY's IF NOT ERR-FLG-ON at the three points before the CONF-PAY-YES block; this paragraph runs inside that block, which tests the flag nowhere afterwards, and MAIN-PARA resets it on the next entry"
+  },
+  {
+   "id": "1bea9ac6a1",
+   "op": "LIT",
+   "line": 1396,
+   "before": "f8_WS_ERR_FLG = \"Y\";",
+   "after": "f8_WS_ERR_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "WS-ERR-FLG 'X' instead of 'Y' differs only where ERR-FLG-ON is tested, which is PROCESS-ENTER-KEY's IF NOT ERR-FLG-ON at the three points before the CONF-PAY-YES block; this paragraph runs inside that block, which tests the flag nowhere afterwards, and MAIN-PARA resets it on the next entry"
+  },
+  {
+   "id": "050314bf2c",
+   "op": "DEL",
+   "line": 1420,
+   "before": "Cobol.store(f389_EIBRESP, BigDecimal.valueOf(read19.resp()), false, CS);",
+   "after": "/* Cobol.store(f389_EIBRESP, BigDecimal.valueOf(read19.resp()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "COBIL00C never references EIBRESP or EIBRESP2 in COBOL, and f389_EIBRESP has zero reads in Cobil00cService; READPREV return code handling uses WS-RESP-CD directly, so skipping the EIBRESP store cannot alter observable behavior",
+   "tried": [
+    "readprev-fault-attempt",
+    "receive-map-fault-attempt",
+    "receive-title01-attempt"
+   ]
+  },
+  {
+   "id": "bf4760162c",
+   "op": "LIT",
+   "line": 1429,
+   "before": "f8_WS_ERR_FLG = \"Y\";",
+   "after": "f8_WS_ERR_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "WS-ERR-FLG 'X' instead of 'Y' differs only where ERR-FLG-ON is tested, which is PROCESS-ENTER-KEY's IF NOT ERR-FLG-ON at the three points before the CONF-PAY-YES block; this paragraph runs inside that block, which tests the flag nowhere afterwards, and MAIN-PARA resets it on the next entry"
+  },
+  {
+   "id": "0d21a80d0a",
+   "op": "NEG",
+   "line": 1448,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "condition() returns a value only for a handled, ignored or ERROR-handled condition; COBIL00C sets no handler, so condition() throws (the abend) and `to` is never tested"
+  },
+  {
+   "id": "0c6cf420d1",
+   "op": "DEL",
+   "line": 1458,
+   "before": "Cobol.store(f390_EIBRESP2, BigDecimal.valueOf(task.resp2()), false, CS);",
+   "after": "/* Cobol.store(f390_EIBRESP2, BigDecimal.valueOf(task.resp2()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "COBIL00C never references EIBRESP or EIBRESP2 (its commands use RESP(WS-RESP-CD) / RESP2(WS-REAS-CD)), so the store's value or absence cannot show"
+  }
+ ]
+}

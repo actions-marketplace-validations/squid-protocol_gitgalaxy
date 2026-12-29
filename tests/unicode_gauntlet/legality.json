@@ -16,7 +16,6 @@
         "ruby",
         "php",
         "scala",
-        "dart",
         "groovy",
         "haskell",
         "objective-c",
@@ -26,7 +25,8 @@
         "powershell",
         "tcl",
         "scheme",
-        "sqlite"
+        "sqlite",
+        "perl"
       ],
       "scripts": [
         "german",

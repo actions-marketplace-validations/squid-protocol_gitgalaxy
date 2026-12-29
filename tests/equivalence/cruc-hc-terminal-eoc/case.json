@@ -1,0 +1,89 @@
+{
+  "kind": "cics",
+  "corpus": "cics-crucible",
+  "program": "HCEOC",
+  "program_source": "cases/condition-handling/hc-terminal-eoc/src/HCEOC.cbl",
+  "copy_dirs": [],
+  "device": "LUTYPE2",
+  "transid": "HC04",
+  "clock": "2026/10/01 10:30:15.00",
+  "datasets": {},
+  "commarea": null,
+  "screens": {},
+  "notes": "cics-crucible condition-handling / hc-terminal-eoc (Apache-2.0 corpus, owner OK 2026-10-31 for the ladder, #6072): EOC on an LUTYPE2 terminal's RECEIVE: by RESP, by HANDLE CONDITION, and ignored by default. Scenarios restate the crucible's terminal steps; the oracle is GnuCOBOL plus the stub, not the crucible's hand-written logs.",
+  "scenarios": [
+    {
+      "name": "eoc-resp",
+      "commarea": null,
+      "terminal": "HC04 X",
+      "why": "RESP(WS-RESP): the RECEIVE returns EOC (6), no transfer"
+    },
+    {
+      "name": "eoc-handled",
+      "commarea": null,
+      "terminal": "HC05 Y",
+      "why": "HANDLE CONDITION EOC(GOT-EOC): control goes to the label after the data and LENGTH are set",
+      "transid": "HC05"
+    },
+    {
+      "name": "eoc-default",
+      "commarea": null,
+      "terminal": "HC06 Z",
+      "why": "neither RESP nor a handler: EOC's default action is to ignore it; the program goes on, EIBRESP 6",
+      "transid": "HC06"
+    },
+    {
+      "name": "send-text-invreq-resp",
+      "commarea": null,
+      "terminal": "HC04 X",
+      "faults": [
+        {
+          "cmd": "SEND-TEXT",
+          "nth": 1,
+          "resp": "INVREQ",
+          "resp2": 200
+        }
+      ],
+      "why": "HC04 path: the closing SEND TEXT fails INVREQ, abend shows the planned command"
+    },
+    {
+      "name": "normal-resp",
+      "commarea": null,
+      "device": "3270",
+      "terminal": "HC04 X",
+      "why": "a plain 3270 RECEIVE returns NORMAL, not EOC: RESP(WS-RESP) is 0"
+    },
+    {
+      "name": "normal-handled",
+      "commarea": null,
+      "device": "3270",
+      "terminal": "HC05 Y",
+      "transid": "HC05",
+      "why": "HANDLE CONDITION EOC armed, but a 3270 RECEIVE is NORMAL: no jump, the 'n' trail"
+    },
+    {
+      "name": "normal-default",
+      "commarea": null,
+      "device": "3270",
+      "terminal": "HC06 Z",
+      "transid": "HC06",
+      "why": "no RESP, 3270 RECEIVE NORMAL: EIBRESP 0"
+    },
+    {
+      "name": "send-text-invreq-normal",
+      "commarea": null,
+      "device": "3270",
+      "terminal": "HC05 Y",
+      "transid": "HC05",
+      "faults": [
+        {
+          "cmd": "SEND-TEXT",
+          "nth": 1,
+          "resp": "INVREQ",
+          "resp2": 200
+        }
+      ],
+      "why": "the closing SEND TEXT fails on the NORMAL path"
+    }
+  ]
+}

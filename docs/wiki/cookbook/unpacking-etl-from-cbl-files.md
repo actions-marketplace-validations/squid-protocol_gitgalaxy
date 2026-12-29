@@ -1,3 +1,6 @@
+---
+description: "In the context of legacy modernization, much of the industry's focus is spent on translating the business logic of COBOL monoliths."
+---
 # Cookbook: Mainframe ETL Unpacking via Deterministic RAG Pipelines
 
 ## 1. Architecture of a Deterministic RAG Engine
@@ -49,7 +52,7 @@ The unpacker is executed via a headless CLI, designed to sit directly between ma
 
 ```bash
 # Execute the unpacker using the raw binary and the GitGalaxy generated schema
-python3 cobol_etl_unpacker.py ./mainframe_exports/GLDATA.BIN ./schemas/GLPOST_schema.json --out ./cloud_imports/GLDATA.csv
+gitgalaxy cobol etl-unpacker ./mainframe_exports/GLDATA.BIN ./schemas/GLPOST_schema.json --out ./cloud_imports/GLDATA.csv
 ```
 
 ## 5. Recommended Next Steps (Refactoring for Enterprise Scale)

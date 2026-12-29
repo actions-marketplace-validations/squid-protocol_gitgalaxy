@@ -1,3 +1,6 @@
+---
+description: "> Filed as [#2730](https://github.com/squid-protocol/gitgalaxy/issues/2730). This document is the"
+---
 # The `api` rule's contract
 
 > Filed as [#2730](https://github.com/squid-protocol/gitgalaxy/issues/2730). This document is the
@@ -119,6 +122,9 @@ untouched.
 | `yacc` | 0 | 4 |
 | `yaml` | 0 | 4 |
 | `zig` | 3880 | 12 |
+
+`nim` joined later (#12095): a routine or type exported with `*`. Its first rule counted uses of HTTP library
+types, which corollary 1 excludes. An exported alias (`A* = int`) is not counted: it reads like an exported constant.
 
 ### Verdicts, by finding
 

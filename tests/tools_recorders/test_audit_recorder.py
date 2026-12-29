@@ -38,7 +38,7 @@ def test_audit_recorder_format_label_and_descale(recorder):
 # ==============================================================================
 def test_audit_recorder_generate_ml_threat_report(recorder, tmp_path):
     """
-    Proves the recorder prioritizes ML threats, processes Parser Bypasses,
+    Proves the recorder processes Parser Bypasses,
     and correctly maps 'System Purpose'.
     """
     output_file = tmp_path / "forensic_ml_audit.json"
@@ -50,9 +50,8 @@ def test_audit_recorder_generate_ml_threat_report(recorder, tmp_path):
             "lang_id": "python",
             "directory_group": "src/core",
             "telemetry": {
-                "domain_context": {"Purpose": "Handles JWT Validation", "AI Threat Score": "99.9%"},
+                "domain_context": {"Purpose": "Handles JWT Validation"},
             },
-            "is_ml_threat": True,
             "risk_vector": [10.0, 50.0, 0.0],
             "hit_vector": [1, 1],
             "total_loc": 150,
@@ -89,10 +88,10 @@ def test_audit_recorder_generate_ml_threat_report(recorder, tmp_path):
     assert len(unparsable) == 2
     assert unparsable[1]["Forensic Category"] == "Parser Bypass"
 
-    # Validate ML Threat Supremacy
+    # #8430: no classifier verdict; a clean rule-based scan is secure
     security = payload["3. Forensic Security & Vulnerability Audit"]
-    assert security["Audit Status"] == "ML_CONFIRMED_THREAT_DETECTED"
-    assert security["ML Threat Intelligence (XGBoost)"]["Infected Files Detected"] == 1
+    assert security["Audit Status"] == "CRITICAL_THREATS_DETECTED (Rule-Based)"
+    assert "ML Threat Intelligence (XGBoost)" not in security
 
 
 # ==============================================================================
@@ -100,8 +99,8 @@ def test_audit_recorder_generate_ml_threat_report(recorder, tmp_path):
 # ==============================================================================
 def test_audit_recorder_rule_based_threat_routing(recorder, tmp_path):
     """
-    Proves that if XGBoost clears a file, but the rule-based engine flags a
-    quarantined hardcoded secret, the Audit Status downgrades to Rule-Based safely.
+    Proves that the rule-based engine flags a quarantined hardcoded secret
+    and the Audit Status says Rule-Based.
     """
     output_file = tmp_path / "forensic_rule_audit.json"
 
@@ -116,7 +115,6 @@ def test_audit_recorder_rule_based_threat_routing(recorder, tmp_path):
                     "reason": "CRITICAL LEAK (Exposed Secret: 'hardcoded.py')",
                 }
             },
-            "is_ml_threat": False,  # ML missed it or deemed it safe
             "risk_vector": [100.0, 50.0, 0.0],  # 100% Secrets Risk
         }
     ]
@@ -249,7 +247,6 @@ def test_audit_recorder_output_keyset_unchanged_by_tier_telemetry(recorder, tmp_
                     "author_distribution": 10.0,
                     "ownership_entropy": 0.5,
                 },
-                "is_ml_threat": False,
                 "risk_vector": [10.0, 50.0],
                 "hit_vector": [1, 1],
                 "total_loc": 150,
@@ -371,3 +368,126 @@ def test_audit_recorder_carries_mainframe_facts_only_when_present(recorder, tmp_
 
     # A non-mainframe file carries no such block.
     assert "10. Mainframe System Facts" not in files["src"]["Files"]["src/app.py"]
+
+
+def test_audit_sections_table_shapes_each_row_kind(recorder):
+    """AUDIT_SECTIONS (#3383) drives every fact section: unique keys and labels, a plain column
+    per key, a conditional column only when its value is set, and the filter on entry points."""
+    from gitgalaxy.recorders.audit_recorder import AUDIT_SECTIONS
+
+    assert len({s.key for s in AUDIT_SECTIONS}) == len(AUDIT_SECTIONS)
+    assert len({s.label for s in AUDIT_SECTIONS}) == len(AUDIT_SECTIONS)
+
+    block = recorder._mainframe_facts_block(
+        {
+            "call_sites": [{"verb": "LINK", "target": "P", "sysid": "S1"}, {"verb": "CALL"}],
+            "dataset_bindings": [{"dd_name": "A", "dsn": "X.Y", "dsn_resolution": "resolved", "dsn_resolved": "X.Y"}],
+            "csd_resources": [
+                {"resource_type": "FILE", "name": "F", "key_length": 0, "source": "MACRO", "macro_table": "DFHFCT"}
+            ],
+            "job_flow": [{"kind": "STEP", "step_ordinal": 0, "proc": None}],
+            "entry_points": [{"kind": "PROGRAM", "params": ""}, {"kind": "ENTRY", "entry_name": "E"}],
+            "data_moves": [{"line": 3, "verb": "MOVE", "source": None, "target": "T", "corresponding": True}],
+        }
+    )
+    assert list(block) == ["Call Sites", "Dataset Bindings", "CSD Resources", "Job Flow", "Entry Points", "Data Moves"]
+    assert block["Call Sites"][0]["SYSID"] == "S1"
+    assert list(block["Call Sites"][1]) == ["Verb", "Form", "Operand", "Target", "Line"]
+    assert block["Dataset Bindings"][0]["DSN Resolution"] == "resolved"
+    csd = block["CSD Resources"][0]
+    assert csd["Key Length"] == 0 and csd["Source"] == "MACRO" and "DSNAME" not in csd
+    assert block["Job Flow"][0] == {"Kind": "STEP", "Step Ordinal": 0, "Line": 0}
+    assert [e["Kind"] for e in block["Entry Points"]] == ["ENTRY"]
+    assert block["Data Moves"] == ["L3 MOVE CORR - -> T"]
+
+
+def test_job_flow_section_renders_parm_and_the_other_scalar_keys(recorder):
+    """#7065: a SET row's value (`parm`) and the presence-keyed STEP / DD keys render; an absent key adds no column."""
+    rows = [
+        {"kind": "SET", "name": "HLQ", "parm": "PROD", "in_proc": None, "line": 2},
+        {"kind": "STEP", "step_name": "S1", "program": "IEFBR14", "parm": "A,B", "rd": "R", "line": 3},
+        {"kind": "JOB", "name": "J", "restart": "S2", "restart_checkid": "CK", "line": 1},
+        {"kind": "SYSOUT", "step_name": "S1", "dd_name": "SYSPRINT", "sysout": "A", "line": 4},
+        {"kind": "DD", "step_name": "S1", "dd_name": "OUT", "dsn": "A.B", "lrecl": 80, "recfm": "FB", "line": 5},
+        {"kind": "STEP", "step_name": "S3", "parm": None, "line": 6},
+    ]
+    got = recorder._mainframe_facts_block({"job_flow": rows})["Job Flow"]
+    assert got[0] == {"Kind": "SET", "Job": "HLQ", "Parm": "PROD", "Line": 2}
+    assert got[1]["Parm"] == "A,B" and got[1]["RD"] == "R"
+    assert got[2]["Restart"] == "S2" and got[2]["Restart Checkid"] == "CK"
+    assert got[3]["SYSOUT"] == "A"
+    assert got[4]["LRECL"] == 80 and got[4]["RECFM"] == "FB"
+    assert "Parm" not in got[5]
+
+
+def test_function_analysis_lists_the_db_population(recorder, tmp_path):
+    """#4110: "5. Function Analysis" lists exactly the units the scan DB's
+    function_data holds -- slicer-synthesized units (a top-level bucket, an
+    Anonymous_Block, Mode E statement slices) are not functions, whichever flag
+    marks them."""
+    output_file = tmp_path / "pop_audit.json"
+    units = [
+        {"name": "real_fn", "loc": 5},
+        {"name": "__global_context__", "is_synthetic_slice": True, "calls_only": True},
+        {"name": "__global_context__", "is_synthetic_slice": True},
+        {"name": "Anonymous_Block", "is_synthetic_slice": True},
+        {"name": "CREATE_Statement", "is_synthetic_slice": True},
+    ]
+    recorder.generate_report(
+        [
+            {
+                "path": "src/run.sh",
+                "name": "run.sh",
+                "lang_id": "shell",
+                "directory_group": "src",
+                "total_loc": 20,
+                "telemetry": {},
+                "functions": units,
+            }
+        ],
+        [],
+        {"directory_groups": {}},
+        {},
+        {"engine": "Test", "target_directory": str(tmp_path)},
+        str(output_file),
+    )
+    with open(output_file, encoding="utf-8") as f:
+        payload = json.load(f)
+    listed = payload["6. Parsed Files (Scanned Artifacts)"]["src"]["Files"]["src/run.sh"]["5. Function Analysis"]
+    assert [fn["Function Name"] for fn in listed] == ["real_fn"]
+
+
+def test_file_archetype_profile_reports_distance_not_retired_fields(recorder, tmp_path):
+    """#4106: the per-language File Archetype / File Drift / File Fingerprint
+    placeholders are gone, and the general file archetype's distance is labelled
+    as a centroid distance rather than a z-score."""
+    output_file = tmp_path / "arch_audit.json"
+    recorder.generate_report(
+        [
+            {
+                "path": "src/a.py",
+                "name": "a.py",
+                "lang_id": "python",
+                "directory_group": "src",
+                "total_loc": 10,
+                "telemetry": {
+                    "archetype": "file_cluster_3",
+                    "global_drift": 1.25,
+                    "archetype_fingerprint": {"file_cluster_3": 1.25, "file_cluster_4": 2.5},
+                },
+            }
+        ],
+        [],
+        {"directory_groups": {}},
+        {},
+        {"engine": "Test", "target_directory": str(tmp_path)},
+        str(output_file),
+    )
+    with open(output_file, encoding="utf-8") as f:
+        prof = json.load(f)["6. Parsed Files (Scanned Artifacts)"]["src"]["Files"]["src/a.py"][
+            "3. Architectural Profile"
+        ]
+    assert prof["Repository Drift (Centroid Distance)"] == 1.25
+    assert prof["Repository Fingerprint"] == {"file_cluster_3": 1.25, "file_cluster_4": 2.5}
+    for retired in ("File Archetype", "File Drift (Z-Score)", "File Fingerprint", "Repository Drift (Z-Score)"):
+        assert retired not in prof

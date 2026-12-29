@@ -1,3 +1,6 @@
+---
+description: "Sophisticated attackers rarely commit plain-text malware into a repository."
+---
 # How to Hunt Encrypted Payloads and Binary Anomalies
 
 Sophisticated attackers rarely commit plain-text malware into a repository. To bypass standard security scanners, they employ stealth vectors like **Steganography** (hiding executable code inside an image file) or **Cryptographic Packing** (encrypting the payload into a dense string and decrypting it at runtime).
@@ -12,13 +15,14 @@ The Inspector rips through the first 8KB of every file, treating it as raw bytes
 
 1. **Magic Byte Mismatches:** Every valid binary (like a `.png` or `.zip`) starts with a specific sequence of "Magic Bytes." If an attacker renames a malicious `.sh` script to `logo.png`, the Magic Bytes will not match, and the Inspector will instantly flag the anomaly.
 2. **Parasitic Execution Headers:** The engine scans data blobs for execution headers (e.g., `#!/bin/bash` or `\x7fELF`) hidden deep inside normally inert files.
-3. **High-Entropy Encrypted Payloads:** Normal, human-written strings have a predictable level of mathematical randomness. The Inspector runs a C-backed Shannon Entropy calculation on dense strings. If the entropy exceeds `4.8`, it indicates the string is a packed or encrypted payload. It simultaneously looks for sub-atomic `XOR` bitwise loops typically used to decrypt these payloads at runtime.
+3. **High-Entropy Encrypted Payloads:** Normal, human-written strings have a predictable level of mathematical randomness. The Inspector runs a C-backed Shannon Entropy calculation on dense strings. If the entropy exceeds `4.8`, it indicates the string is a packed or encrypted payload. It also flags three or more repeated in-place XORs on indexed bytes (`buf[i] ^= k;`); a plain XOR decode loop is not detected.
 
 ### 1. Execute the Scan
 You can run the X-Ray Inspector manually or deploy it as a specialized pre-commit hook or CI/CD gatekeeper.
 
 ```bash
-python gitgalaxy/tools/binary_anomaly_detector.py /path/to/target_directory
+gitgalaxy check binaries /path/to/target_directory
+# or: python -m gitgalaxy.tools.supply_chain_security.binary_anomaly_detector /path/to/target_directory
 ```
 
 ### 2. The Triage Report
@@ -44,7 +48,7 @@ If the Inspector detects a structural anomaly, it halts the pipeline and provide
 
 ☢️  [ANOMALY DETECTED] src/utils/legacy_loader.js
    -> Mathematically dense/encrypted strings detected (Shannon Entropy > 4.8)
-   -> Sub-atomic decryption routines (XOR loops) detected
+   -> Repeated in-place XOR on indexed bytes detected (buf[i] ^= k; three or more times)
 
 ❌ TRIAGE ALERT: 2 structural anomalies detected. Blocking commit/PR.
 ==========================================================

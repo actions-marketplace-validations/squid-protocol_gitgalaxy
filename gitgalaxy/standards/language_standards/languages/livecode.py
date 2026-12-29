@@ -8,10 +8,25 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_COMMAND_POSITION, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import (
+    CALLS_OUT_COMMAND_POSITION,
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    commented_keyword_statement,
+)
+
+# #7207: a LiveCode variable by convention (local `t`, param `p`, script-local `s`, global `g` + a capital; case-sensitive
+# inside the case-insensitive rule), and a comparison (`<>=`, `contains`, `is not empty`, `is 3`).
+_LC_VAR = r"(?-i:[tpsg][A-Z]\w{0,60})"
+_LC_COMPARE = (
+    r"(?:[<>=]|[ \t]contains[ \t]|[ \t]is[ \t]+(?:not[ \t]+)?(?:empty|true|false|\d+|\"[^\"\n]{0,100}\"|"
+    + _LC_VAR
+    + r")\b)"
+)
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -26,6 +41,20 @@ DEFINITION: dict[str, Any] = {
     "exact_matches": [],
     # ECOSYSTEM ANCHORS & DISAMBIGUATION: Primary sibling extensions to anchor the LiveCode server/builder environment.
     "discriminators": [".lc", ".livecode", ".lcb", ".livecodescript"],
+    # #5624: `.rev` is also the extension of one-line ASCII build counters (DOOM-FX `bank00.a.rev`: `116`), so
+    # it is LiveCode only on content: a handler header (`on mouseUp`, `function f`, `command c`, `getProp`,
+    # `setProp`), a `script "..."` property or the `REVO` stack signature. The discriminator is scoped to
+    # `.rev` (`internal_discriminator_extensions`): the other LiveCode extensions stay uncontested Tier 1.
+    "extensions_needing_discriminator": [".rev"],
+    "internal_discriminator_extensions": [".rev"],
+    # #3641: the name, gap and argument runs are possessive (longest is always the one that can succeed): linear, same
+    # matches
+    "internal_discriminator": re.compile(
+        r"(?m)^[ \t]*(?:private[ \t]+)?(?:on|function|command|getprop|setprop)[ \t]+[A-Za-z_]\w{0,63}+[ \t]*+"
+        r"(?:\([^)\n]{0,200}\)|[\w, \t]{0,200}+)?[ \t]*+$"
+        r"|^[ \t]*script[ \t]+\"|^REVO\d",
+        re.M | re.I,
+    ),
     # EXECUTION SIGNATURES: Interpreters found on Line 1 for LiveCode Server environments.
     "shebangs": ["livecode-server"],
     # UPGRADED: Maps to Family 1d (multi_style_live)
@@ -83,10 +112,11 @@ DEFINITION: dict[str, Any] = {
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch: decisions that split flow. Includes English-like loops and try-catch.
         "branch": re.compile(
-            r"\b((?<!end )if|else|(?<!end )switch|case|default|(?<!end )repeat|next\s+repeat|and|or|not)\b",
+            r"\b((?<!end )if|else|(?<!end )switch|case|default|(?<!end )repeat|next\s+repeat)\b",
             re.I,
         ),
-        # 2. args: Parameters / Coupling. Captures parameters in handlers (on, command, function).
+        "short_circuit": re.compile(r"\b(?:and|or)\b"),
+        # 2. args (Calls & Signatures With Arguments). Captures parameters in handlers (on, command, function).
         # BUG FIX (livecode tri-comparison manual verification, 2026-08-28): this
         # `^`-anchored per-line pattern was compiled `re.I` only -- missing the
         # `re.M` its structurally-identical `func_start` sibling below has -- so
@@ -104,15 +134,17 @@ DEFINITION: dict[str, Any] = {
         # header still counts group 1 as whatever fit before the break) --
         # matches how LiveCode Script's own branch already behaves for a
         # continued line, and good enough for a proxy metric.
+        # #3641: the argument capture walks blank-run + character tokens (a blank never ends it), so the end check is
+        # not rescanned per character: linear, same matches
         "args": re.compile(
             r"^[ \t]*(?:"
-            r"(?:private[ \t]+|public[ \t]+)?(?:on|command|function|getprop|setprop)[ \t]+[a-zA-Z0-9_-]+[ \t]+((?:(?!--|//|#|/\*)[^ \t\r\n])(?:(?!--|//|#|/\*)[^\r\n])*?)(?=[ \t]*(?:--|//|#|/\*|\r|\n|$))"
+            r"(?:private[ \t]+|public[ \t]+)?(?:on|command|function|getprop|setprop)[ \t]+[a-zA-Z0-9_-]+[ \t]+((?:(?!--|//|#|/\*)[^ \t\r\n])(?:(?![ \t]*+(?:--|//|#|/\*))[ \t]*+[^ \t\r\n])*+)(?=[ \t]*(?:--|//|#|/\*|\r|\n|$))"
             r"|"
             r"(?:public[ \t]+|private[ \t]+)?handler[ \t]+(?!type[ \t])[a-zA-Z_][a-zA-Z0-9_]*[ \t]*\(([^)\r\n]+)\)"
             r")",
             re.I | re.M,
         ),
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries and state transformation verbs.
+        # 3. structural_boundaries (Structural Keywords). Structural boundaries and state transformation verbs.
         # BUG FIX (#593): "constant" used to be listed here too, duplicating
         # immutability_locks and violating this key's own documented EXCLUDES
         # rule (immutability keywords belong in immutability_locks, not here).
@@ -178,13 +210,13 @@ DEFINITION: dict[str, Any] = {
             re.I | re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. Defensive programming and screen/message locking.
+        # 6. safety (Defensive Checks: assert/try/guards). Defensive programming and screen/message locking.
         # C2: throw raises, not handles. (batch4's livecode throw safety+branch pair retires.)
         "safety": re.compile(
             r"\b(try|catch|finally|lock\s+screen|lock\s+messages|lock\s+errordialogs|assert|strict\s+compilation|is\s+a|is\s+strictly)\b",
             re.I,
         ),
-        # 7. safety_neg: Safety Bypasses. Actively bypassing safety (disabling messages, raw do).
+        # 7. safety_bypasses (Unsafe Constructs: disabled messages, screen locks, raw do)
         # BUG FIX (#593, Rule 9/10-class trailing-boundary bug): the "do"
         # alternative's own negative lookahead exists specifically to
         # target "do" followed by a NON-identifier (a raw string/
@@ -221,11 +253,13 @@ DEFINITION: dict[str, Any] = {
         # matched; only a single bare token did. Widened to `[^\n]{1,300}?`
         # (bounded per Rule 5, still linear) so it spans the whole
         # single-line expression instead of stopping at the first space.
+        # #3641: the `\s+` before the lazy span is possessive, plus one branch for `to url` right after the blank run
+        # (the only match a shorter `\s+` adds): linear, same matches
         "io": re.compile(
-            r"\b(open\s+(?:file|socket|process)|read\s+from|write\s+to|post\s+[^\n]{1,300}?\s+to\s+url|get\s+url|put\s+url|load\s+url)\b",
+            r"\b(open\s+(?:file|socket|process)|read\s+from|write\s+to|post(?:\s++[^\n]{1,300}?\s++to\s+url\b|\s(?=\s*?[^\S\n]\s)\s++to\s+url\b)|get\s+url|put\s+url|load\s+url)\b",
             re.I,
         ),
-        # 10. api: Public Surface Area. Exposed surface area (Any non-private handler).
+        # 10. api (Public / Exported Surface). Exposed surface area (Any non-private handler).
         "api": re.compile(
             r"^[ \t]*(?:public[ \t]+)?(?!(?:private)[ \t]+)(?:on|command|function|getprop|setprop)[ \t]+[a-zA-Z0-9_-]+",
             re.I | re.M,
@@ -239,13 +273,40 @@ DEFINITION: dict[str, Any] = {
         # token before "into"/"to"/"from" did. Widened to `[^\n]{1,300}?`
         # (bounded per Rule 5, still linear) so it spans the whole
         # single-line expression.
+        # #3641: each `\s+` before a lazy span is possessive, plus one branch for the keyword right after the blank run
+        # (the only match a shorter `\s+` adds): linear, same matches
         "state_mutation": re.compile(
-            r"\b(?:put\s+[^\n]{1,300}?\s+(?:into|after|before)|set\s+(?:the[ \t]+)?[a-zA-Z0-9_.]+\s+to|add\s+[^\n]{1,300}?\s+to|subtract\s+[^\n]{1,300}?\s+from)\b",
+            r"\b(?:put(?:\s++[^\n]{1,300}?\s++(?:into|after|before)\b|\s(?=\s*?[^\S\n]\s)\s++(?:into|after|before)\b)|set\s+(?:the[ \t]+)?[a-zA-Z0-9_.]+\s+to|add(?:\s++[^\n]{1,300}?\s++to\b|\s(?=\s*?[^\S\n]\s)\s++to\b)|subtract(?:\s++[^\n]{1,300}?\s++from\b|\s(?=\s*?[^\S\n]\s)\s++from\b))\b",
             re.I,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out structural code.
+        # #7207: a statement's shape (a camelCase handler header, `end if`, `put <value> into <target>`,
+        # `if <comparison> then`, `repeat with i = 1 to 3`), not just the keyword.
         "dead_code": re.compile(
-            r"^[ \t]*(?:--|#|//)[ \t]*(?:on|command|function|put|get|set|if|repeat|try|end)\b",
+            commented_keyword_statement(
+                "on|command|function|put|get|set|if|repeat|try|end",
+                marker=r"^[ \t]*(?:--|#|//)",
+                extra=r"(?:(?<=on)|(?<=command)|(?<=function))[ \t]+(?:[a-z]+[A-Z]\w{0,60}|\w{0,60}_\w{0,60})(?:[ \t]+\w{1,40}(?:,[ \t]*\w{1,40}){0,8})?[ \t]*(?m:$)"
+                r"|(?<=end)[ \t]+(?:if|repeat|try|switch|[a-z]+[A-Z]\w{0,60})[ \t]*(?m:$)"
+                r"|(?<=try)[ \t]*(?m:$)"
+                r"|(?<=put)[ \t]+(?:\"[^\"\n]{0,200}\"|-?\d+(?:\.\d+)?|empty|"
+                + _LC_VAR
+                + r")[ \t]+(?:into|before|after)[ \t]+[^\n]{1,100}(?m:$)"
+                r"|(?<=get)[ \t]+(?:"
+                + _LC_VAR
+                + r"|(?:fld|field|btn|button|line|char|item|word)[ \t]+[\d\"][^\n]{0,100}"
+                r"|url[ \t]+\"[^\n]{0,200}|the[ \t]+\w+[ \t]+of[ \t]+(?:fld|field|btn|button|card|stack|group|img|image)[ \t]+[^\n]{1,100})(?m:$)"
+                r"|(?<=set)[ \t]+the[ \t]+\w+[ \t]+of[ \t]+[^\n]{1,100}?[ \t]+to[ \t]+(?:\"[^\n]{0,100}|true|false|\d+|"
+                + _LC_VAR
+                + r")[ \t]*(?m:$)"
+                r"|(?<=if)[ \t]+[^\n]{0,150}?" + _LC_COMPARE + r"[^\n]{0,150}?[ \t]then\b"
+                r"|(?<=repeat)[ \t]+(?:forever[ \t]*(?m:$)"
+                r"|for[ \t]+each[ \t]+(?:line|item|char|word|token|element|key)[ \t]+"
+                + _LC_VAR
+                + r"[ \t]+in[ \t]+[^\n]{1,100}(?m:$)"
+                r"|(?:\d+|" + _LC_VAR + r")[ \t]+times[ \t]*(?m:$)"
+                r"|(?:until|while)[ \t]+[^\n]{0,100}?" + _LC_COMPARE + r")",
+            ),
             re.I | re.M,
         ),
         # 13. doc: Structured Documentation. Structured documentation (/** or --@ tags).
@@ -315,8 +376,10 @@ DEFINITION: dict[str, Any] = {
         # (`filter lines of tData with "*.txt"`) never matched; only a
         # single bare token did. Widened to `[^\n]{1,300}?` (bounded per
         # Rule 5, still linear).
+        # #3641: the `\s+` before the lazy span is possessive, plus one branch for `with` right after the blank run (the
+        # only match a shorter `\s+` adds): linear, same matches
         "comprehensions": re.compile(
-            r"\brepeat\s+for\s+each\s+(?:item|line|word|char|key|element)\b|\bfilter\s+[^\n]{1,300}?\s+(?:with|without)\b",
+            r"\brepeat\s+for\s+each\s+(?:item|line|word|char|key|element)\b|\bfilter(?:\s++[^\n]{1,300}?\s++(?:with|without)\b|\s(?=\s*?[^\S\n]\s)\s++(?:with|without)\b)",
             re.I,
         ),
         # 22. scientific: Numerical / Compute Libraries. Native math commands.
@@ -324,7 +387,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(sqrt|exp|ln|log2|log10|sin|cos|tan|asin|acos|atan|atan2|abs|round|trunc|random|any|average|max|min)\b",
             re.I,
         ),
-        # 23. heat_triggers: Metaprogramming & Reflection. Dynamic execution and path hijacking.
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Dynamic execution and path hijacking.
         # BUG FIX (#593, Rule 10): `value(` and `evaluate(` end on the
         # self-delimiting `(`, but the shared trailing `\b` required a
         # word character immediately after it -- so the dominant real
@@ -355,8 +418,9 @@ DEFINITION: dict[str, Any] = {
         ),
         # 25. ownership: Authorship metadata in comments.
         # #2882 contract: C2 `Copyright:` out
+        # #3641: the capture walks ws-run + char tokens and the tails are possessive: linear, same matches
         "ownership": re.compile(
-            r"^[ \t]*(?:--+|//+|#+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:--+|//+|#+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[ \t]*+(?!(?:\*/|-->)?[ \t]*+$)[^ \t\n])*+)[ \t]*+(?:\*/|-->)?[ \t]*+$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?!(?<![,;{(])[ \t]*+(?:\*/|-->)?[ \t]*+$|(?<=[,;{(])[ \t][ \t]*+(?:\*/|-->)?[ \t]*+$)[ \t]*+[^ \t\n])*+(?:(?<=[,;{(])[ \t])?)(?<![,;{(])[ \t]*+(?:\*/|-->)?[ \t]*+$|@author:?[ \t]+(\S(?:[ \t]*+(?!(?:\*/|-->)?[ \t]*+$)[^ \t\n])*+)[ \t]*+(?:\*/|-->)?[ \t]*+$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -392,15 +456,8 @@ DEFINITION: dict[str, Any] = {
         ),
         # 34. macros: Preprocessor Hooks.
         "macros": None,
-        # 35. pointers: Memory Map. Pass by reference in params.
-        # BUG FIX (#593, Rule 9): the leading `\b` sat directly in front
-        # of the symbolic `@` sigil. Real pass-by-reference params are
-        # always preceded by whitespace/comma/paren (non-word on both
-        # sides of that position), so the leading boundary never fired --
-        # `@pList` never matched at all except in the contrived case of a
-        # word character glued directly onto the `@`. Dropped the leading
-        # `\b` (the `@` is self-delimiting); kept the trailing `\b`.
-        "pointers": re.compile(r"@[a-zA-Z_]\w*\b", re.I),
+        # 35. pointers
+        "pointers": None,  # #12095: `@pList` passes by reference, a managed reference the contract excludes. Stated absence.
         # 36. memory_alloc: Manual Memory Management.
         "memory_alloc": None,
         # 37. inline_asm: Bare Metal.
@@ -415,15 +472,15 @@ DEFINITION: dict[str, Any] = {
         "debug_prints": re.compile(r'^[ \t]*put\s+(?:"[^"]*"|[a-zA-Z0-9_]+)[ \t]*$', re.I | re.M),
         # 40. explicit_casts (Explicit Type Casting): English-style type checking.
         "explicit_casts": re.compile(r"\bis\s+(?:not\s+)?a\b|\bis\s+strictly\b", re.I),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts): Hard detonations.
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort): Hard detonations.
         "panics_and_aborts": re.compile(r"\b(exit\s+to\s+top|quit|throw|abort)\b", re.I),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses): Temporal Duct Tape (Blocking wait).
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay): Temporal Duct Tape (Blocking wait).
         "thread_sleeps": re.compile(r"\bwait\s+(?:for[ \t]+)?\d+\s+[^ \t\n]+?(?!\s+with\s+messages)\b", re.I),
         # 43. bitwise_ops (Bitwise Operations)
         "bitwise_ops": re.compile(r"\b(bitAnd|bitOr|bitXor|bitNot|bitShiftLeft|bitShiftRight)\b", re.I),
         # 44. sync_locks (Resource Management & Stability)
-        "sync_locks": re.compile(r"\b(lock\s+screen|lock\s+messages|lock\s+errordialogs)\b", re.I),
-        # 45. immutability_locks (Immutability Constraints)
+        "sync_locks": None,  # #12095: `lock screen` / `lock messages` / `lock errordialogs` suspend redraws, messages and dialogs, not threads. Stated absence.
+        # 45. immutability_locks (Immutability (const/readonly/final))
         "immutability_locks": re.compile(r"\b(constant\s+)\b", re.I),
         # 46. cleanup (Resource Cleanup / Teardown)
         "cleanup": re.compile(
@@ -456,8 +513,9 @@ DEFINITION: dict[str, Any] = {
         # bounded the unbounded `.*` in `post\s+.*to` per Rule 5 (was
         # already empirically linear here, but bounding it removes the
         # theoretical risk while this line was already being touched).
+        # #3641: `to` cannot start inside the blank run, so `\s+` is possessive: linear, same matches
         "ipc_rpc_bridges": re.compile(
-            r"(?i)\b(open\s+socket|read\s+from\s+socket|post\s+[^\n]{0,300}to|get\s+url|open\s+process)\b|shell\s*\("
+            r"(?i)\b(open\s+socket|read\s+from\s+socket|post\s++[^\n]{0,300}to|get\s+url|open\s+process)\b|shell\s*\("
         ),
         # system_config_mutation (#3084): contract-level absence. desktop
         # scripting layer; no host-configuration vocabulary of its own -- file

@@ -22,8 +22,10 @@ if _LANGUAGES_DIR not in sys.path:
 
 from _strict_harness import assert_redos_immune  # noqa: E402 # type: ignore
 
-_OLD_ANCHOR = r"(?:^|(?<=[^<>(,\s]))[ \t\n]*"
-_NEW_ANCHOR = r"(?:(?<=[^<>(,\s])|^(?:(?=[ \t]*[^ \t\n])|(?![ \t]*[^ \t\n])(?:(?<=[^ \t\n]\n)|\A)))[ \t\n]*"
+# Only the start-anchor head is swapped: a lookahead a later issue (#5503) put between the head and
+# the whitespace run stays in both patterns, so the comparison isolates the #3182 rewrite.
+_OLD_ANCHOR = r"(?:^|(?<=[^<>(,\s]))"
+_NEW_ANCHOR = r"(?:(?<=[^<>(,\s])|^(?:(?=[ \t]*[^ \t\n])|(?![ \t]*[^ \t\n])(?:(?<=[^ \t\n]\n)|\A)))"
 
 _LANGS = ["javascript", "typescript"]
 
@@ -64,14 +66,14 @@ def test_func_start_anchor_equivalence_3182(lang):
         if a == b:
             continue
         assert len(a) == len(b), repr(text)
-        for (sa, ga), (sb, gb) in zip(a, b):
+        for (sa, ga), (sb, gb) in zip(a, b, strict=False):  # reason: length may differ
             assert sa[1] == sb[1] and ga == gb, repr(text)
             if sa[0] == sb[0]:
                 continue
             gap = text[sa[0] : sb[0]]
             prev_line = text[: sa[0]].rsplit("\n", 2)[-2] if "\n" in text[: sa[0]] else ""
             assert sb[0] > sa[0] and not gap.strip() and "\n" in gap, repr(text)
-            assert text[sa[0]:].split("\n", 1)[0].strip() == "", repr(text)
+            assert text[sa[0] :].split("\n", 1)[0].strip() == "", repr(text)
             assert prev_line.endswith((" ", "\t")), repr(text)
             shifted += 1
     assert shifted, "the documented shift case should be exercised"

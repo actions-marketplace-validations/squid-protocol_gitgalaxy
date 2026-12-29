@@ -2,7 +2,7 @@
 Golden Crucible regression test (#329).
 
 Pytest-native replacement for what used to be a bare CI shell invocation of
-golden_diff.py. Runs the real `galaxyscope` CLI entry point against the
+golden_diff.py. Runs the real `gitgalaxy scan` CLI entry point against the
 language-crucible corpus and diffs the result against the committed golden
 master fixture that matches whatever engines happen to be installed in the
 current environment (full-precision vs Zero-Dependency Mode).
@@ -21,11 +21,11 @@ from pathlib import Path
 import pytest
 
 from gitgalaxy.galaxyscope import HAS_PYYAML, HAS_TIKTOKEN
-from gitgalaxy.security.security_auditor import ML_AVAILABLE
 
 sys.path.insert(0, str(Path(__file__).parent))
 import golden_diff
 import golden_store
+import golden_timeout_guard
 from _crucible_pin import PINNED_TAG, pin_mismatch
 
 pytestmark = pytest.mark.golden_crucible
@@ -41,10 +41,10 @@ GOLDEN_SCAN_TIMEOUT = int(os.environ.get("GITGALAXY_GOLDEN_SCAN_TIMEOUT", "600")
 
 def _zero_dependency_mode() -> bool:
     # Same condition galaxyscope.py itself uses to decide which mode it ran in.
-    return not (HAS_TIKTOKEN and ML_AVAILABLE and HAS_PYYAML)
+    return not (HAS_TIKTOKEN and HAS_PYYAML)
 
 
-@pytest.mark.skipif(
+_requires_crucible = pytest.mark.skipif(
     not CRUCIBLE_DATA_PATH.exists(),
     reason=(
         f"language-crucible corpus not found at {CRUCIBLE_DATA_PATH} -- clone "
@@ -52,27 +52,29 @@ def _zero_dependency_mode() -> bool:
         "or set LANGUAGE_CRUCIBLE_PATH, to run this test."
     ),
 )
-def test_golden_crucible_matches_baseline(tmp_path):
+
+
+@pytest.fixture(scope="module")
+def crucible_audit(tmp_path_factory):
+    """One galaxyscope run over the crucible, shared by every test here: the
+    golden-master diff and the archetype drift report read the same audit."""
     # Fail fast, before a multi-minute scan, on the corpus drift that otherwise shows up
     # as thousands of phantom diffs (#3386).
     mismatch = pin_mismatch(CRUCIBLE_DATA_PATH.parent)
     if mismatch:
         pytest.fail(mismatch, pytrace=False)
 
-    zero_dep = _zero_dependency_mode()
-    golden_master_path = REPO_ROOT / (golden_store.ZERO_DEPENDENCY if zero_dep else golden_store.FULL_PRECISION)
-
-    output_dir = tmp_path / "telemetry_out"
-    output_dir.mkdir()
-
+    output_dir = tmp_path_factory.mktemp("telemetry_out")
     subprocess.run(
         [
-            "galaxyscope",
+            "gitgalaxy",
+            "scan",
             str(CRUCIBLE_DATA_PATH),
             "--output",
             str(output_dir) + os.sep,
             "--file-speed",
             "--splicing-speed",
+            "--emit-gpu",
         ],
         check=True,
         timeout=GOLDEN_SCAN_TIMEOUT,
@@ -89,9 +91,21 @@ def test_golden_crucible_matches_baseline(tmp_path):
 
     actual_path = output_dir / "data_galaxy_audit.json"
     assert actual_path.exists(), f"galaxyscope did not produce the expected artifact at {actual_path}"
+    return actual_path
+
+
+@_requires_crucible
+def test_golden_crucible_matches_baseline(crucible_audit):
+    zero_dep = _zero_dependency_mode()
+    golden_master_path = REPO_ROOT / (golden_store.ZERO_DEPENDENCY if zero_dep else golden_store.FULL_PRECISION)
 
     golden_data = golden_diff.load_and_sanitize(str(golden_master_path))
-    actual_data = golden_diff.load_and_sanitize(str(actual_path))
+    actual_data = golden_diff.load_and_sanitize(str(crucible_audit))
+
+    # #4247: a timeout exclusion fakes thousands of diffs; name the files, not the diffs.
+    timed_out = golden_timeout_guard.timeout_exclusions(actual_data)
+    if timed_out:
+        pytest.fail(golden_timeout_guard.refusal_message(timed_out, "check"), pytrace=False)
 
     if golden_diff.generate_deterministic_hash(golden_data) == golden_diff.generate_deterministic_hash(actual_data):
         return
@@ -111,3 +125,21 @@ def test_golden_crucible_matches_baseline(tmp_path):
         message += f"\n... and {len(diffs) - 50} more."
     message += "\n\nIf this change is intentional (e.g. you improved a parser), regenerate the golden master."
     pytest.fail(message, pytrace=False)
+
+
+@_requires_crucible
+def test_archetype_drift_report(crucible_audit):
+    """Report-only (#4100): how far this change moves the archetype labels from
+    the brains' trained state, against what main last recorded. Writes the
+    report to the CI job summary; never fails on drift -- the push-to-main
+    archetype-validation workflow records it and opens a retrain issue. It does
+    fail when the harness itself cannot measure (missing baseline, wrong corpus),
+    so a broken harness cannot pass silently."""
+    sys.path.insert(0, str(Path(__file__).parent / "tools"))
+    import archetype_drift
+
+    args = ["measure", "--audit", str(crucible_audit)]
+    # Archetype labels are identical in both modes; one leg's summary is enough.
+    if os.environ.get("GITHUB_STEP_SUMMARY") and not _zero_dependency_mode():
+        args += ["--summary-md", os.environ["GITHUB_STEP_SUMMARY"]]
+    assert archetype_drift.main(args) == 0

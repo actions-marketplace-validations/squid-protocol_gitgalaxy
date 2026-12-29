@@ -64,8 +64,20 @@ CASES = {
         ["rescue StandardError", "ensure", "begin", "retry"],
     ),
     "java": (
-        ["if (x) {", "} else {", "switch (k) {", "do {"],
-        ["try {", "catch (Exception e) {", "finally {"],
+        ["if (x) {", "} else {", "switch (k) {", "do {", "a ? b : c"],
+        # A `:` is never a decision; a generic wildcard `?` is a type (see "Literals").
+        [
+            "try {",
+            "catch (Exception e) {",
+            "finally {",
+            "outer:",
+            "assert ok : msg;",
+            "List<?> a;",
+            "Map<?, ?> m;",
+            "List<? extends T> l;",
+            "Class<? super T> c;",
+            "System.out::println",
+        ],
     ),
     "javascript": (
         ["if (x) {", "} else {", "for (;;) {"],
@@ -153,7 +165,7 @@ CASES = {
         ["fi", "esac", "done", '[ "$x" = "y" ]', "[[ -n $y ]]"],
     ),
     "dockerfile": (
-        ["RUN if true; then :; fi", "RUN test -f x && echo y"],
+        ["RUN if true; then :; fi", "RUN test -f x; elif y"],
         ["fi", "esac", "done"],
     ),
     "yaml": (
@@ -245,7 +257,57 @@ COUNTS = [
     ("csharp", "if (x) {\n} else {\n}\nswitch (x) {}\ngoto done;", 3),
     ("makefile", "ifeq ($(FLAG),1)\nelse\nendif", 2),
     ("go", "for i := range xs {", 1),  # range rides the for it continues
+    # A ternary is one decision, at its `?`; a case label's `:` adds nothing to its `case`.
+    ("java", "int y = x ? 1 : 2;", 1),
+    ("java", "switch (k) {\ncase 1: f();\ndefault: g();\n}", 3),
+    # `??` is one value-selection decision, not two `?`s.
+    ("typescript", "const v = a ?? b;", 1),
+    ("javascript", "const v = a ?? b;", 1),
+    ("dart", "var v = a ?? b;", 1),
+    ("swift", "let v = a ?? b", 1),
+    ("apex", "Integer v = a ?? b;", 1),
 ]
+
+# #12183: a `?` that only says "may be absent" opens no paths. C# and PHP safe navigation, and PHP nullable types
+# (docs/branch_rule_contract.md, "C# and PHP").
+ABSENCE_COUNTS = [
+    ("csharp", "var city = customer?.Address?.City;", 0),
+    ("csharp", "handler?.Invoke(this, e);", 0),
+    ("csharp", "var total = orders\n    ?.Where(o => o.Open)\n    ?.Sum(o => o.Total);", 0),
+    ("csharp", "var head = rows?[0];", 0),
+    ("csharp", "int? count = null; string? name = Find();", 0),
+    ("csharp", "var city = customer?.City ?? fallback;", 1),
+    ("csharp", "cache ??= new Cache();", 1),
+    ("csharp", "var rate = high ? .5 : 1;", 1),
+    ("csharp", "var v = ok\n    ? left?.Name\n    : right;", 1),
+    ("php", "$country = $session?->account?->country;", 0),
+    ("php", "$user?->save();", 0),
+    ("php", "function f(?string $name, ?int &$n, ?Foo ...$rest) {}", 0),
+    ("php", "function g(?\\App\\Logger $log = null) {}", 0),
+    ("php", "private readonly ?LoggerInterface $logger;", 0),
+    ("php", "public static ?self $instance = null;", 0),
+    ("php", "const ?string NAME = null;", 0),
+    ("php", "function h(): ?string {}", 0),
+    ("php", "public function make() :?static;", 0),
+    ("php", "$f = fn(?array $rows): ?int => null;", 0),
+    ("php", "<?php echo 1; ?>\n<?= $x ?>", 0),
+    ("php", "$v = $ok ? $a : $b;", 1),
+    ("php", "$v = $ok?$a:$b;", 1),
+    ("php", "$v = $ok ?FOO : BAR;", 1),
+    ("php", "$v = $ok ? new Foo($x) : null;", 1),
+    ("php", "$v = $name ?: 'anon';", 1),
+    ("php", "$v = $name ?? 'anon';", 1),
+    ("php", "$this->cache ??= [];", 1),
+    ("php", "$v = $session?->name ?? 'anon';", 1),
+    ("php", "function i(?int $n = null): ?int { return $n > 0 ? $n : null; }", 1),
+]
+
+
+@pytest.mark.parametrize("lang,text,expected", ABSENCE_COUNTS)
+def test_branch_safe_navigation_and_nullable_types_are_not_decisions(lang, text, expected):
+    hits = [m.group(0) for m in _rule(lang).finditer(text)]
+    assert len(hits) == expected, f"{lang}: expected {expected} hits, got {hits!r}"
+
 
 # The typescript mirror: type keywords are not runtime guards (safety side).
 TS_SAFETY_POSITIVES = ["try {", "catch (e) {", "finally {", "x ?? y", "satisfies Config"]
@@ -261,7 +323,12 @@ PAYLOADS = [
     "PERFORM " * 20000,
     "[" * 60000,
     "?" * 80000,
+    "? " * 40000 + ">",
+    "?" + "\t" * 100000 + "extends",
     "\t" * 50000 + "when",
+    "?A" * 40000,
+    "?" + "A" * 100000,
+    "?A" + " " * 100000 + "$",
 ]
 
 

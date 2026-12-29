@@ -1,3 +1,6 @@
+---
+description: "Snapshot generated 2026-08-30 against `main` (branch `fix/html-audit-nonexec-script-type`)."
+---
 # HTML — Structural Signature Coverage
 
 Snapshot generated 2026-08-30 against `main` (branch `fix/html-audit-nonexec-script-type`).
@@ -67,7 +70,7 @@ quotes since PR [#801](https://github.com/squid-protocol/gitgalaxy/pull/801) (se
 | `ui_framework` | Presentational inline tags (`b i u strong em mark small del ins sub sup`) and Tailwind/Bootstrap utility-class density inside a `class=` value (`flex`, `grid`, `absolute`, `relative`, `block`, `inline-block`, `container`, `row`, `col-N`, `justify-center`, `items-center`, `w-full`, `h-full`) |
 | `closures` | `<template shadowrootmode="…">` / `<template shadowroot="…">` — declarative Shadow DOM encapsulation |
 | `globals` | `None` — see §4 |
-| `decorators` | Directive-based logic mutation — bare boolean `hidden`/`inert`, the `class`/`style`/`tabindex`/`draggable`/`spellcheck`/`dir`/`lang`/`translate` attributes, and HTMX `hx-*` / Alpine `x-*` / Vue `v-*` directive attributes |
+| `decorators` | Framework directives with a value: `hx-*` / `data-hx-*` (HTMX), `x-*` (Alpine), `v-*` (Vue) |
 | `generics` | `<slot …>` with attributes — parameterized component-slot projection |
 | `comprehensions` | Declarative iteration — Vue `v-for`, Angular `ng-repeat` and `*ngFor`, Alpine `x-for`, Jinja/Twig `{% for %}`, Handlebars `{{#each}}` |
 | `scientific` | MathML (`math mfrac mi mo`) and SVG geometry (`svg canvas path circle rect polygon polyline`) elements, plus an SVG path-data `d="M…"` attribute |
@@ -147,7 +150,8 @@ behaviors are, however, deliberately documented in the test suite rather than fi
    (comments/strings) are very hard for naive regex"* — an explicit acknowledgement of this gap
    (recurring bug class 3: string/comment lookalikes). In the other direction, `dead_code` and
    `macros` are *supposed* to match inside `<!-- -->` — that is their entire purpose.
-2. **`dead_code` / `macros` were authored against un-stripped raw text.**
+2. **`dead_code` / `macros` were authored against un-stripped raw text.** (`macros` now also counts SSI
+   directives on the raw text via `raw_directive_rules`, #9556, so a stripped comment still counts.)
    `test_html_dead_code_and_macros_rely_on_unstripped_comments` documents that both rules search
    for the literal `<!--` prefix directly against raw source and cites [#733](https://github.com/squid-protocol/gitgalaxy/issues/733)
    (html was mistagged `line_exclusive`, so `<!-- -->` comments were never stripped). #733 has

@@ -13,7 +13,7 @@ every edited corpus language in one place.
 
     A site that explicitly destroys state or releases a held resource --
     a deallocation or finalization call, a handle or connection close,
-    removal of an entry from a live container or of external state the
+    removal of external state the
     program owns, or the opener of a guaranteed-teardown region -- in
     call or statement form.
 
@@ -56,7 +56,7 @@ import pytest
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _strict_harness import assert_redos_immune  # type: ignore
+from _strict_harness import assert_redos_immune_all  # type: ignore
 
 
 def _rule(lang, signal="cleanup"):
@@ -100,7 +100,7 @@ CASES = {
     ),
     "scala": (
         ["close(channel.id)", "receive.close()", "} finally {", "bracket"],
-        ['def close(): Unit = {', 'error(s"session close with correlation")'],
+        ["def close(): Unit = {", 'error(s"session close with correlation")'],
     ),
     "typescript": (
         ["conn.close();", "subscription.dispose();", "clearTimeout(id);"],
@@ -137,7 +137,13 @@ CASES = {
         ["(call-port-handler close-port who port)", "(set-who! close-port", "close-port"],
     ),
     "matlab": (
-        ["clear ALLEEG;", "delete(EEGMENU(end));", "close; error('ABORT');", "onCleanup(conn);", "if x, fclose(fid); end"],
+        [
+            "clear ALLEEG;",
+            "delete(EEGMENU(end));",
+            "close; error('ABORT');",
+            "onCleanup(conn);",
+            "if x, fclose(fid); end",
+        ],
         ["x = close_price + 1", "disp('use clear when done')"],
     ),
     # --- C4: configuring the reclaimer is not reclaiming ---------------------------
@@ -205,7 +211,5 @@ def test_cleanup_contract_redos_sweep():
         "\t" * 200 + "rm -f " + "y" * 50000,
         "-" * 50000 + "CLOSE",
     ]
-    for lang in sorted(CASES):
-        rule = _rule(lang)
-        for payload in payloads:
-            assert_redos_immune(rule, payload, timeout_sec=3.0)
+    # #5166: one child process for the whole sweep, not one per (language, payload)
+    assert_redos_immune_all(((_rule(lang), payload) for lang in sorted(CASES) for payload in payloads), timeout_sec=3.0)

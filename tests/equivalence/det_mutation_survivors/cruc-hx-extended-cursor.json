@@ -1,0 +1,3948 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "cruc-hx-extended-cursor",
+ "survivors": [
+  {
+   "id": "32de5b212f",
+   "op": "CON",
+   "line": 34,
+   "before": "private static final int GOTO = 1 << 20;",
+   "after": "private static final int GOTO = 1 << 21;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatcher plumbing the port's own control flow settles: GOTO is only ORed onto a paragraph index, tested and cleared as one flag bit, and the changed bit stays above every paragraph index with no other constant in those bits, so the relocated flag behaves identically (survivor_attack.py facts: goto-flag-bit)",
+   "tried": [
+    "goto-flag-bit"
+   ]
+  },
+  {
+   "id": "8daaa75e33",
+   "op": "CON",
+   "line": 34,
+   "before": "private static final int GOTO = 1 << 20;",
+   "after": "private static final int GOTO = 2 << 20;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatcher plumbing the port's own control flow settles: GOTO is only ORed onto a paragraph index, tested and cleared as one flag bit, and the changed bit stays above every paragraph index with no other constant in those bits, so the relocated flag behaves identically (survivor_attack.py facts: goto-flag-bit)",
+   "tried": [
+    "goto-flag-bit"
+   ]
+  },
+  {
+   "id": "478d66b5e1",
+   "op": "LIT",
+   "line": 35,
+   "before": "public static final String COBOLRT_VERSION = \"0.1.0\";",
+   "after": "public static final String COBOLRT_VERSION = \"X.1.0\";",
+   "verdict": "equivalent",
+   "reason": "COBOLRT_VERSION is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "59c2b542d0",
+   "op": "LIT",
+   "line": 37,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"IBM037\");",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"XBM037\");",
+   "verdict": "equivalent",
+   "reason": "PROFILE is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "09d67a8712",
+   "op": "LIT",
+   "line": 42,
+   "before": "\"GRXwQFBgyEzBYfH4gAKCAP//APHy8/T19vcA8fL0TcnR2Nld6Gw=\"));",
+   "after": "\"XRXwQFBgyEzBYfH4gAKCAP//APHy8/T19vcA8fL0TcnR2Nld6Gw=\"));",
+   "verdict": "equivalent",
+   "reason": "image byte(s) [0] of s_DFHBMSCA lie in no item the program names",
+   "tried": [
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink",
+    "inert-image"
+   ]
+  },
+  {
+   "id": "fbd3c8e70e",
+   "op": "LIT",
+   "line": 43,
+   "before": "\"ICAgICAgICAgICAgAAAgICAgICAgICAAACAgICAgICAgICAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAgICAgAAAgICAgICAgICAAACAgICAgICAgICAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "image byte 0 of HXM2I is the TIOA prefix: every path starts by LOW-VALUES over the whole record before any read, so the byte is overwritten unread.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "b18de1ab28",
+   "op": "LIT",
+   "line": 44,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"IBM037\", CobolProfile.ZonedataMode.PFD);",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"XBM037\", CobolProfile.ZonedataMode.PFD);",
+   "verdict": "equivalent",
+   "reason": "PROFILE is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "ff235d835b",
+   "op": "LIT",
+   "line": 47,
+   "before": "\"AH1tfubniH9sbmvx8vP09fb3+Pl6e3zBwsPExcbHyMlKS0w=\"));",
+   "after": "\"XH1tfubniH9sbmvx8vP09fb3+Pl6e3zBwsPExcbHyMlKS0w=\"));",
+   "verdict": "equivalent",
+   "reason": "The mutated base64 character is the first byte of the DFHAID image: DFHNULL (X'00'). HXEXT.cbl names only DFHPF5 from DFHAID (IF EIBAID = DFHPF5), so DFHNULL is never read; the other 23 bytes are unchanged.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "2f6c58921e",
+   "op": "LIT",
+   "line": 51,
+   "before": "\"IAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"));",
+   "after": "\"XAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"));",
+   "verdict": "equivalent",
+   "reason": "The mutated character changes byte 0 of the DFHCOMMAREA image. Byte 0 is read by nothing in HXEXT (the program names only WS-CA; DFHCOMMAREA is never referenced), and a task with an area overlays byte 0 with the caller's first byte (EIBCALEN >= 1) while EIBCALEN 0 has no area to carry it back.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "2b6ac12059",
+   "op": "LIT",
+   "line": 53,
+   "before": "\"AAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "after": "\"XAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "verdict": "equivalent",
+   "reason": "image byte 0 of DFHEIBLK is EIBTIME, which runTask stores explicitly from the task clock before the program runs; the image byte is overwritten.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "00c7001f03",
+   "op": "LIT",
+   "line": 55,
+   "before": "\"AAA=\"));",
+   "after": "\"XAA=\"));",
+   "verdict": "equivalent",
+   "reason": "The mutated character changes the initial image of the generated RETURN-CODE item (GG_RETURN_CODE). HXEXT.cbl never names RETURN-CODE, and only runProgram() reads it; a CICS program is entered through runTask(), which neither reads nor returns it.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "8f934c3502",
+   "op": "CON",
+   "line": 65,
+   "before": "private final Field f9_AMOUNTL = Field.binary(s_HXM2I, 23, 4, 0, true, false);",
+   "after": "private final Field f9_AMOUNTL = Field.binary(s_HXM2I, 23, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: map length AMOUNTL: its bytes and the mutant's hold only X'00', spaces or a typed length (under 255: no X'FF' byte), never the cursor's -1 (assumed: a protected BMS field without FSET is never keyed, IBM 3270 inbound data) (the line is `private final Field f9_AMOUNTL = Field.binary(s_HXM2I, 23, 4, 0, true, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "95eb7e1867",
+   "op": "CON",
+   "line": 65,
+   "before": "private final Field f3_ACCTL = Field.binary(s_HXM2I, 12, 4, 0, true, false);",
+   "after": "private final Field f3_ACCTL = Field.binary(s_HXM2I, 12, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "ACCTL scale 0 to 1: the field is stored and read through the same Field, so the scale cancels; it only narrows the range to 999, and ACCTL holds -1 or at most the 6-byte ACCTI length. Wide, short, empty and 1000-byte inputs survived on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "404729433d",
+   "op": "CON",
+   "line": 82,
+   "before": "private final Field f12_AMOUNTA = Field.alphanumeric(s_HXM2I, 25, 1, false);",
+   "after": "private final Field f12_AMOUNTA = Field.alphanumeric(s_HXM2I, 26, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Map attribute AMOUNTA: the mutant reads byte 26 instead of byte 25. HXEXT writes neither this byte nor the next, and every SEND MAP follows MOVE LOW-VALUES TO HXM2O or a RECEIVE MAP into a LOW-VALUES area, so both are X'00' (IBM SEND MAP: absent). An ERASE EOF flag (X'80') after a RECEIVE is ignored on output, as X'00' is.",
+   "tried": [
+    "plain-clear-nothing-sent",
+    "plain-enter-nothing-sent",
+    "plain-pa1-nothing-sent"
+   ]
+  },
+  {
+   "id": "ca18b700a0",
+   "op": "CON",
+   "line": 66,
+   "before": "private final Field f12_AMOUNTA = Field.alphanumeric(s_HXM2I, 25, 1, false);",
+   "after": "private final Field f12_AMOUNTA = Field.alphanumeric(s_HXM2I, 25, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: map attribute AMOUNTA: SEND MAP reads its first byte only, and the mutant keeps it (the line is `private final Field f12_AMOUNTA = Field.alphanumeric(s_HXM2I, 25, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "055a14c89f",
+   "op": "CON",
+   "line": 68,
+   "before": "private final Field f15_MSGL = Field.binary(s_HXM2I, 35, 4, 0, true, false);",
+   "after": "private final Field f15_MSGL = Field.binary(s_HXM2I, 35, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "f15_MSGL is only stored as a text length and read as == -1, which no scale makes true",
+   "tried": [
+    "map-length-scale"
+   ]
+  },
+  {
+   "id": "04a365dcc8",
+   "op": "CON",
+   "line": 75,
+   "before": "private final Field f28_AMOUNTC = Field.alphanumeric(s_HXM2I, 26, 1, false);",
+   "after": "private final Field f28_AMOUNTC = Field.alphanumeric(s_HXM2I, 26, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: map attribute AMOUNTC: SEND MAP reads its first byte only, and the mutant keeps it (the line is `private final Field f28_AMOUNTC = Field.alphanumeric(s_HXM2I, 26, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "818588a0b5",
+   "op": "CON",
+   "line": 91,
+   "before": "private final Field f28_AMOUNTC = Field.alphanumeric(s_HXM2I, 26, 1, false);",
+   "after": "private final Field f28_AMOUNTC = Field.alphanumeric(s_HXM2I, 27, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Map attribute AMOUNTC: the mutant reads byte 27 instead of byte 26. HXEXT writes neither this byte nor the next, and every SEND MAP follows MOVE LOW-VALUES TO HXM2O or a RECEIVE MAP into a LOW-VALUES area, so both are X'00' (IBM SEND MAP: absent). An ERASE EOF flag (X'80') after a RECEIVE is ignored on output, as X'00' is.",
+   "tried": [
+    "plain-clear-nothing-sent",
+    "plain-enter-nothing-sent",
+    "plain-pa1-nothing-sent"
+   ]
+  },
+  {
+   "id": "ba06bb0951",
+   "op": "CON",
+   "line": 75,
+   "before": "private final Field f24_ACCTC = Field.alphanumeric(s_HXM2I, 15, 1, false);",
+   "after": "private final Field f24_ACCTC = Field.alphanumeric(s_HXM2I, 15, 2, false);",
+   "verdict": "equivalent",
+   "reason": "ACCTC length 1 to 2: the extra byte is ACCTH, which the only path that moves ACCTC (RED) overwrites with BLINK on the next statement.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "f383923fce",
+   "op": "CON",
+   "line": 76,
+   "before": "private final Field f29_AMOUNTH = Field.alphanumeric(s_HXM2I, 27, 1, false);",
+   "after": "private final Field f29_AMOUNTH = Field.alphanumeric(s_HXM2I, 27, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: map attribute AMOUNTH: SEND MAP reads its first byte only, and the mutant keeps it (the line is `private final Field f29_AMOUNTH = Field.alphanumeric(s_HXM2I, 27, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8fc91e8128",
+   "op": "CON",
+   "line": 78,
+   "before": "private final Field f32_MSGC = Field.alphanumeric(s_HXM2I, 38, 1, false);",
+   "after": "private final Field f32_MSGC = Field.alphanumeric(s_HXM2I, 38, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: map attribute MSGC: SEND MAP reads its first byte only, and the mutant keeps it (the line is `private final Field f32_MSGC = Field.alphanumeric(s_HXM2I, 38, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "97ce4de299",
+   "op": "CON",
+   "line": 94,
+   "before": "private final Field f32_MSGC = Field.alphanumeric(s_HXM2I, 38, 1, false);",
+   "after": "private final Field f32_MSGC = Field.alphanumeric(s_HXM2I, 39, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Map attribute MSGC: the mutant reads byte 39 instead of byte 38. HXEXT writes neither this byte nor the next, and every SEND MAP follows MOVE LOW-VALUES TO HXM2O or a RECEIVE MAP into a LOW-VALUES area, so both are X'00' (IBM SEND MAP: absent). An ERASE EOF flag (X'80') after a RECEIVE is ignored on output, as X'00' is.",
+   "tried": [
+    "plain-clear-nothing-sent",
+    "plain-enter-nothing-sent",
+    "plain-pa1-nothing-sent"
+   ]
+  },
+  {
+   "id": "55d89da485",
+   "op": "CON",
+   "line": 79,
+   "before": "private final Field f33_MSGH = Field.alphanumeric(s_HXM2I, 39, 1, false);",
+   "after": "private final Field f33_MSGH = Field.alphanumeric(s_HXM2I, 39, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: map attribute MSGH: SEND MAP reads its first byte only, and the mutant keeps it (the line is `private final Field f33_MSGH = Field.alphanumeric(s_HXM2I, 39, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d73d2473dc",
+   "op": "CON",
+   "line": 81,
+   "before": "private final Field f39_DFHBMUNP = Field.alphanumeric(s_DFHBMSCA, 3, 1, false);",
+   "after": "private final Field f39_DFHBMUNP = Field.alphanumeric(s_DFHBMSCA, 3, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: truncated: DFHBMUNP is only ever moved whole into alphanumeric items of at most 1 bytes, so its 1 or 2 bytes give them the same leading bytes (the line is `private final Field f39_DFHBMUNP = Field.alphanumeric(s_DFHBMSCA, 3, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "6f6b55ee0c",
+   "op": "CON",
+   "line": 82,
+   "before": "private final Field f56_DFHRED = Field.alphanumeric(s_DFHBMSCA, 20, 1, false);",
+   "after": "private final Field f56_DFHRED = Field.alphanumeric(s_DFHBMSCA, 20, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: truncated: DFHRED is only ever moved whole into alphanumeric items of at most 1 bytes, so its 1 or 2 bytes give them the same leading bytes (the line is `private final Field f56_DFHRED = Field.alphanumeric(s_DFHBMSCA, 20, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "617cb8940d",
+   "op": "CON",
+   "line": 83,
+   "before": "private final Field f63_DFHBLINK = Field.alphanumeric(s_DFHBMSCA, 27, 1, false);",
+   "after": "private final Field f63_DFHBLINK = Field.alphanumeric(s_DFHBMSCA, 27, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: truncated: DFHBLINK is only ever moved whole into alphanumeric items of at most 1 bytes, so its 1 or 2 bytes give them the same leading bytes (the line is `private final Field f63_DFHBLINK = Field.alphanumeric(s_DFHBMSCA, 27, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "1618199972",
+   "op": "CON",
+   "line": 84,
+   "before": "private final Field f67_DFHUNIMD = Field.alphanumeric(s_DFHBMSCA, 31, 1, false);",
+   "after": "private final Field f67_DFHUNIMD = Field.alphanumeric(s_DFHBMSCA, 31, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: truncated: DFHUNIMD is only ever moved whole into alphanumeric items of at most 1 bytes, so its 1 or 2 bytes give them the same leading bytes (the line is `private final Field f67_DFHUNIMD = Field.alphanumeric(s_DFHBMSCA, 31, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "b5986de83c",
+   "op": "CON",
+   "line": 85,
+   "before": "private final Field f75_DFHNULL = Field.alphanumeric(s_DFHAID, 0, 1, false);",
+   "after": "private final Field f75_DFHNULL = Field.alphanumeric(s_DFHAID, 1, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHNULL at (1, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f75_DFHNULL = Field.alphanumeric(s_DFHAID, 0, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "e7aa823d83",
+   "op": "CON",
+   "line": 85,
+   "before": "private final Field f75_DFHNULL = Field.alphanumeric(s_DFHAID, 0, 1, false);",
+   "after": "private final Field f75_DFHNULL = Field.alphanumeric(s_DFHAID, 0, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHNULL at (0, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f75_DFHNULL = Field.alphanumeric(s_DFHAID, 0, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "44ddbdb984",
+   "op": "CON",
+   "line": 86,
+   "before": "private final Field f76_DFHENTER = Field.alphanumeric(s_DFHAID, 1, 1, false);",
+   "after": "private final Field f76_DFHENTER = Field.alphanumeric(s_DFHAID, 2, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHENTER at (2, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f76_DFHENTER = Field.alphanumeric(s_DFHAID, 1, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "fd442c6000",
+   "op": "CON",
+   "line": 86,
+   "before": "private final Field f76_DFHENTER = Field.alphanumeric(s_DFHAID, 1, 1, false);",
+   "after": "private final Field f76_DFHENTER = Field.alphanumeric(s_DFHAID, 1, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHENTER at (1, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f76_DFHENTER = Field.alphanumeric(s_DFHAID, 1, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "7b9d860212",
+   "op": "CON",
+   "line": 87,
+   "before": "private final Field f77_DFHCLEAR = Field.alphanumeric(s_DFHAID, 2, 1, false);",
+   "after": "private final Field f77_DFHCLEAR = Field.alphanumeric(s_DFHAID, 3, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHCLEAR at (3, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f77_DFHCLEAR = Field.alphanumeric(s_DFHAID, 2, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "9ab3a851af",
+   "op": "CON",
+   "line": 87,
+   "before": "private final Field f77_DFHCLEAR = Field.alphanumeric(s_DFHAID, 2, 1, false);",
+   "after": "private final Field f77_DFHCLEAR = Field.alphanumeric(s_DFHAID, 2, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHCLEAR at (2, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f77_DFHCLEAR = Field.alphanumeric(s_DFHAID, 2, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "23fc231652",
+   "op": "CON",
+   "line": 88,
+   "before": "private final Field f78_DFHPEN = Field.alphanumeric(s_DFHAID, 3, 1, false);",
+   "after": "private final Field f78_DFHPEN = Field.alphanumeric(s_DFHAID, 3, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPEN at (3, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f78_DFHPEN = Field.alphanumeric(s_DFHAID, 3, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "db90b3567b",
+   "op": "CON",
+   "line": 88,
+   "before": "private final Field f78_DFHPEN = Field.alphanumeric(s_DFHAID, 3, 1, false);",
+   "after": "private final Field f78_DFHPEN = Field.alphanumeric(s_DFHAID, 4, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPEN at (4, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f78_DFHPEN = Field.alphanumeric(s_DFHAID, 3, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "0c1d137f7b",
+   "op": "CON",
+   "line": 89,
+   "before": "private final Field f79_DFHOPID = Field.alphanumeric(s_DFHAID, 4, 1, false);",
+   "after": "private final Field f79_DFHOPID = Field.alphanumeric(s_DFHAID, 4, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHOPID at (4, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f79_DFHOPID = Field.alphanumeric(s_DFHAID, 4, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "ea8d0b255b",
+   "op": "CON",
+   "line": 89,
+   "before": "private final Field f79_DFHOPID = Field.alphanumeric(s_DFHAID, 4, 1, false);",
+   "after": "private final Field f79_DFHOPID = Field.alphanumeric(s_DFHAID, 5, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHOPID at (5, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f79_DFHOPID = Field.alphanumeric(s_DFHAID, 4, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8f228c5f61",
+   "op": "CON",
+   "line": 90,
+   "before": "private final Field f80_DFHMSRE = Field.alphanumeric(s_DFHAID, 5, 1, false);",
+   "after": "private final Field f80_DFHMSRE = Field.alphanumeric(s_DFHAID, 5, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHMSRE at (5, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f80_DFHMSRE = Field.alphanumeric(s_DFHAID, 5, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "a9c2c8995a",
+   "op": "CON",
+   "line": 90,
+   "before": "private final Field f80_DFHMSRE = Field.alphanumeric(s_DFHAID, 5, 1, false);",
+   "after": "private final Field f80_DFHMSRE = Field.alphanumeric(s_DFHAID, 6, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHMSRE at (6, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f80_DFHMSRE = Field.alphanumeric(s_DFHAID, 5, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "6522a5d01e",
+   "op": "CON",
+   "line": 91,
+   "before": "private final Field f81_DFHSTRF = Field.alphanumeric(s_DFHAID, 6, 1, false);",
+   "after": "private final Field f81_DFHSTRF = Field.alphanumeric(s_DFHAID, 7, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHSTRF at (7, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f81_DFHSTRF = Field.alphanumeric(s_DFHAID, 6, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "fa83114eb5",
+   "op": "CON",
+   "line": 91,
+   "before": "private final Field f81_DFHSTRF = Field.alphanumeric(s_DFHAID, 6, 1, false);",
+   "after": "private final Field f81_DFHSTRF = Field.alphanumeric(s_DFHAID, 6, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHSTRF at (6, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f81_DFHSTRF = Field.alphanumeric(s_DFHAID, 6, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "16897ef95b",
+   "op": "CON",
+   "line": 92,
+   "before": "private final Field f82_DFHTRIG = Field.alphanumeric(s_DFHAID, 7, 1, false);",
+   "after": "private final Field f82_DFHTRIG = Field.alphanumeric(s_DFHAID, 7, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHTRIG at (7, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f82_DFHTRIG = Field.alphanumeric(s_DFHAID, 7, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "16ffe1d331",
+   "op": "CON",
+   "line": 92,
+   "before": "private final Field f82_DFHTRIG = Field.alphanumeric(s_DFHAID, 7, 1, false);",
+   "after": "private final Field f82_DFHTRIG = Field.alphanumeric(s_DFHAID, 8, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHTRIG at (8, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f82_DFHTRIG = Field.alphanumeric(s_DFHAID, 7, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "da72bd46b1",
+   "op": "CON",
+   "line": 93,
+   "before": "private final Field f83_DFHPA1 = Field.alphanumeric(s_DFHAID, 8, 1, false);",
+   "after": "private final Field f83_DFHPA1 = Field.alphanumeric(s_DFHAID, 9, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPA1 at (9, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f83_DFHPA1 = Field.alphanumeric(s_DFHAID, 8, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "e30d0d18f5",
+   "op": "CON",
+   "line": 93,
+   "before": "private final Field f83_DFHPA1 = Field.alphanumeric(s_DFHAID, 8, 1, false);",
+   "after": "private final Field f83_DFHPA1 = Field.alphanumeric(s_DFHAID, 8, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPA1 at (8, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f83_DFHPA1 = Field.alphanumeric(s_DFHAID, 8, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "2f4af1fd9f",
+   "op": "CON",
+   "line": 94,
+   "before": "private final Field f84_DFHPA2 = Field.alphanumeric(s_DFHAID, 9, 1, false);",
+   "after": "private final Field f84_DFHPA2 = Field.alphanumeric(s_DFHAID, 10, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPA2 at (10, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f84_DFHPA2 = Field.alphanumeric(s_DFHAID, 9, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "aef0e34fdd",
+   "op": "CON",
+   "line": 94,
+   "before": "private final Field f84_DFHPA2 = Field.alphanumeric(s_DFHAID, 9, 1, false);",
+   "after": "private final Field f84_DFHPA2 = Field.alphanumeric(s_DFHAID, 9, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPA2 at (9, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f84_DFHPA2 = Field.alphanumeric(s_DFHAID, 9, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "091efaf644",
+   "op": "CON",
+   "line": 95,
+   "before": "private final Field f85_DFHPA3 = Field.alphanumeric(s_DFHAID, 10, 1, false);",
+   "after": "private final Field f85_DFHPA3 = Field.alphanumeric(s_DFHAID, 10, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPA3 at (10, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f85_DFHPA3 = Field.alphanumeric(s_DFHAID, 10, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "b7c544df38",
+   "op": "CON",
+   "line": 95,
+   "before": "private final Field f85_DFHPA3 = Field.alphanumeric(s_DFHAID, 10, 1, false);",
+   "after": "private final Field f85_DFHPA3 = Field.alphanumeric(s_DFHAID, 11, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPA3 at (11, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f85_DFHPA3 = Field.alphanumeric(s_DFHAID, 10, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "84bb6b0b1c",
+   "op": "CON",
+   "line": 96,
+   "before": "private final Field f86_DFHPF1 = Field.alphanumeric(s_DFHAID, 11, 1, false);",
+   "after": "private final Field f86_DFHPF1 = Field.alphanumeric(s_DFHAID, 12, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF1 at (12, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f86_DFHPF1 = Field.alphanumeric(s_DFHAID, 11, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "94988e29ce",
+   "op": "CON",
+   "line": 96,
+   "before": "private final Field f86_DFHPF1 = Field.alphanumeric(s_DFHAID, 11, 1, false);",
+   "after": "private final Field f86_DFHPF1 = Field.alphanumeric(s_DFHAID, 11, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF1 at (11, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f86_DFHPF1 = Field.alphanumeric(s_DFHAID, 11, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "c150792b7c",
+   "op": "CON",
+   "line": 97,
+   "before": "private final Field f87_DFHPF2 = Field.alphanumeric(s_DFHAID, 12, 1, false);",
+   "after": "private final Field f87_DFHPF2 = Field.alphanumeric(s_DFHAID, 13, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF2 at (13, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f87_DFHPF2 = Field.alphanumeric(s_DFHAID, 12, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d77d8ff73d",
+   "op": "CON",
+   "line": 97,
+   "before": "private final Field f87_DFHPF2 = Field.alphanumeric(s_DFHAID, 12, 1, false);",
+   "after": "private final Field f87_DFHPF2 = Field.alphanumeric(s_DFHAID, 12, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF2 at (12, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f87_DFHPF2 = Field.alphanumeric(s_DFHAID, 12, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "212b0a3218",
+   "op": "CON",
+   "line": 98,
+   "before": "private final Field f88_DFHPF3 = Field.alphanumeric(s_DFHAID, 13, 1, false);",
+   "after": "private final Field f88_DFHPF3 = Field.alphanumeric(s_DFHAID, 14, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF3 at (14, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f88_DFHPF3 = Field.alphanumeric(s_DFHAID, 13, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "53189acce0",
+   "op": "CON",
+   "line": 98,
+   "before": "private final Field f88_DFHPF3 = Field.alphanumeric(s_DFHAID, 13, 1, false);",
+   "after": "private final Field f88_DFHPF3 = Field.alphanumeric(s_DFHAID, 13, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF3 at (13, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f88_DFHPF3 = Field.alphanumeric(s_DFHAID, 13, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "2d89453369",
+   "op": "CON",
+   "line": 99,
+   "before": "private final Field f89_DFHPF4 = Field.alphanumeric(s_DFHAID, 14, 1, false);",
+   "after": "private final Field f89_DFHPF4 = Field.alphanumeric(s_DFHAID, 15, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF4 at (15, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f89_DFHPF4 = Field.alphanumeric(s_DFHAID, 14, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8271c5153a",
+   "op": "CON",
+   "line": 99,
+   "before": "private final Field f89_DFHPF4 = Field.alphanumeric(s_DFHAID, 14, 1, false);",
+   "after": "private final Field f89_DFHPF4 = Field.alphanumeric(s_DFHAID, 14, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF4 at (14, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f89_DFHPF4 = Field.alphanumeric(s_DFHAID, 14, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "73a686d0e5",
+   "op": "CON",
+   "line": 100,
+   "before": "private final Field f90_DFHPF5 = Field.alphanumeric(s_DFHAID, 15, 1, false);",
+   "after": "private final Field f90_DFHPF5 = Field.alphanumeric(s_DFHAID, 16, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF5 at (16, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f90_DFHPF5 = Field.alphanumeric(s_DFHAID, 15, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "08a086fb64",
+   "op": "CON",
+   "line": 101,
+   "before": "private final Field f91_DFHPF6 = Field.alphanumeric(s_DFHAID, 16, 1, false);",
+   "after": "private final Field f91_DFHPF6 = Field.alphanumeric(s_DFHAID, 17, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF6 at (17, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f91_DFHPF6 = Field.alphanumeric(s_DFHAID, 16, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "693960fbe4",
+   "op": "CON",
+   "line": 102,
+   "before": "private final Field f92_DFHPF7 = Field.alphanumeric(s_DFHAID, 17, 1, false);",
+   "after": "private final Field f92_DFHPF7 = Field.alphanumeric(s_DFHAID, 18, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF7 at (18, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f92_DFHPF7 = Field.alphanumeric(s_DFHAID, 17, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d1ae5c1b0c",
+   "op": "CON",
+   "line": 102,
+   "before": "private final Field f92_DFHPF7 = Field.alphanumeric(s_DFHAID, 17, 1, false);",
+   "after": "private final Field f92_DFHPF7 = Field.alphanumeric(s_DFHAID, 17, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF7 at (17, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f92_DFHPF7 = Field.alphanumeric(s_DFHAID, 17, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "a44028b4e5",
+   "op": "CON",
+   "line": 103,
+   "before": "private final Field f93_DFHPF8 = Field.alphanumeric(s_DFHAID, 18, 1, false);",
+   "after": "private final Field f93_DFHPF8 = Field.alphanumeric(s_DFHAID, 19, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF8 at (19, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f93_DFHPF8 = Field.alphanumeric(s_DFHAID, 18, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d75857a357",
+   "op": "CON",
+   "line": 103,
+   "before": "private final Field f93_DFHPF8 = Field.alphanumeric(s_DFHAID, 18, 1, false);",
+   "after": "private final Field f93_DFHPF8 = Field.alphanumeric(s_DFHAID, 18, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF8 at (18, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f93_DFHPF8 = Field.alphanumeric(s_DFHAID, 18, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "2225cd828d",
+   "op": "CON",
+   "line": 104,
+   "before": "private final Field f94_DFHPF9 = Field.alphanumeric(s_DFHAID, 19, 1, false);",
+   "after": "private final Field f94_DFHPF9 = Field.alphanumeric(s_DFHAID, 20, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF9 at (20, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f94_DFHPF9 = Field.alphanumeric(s_DFHAID, 19, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "6d6ae73039",
+   "op": "CON",
+   "line": 104,
+   "before": "private final Field f94_DFHPF9 = Field.alphanumeric(s_DFHAID, 19, 1, false);",
+   "after": "private final Field f94_DFHPF9 = Field.alphanumeric(s_DFHAID, 19, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF9 at (19, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f94_DFHPF9 = Field.alphanumeric(s_DFHAID, 19, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d85c893d8a",
+   "op": "CON",
+   "line": 104,
+   "before": "private final Field f91_DFHPF6 = Field.alphanumeric(s_DFHAID, 16, 1, false);",
+   "after": "private final Field f91_DFHPF6 = Field.alphanumeric(s_DFHAID, 16, 2, false);",
+   "verdict": "equivalent",
+   "reason": "DFHPF6 is read only by the AID switch, which MOVEs it into the 1-byte EIBAID, so a second byte is truncated away; a PF6 input survived on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "0b523be669",
+   "op": "CON",
+   "line": 105,
+   "before": "private final Field f95_DFHPF10 = Field.alphanumeric(s_DFHAID, 20, 1, false);",
+   "after": "private final Field f95_DFHPF10 = Field.alphanumeric(s_DFHAID, 21, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF10 at (21, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f95_DFHPF10 = Field.alphanumeric(s_DFHAID, 20, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "52ed80ed9b",
+   "op": "CON",
+   "line": 105,
+   "before": "private final Field f95_DFHPF10 = Field.alphanumeric(s_DFHAID, 20, 1, false);",
+   "after": "private final Field f95_DFHPF10 = Field.alphanumeric(s_DFHAID, 20, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF10 at (20, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f95_DFHPF10 = Field.alphanumeric(s_DFHAID, 20, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "0910452d5a",
+   "op": "CON",
+   "line": 106,
+   "before": "private final Field f96_DFHPF11 = Field.alphanumeric(s_DFHAID, 21, 1, false);",
+   "after": "private final Field f96_DFHPF11 = Field.alphanumeric(s_DFHAID, 21, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF11 at (21, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f96_DFHPF11 = Field.alphanumeric(s_DFHAID, 21, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "e7e039ebe9",
+   "op": "CON",
+   "line": 106,
+   "before": "private final Field f96_DFHPF11 = Field.alphanumeric(s_DFHAID, 21, 1, false);",
+   "after": "private final Field f96_DFHPF11 = Field.alphanumeric(s_DFHAID, 22, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF11 at (22, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f96_DFHPF11 = Field.alphanumeric(s_DFHAID, 21, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "355c5feef1",
+   "op": "CON",
+   "line": 107,
+   "before": "private final Field f97_DFHPF12 = Field.alphanumeric(s_DFHAID, 22, 1, false);",
+   "after": "private final Field f97_DFHPF12 = Field.alphanumeric(s_DFHAID, 22, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF12 at (22, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f97_DFHPF12 = Field.alphanumeric(s_DFHAID, 22, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d4ce28d71a",
+   "op": "CON",
+   "line": 107,
+   "before": "private final Field f97_DFHPF12 = Field.alphanumeric(s_DFHAID, 22, 1, false);",
+   "after": "private final Field f97_DFHPF12 = Field.alphanumeric(s_DFHAID, 23, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF12 at (23, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f97_DFHPF12 = Field.alphanumeric(s_DFHAID, 22, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "60ab21b48a",
+   "op": "CON",
+   "line": 108,
+   "before": "private final Field f98_DFHPF13 = Field.alphanumeric(s_DFHAID, 23, 1, false);",
+   "after": "private final Field f98_DFHPF13 = Field.alphanumeric(s_DFHAID, 24, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF13 at (24, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f98_DFHPF13 = Field.alphanumeric(s_DFHAID, 23, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "687c81ddb2",
+   "op": "CON",
+   "line": 108,
+   "before": "private final Field f98_DFHPF13 = Field.alphanumeric(s_DFHAID, 23, 1, false);",
+   "after": "private final Field f98_DFHPF13 = Field.alphanumeric(s_DFHAID, 23, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF13 at (23, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f98_DFHPF13 = Field.alphanumeric(s_DFHAID, 23, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8eb3d6f2b2",
+   "op": "CON",
+   "line": 109,
+   "before": "private final Field f99_DFHPF14 = Field.alphanumeric(s_DFHAID, 24, 1, false);",
+   "after": "private final Field f99_DFHPF14 = Field.alphanumeric(s_DFHAID, 25, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF14 at (25, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f99_DFHPF14 = Field.alphanumeric(s_DFHAID, 24, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "ce113d4211",
+   "op": "CON",
+   "line": 109,
+   "before": "private final Field f99_DFHPF14 = Field.alphanumeric(s_DFHAID, 24, 1, false);",
+   "after": "private final Field f99_DFHPF14 = Field.alphanumeric(s_DFHAID, 24, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF14 at (24, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f99_DFHPF14 = Field.alphanumeric(s_DFHAID, 24, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "5336c35728",
+   "op": "CON",
+   "line": 110,
+   "before": "private final Field f100_DFHPF15 = Field.alphanumeric(s_DFHAID, 25, 1, false);",
+   "after": "private final Field f100_DFHPF15 = Field.alphanumeric(s_DFHAID, 25, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF15 at (25, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f100_DFHPF15 = Field.alphanumeric(s_DFHAID, 25, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "c4546e8353",
+   "op": "CON",
+   "line": 110,
+   "before": "private final Field f100_DFHPF15 = Field.alphanumeric(s_DFHAID, 25, 1, false);",
+   "after": "private final Field f100_DFHPF15 = Field.alphanumeric(s_DFHAID, 26, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF15 at (26, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f100_DFHPF15 = Field.alphanumeric(s_DFHAID, 25, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8f21a041c9",
+   "op": "CON",
+   "line": 111,
+   "before": "private final Field f101_DFHPF16 = Field.alphanumeric(s_DFHAID, 26, 1, false);",
+   "after": "private final Field f101_DFHPF16 = Field.alphanumeric(s_DFHAID, 26, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF16 at (26, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f101_DFHPF16 = Field.alphanumeric(s_DFHAID, 26, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "e04329c3ce",
+   "op": "CON",
+   "line": 111,
+   "before": "private final Field f101_DFHPF16 = Field.alphanumeric(s_DFHAID, 26, 1, false);",
+   "after": "private final Field f101_DFHPF16 = Field.alphanumeric(s_DFHAID, 27, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF16 at (27, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f101_DFHPF16 = Field.alphanumeric(s_DFHAID, 26, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "84c2612d49",
+   "op": "CON",
+   "line": 112,
+   "before": "private final Field f102_DFHPF17 = Field.alphanumeric(s_DFHAID, 27, 1, false);",
+   "after": "private final Field f102_DFHPF17 = Field.alphanumeric(s_DFHAID, 28, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF17 at (28, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f102_DFHPF17 = Field.alphanumeric(s_DFHAID, 27, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "88f973fce8",
+   "op": "CON",
+   "line": 112,
+   "before": "private final Field f102_DFHPF17 = Field.alphanumeric(s_DFHAID, 27, 1, false);",
+   "after": "private final Field f102_DFHPF17 = Field.alphanumeric(s_DFHAID, 27, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF17 at (27, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f102_DFHPF17 = Field.alphanumeric(s_DFHAID, 27, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "27f3217844",
+   "op": "CON",
+   "line": 113,
+   "before": "private final Field f103_DFHPF18 = Field.alphanumeric(s_DFHAID, 28, 1, false);",
+   "after": "private final Field f103_DFHPF18 = Field.alphanumeric(s_DFHAID, 28, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF18 at (28, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f103_DFHPF18 = Field.alphanumeric(s_DFHAID, 28, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "a0ed122448",
+   "op": "CON",
+   "line": 113,
+   "before": "private final Field f103_DFHPF18 = Field.alphanumeric(s_DFHAID, 28, 1, false);",
+   "after": "private final Field f103_DFHPF18 = Field.alphanumeric(s_DFHAID, 29, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF18 at (29, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f103_DFHPF18 = Field.alphanumeric(s_DFHAID, 28, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "2d37da4207",
+   "op": "CON",
+   "line": 114,
+   "before": "private final Field f104_DFHPF19 = Field.alphanumeric(s_DFHAID, 29, 1, false);",
+   "after": "private final Field f104_DFHPF19 = Field.alphanumeric(s_DFHAID, 30, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF19 at (30, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f104_DFHPF19 = Field.alphanumeric(s_DFHAID, 29, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d7f0f55de7",
+   "op": "CON",
+   "line": 114,
+   "before": "private final Field f104_DFHPF19 = Field.alphanumeric(s_DFHAID, 29, 1, false);",
+   "after": "private final Field f104_DFHPF19 = Field.alphanumeric(s_DFHAID, 29, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF19 at (29, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f104_DFHPF19 = Field.alphanumeric(s_DFHAID, 29, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8537fa35a0",
+   "op": "CON",
+   "line": 115,
+   "before": "private final Field f105_DFHPF20 = Field.alphanumeric(s_DFHAID, 30, 1, false);",
+   "after": "private final Field f105_DFHPF20 = Field.alphanumeric(s_DFHAID, 30, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF20 at (30, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f105_DFHPF20 = Field.alphanumeric(s_DFHAID, 30, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8e5c29a554",
+   "op": "CON",
+   "line": 115,
+   "before": "private final Field f105_DFHPF20 = Field.alphanumeric(s_DFHAID, 30, 1, false);",
+   "after": "private final Field f105_DFHPF20 = Field.alphanumeric(s_DFHAID, 31, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF20 at (31, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f105_DFHPF20 = Field.alphanumeric(s_DFHAID, 30, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "2f48c4f669",
+   "op": "CON",
+   "line": 116,
+   "before": "private final Field f106_DFHPF21 = Field.alphanumeric(s_DFHAID, 31, 1, false);",
+   "after": "private final Field f106_DFHPF21 = Field.alphanumeric(s_DFHAID, 31, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF21 at (31, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f106_DFHPF21 = Field.alphanumeric(s_DFHAID, 31, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "d3c091b2f9",
+   "op": "CON",
+   "line": 116,
+   "before": "private final Field f106_DFHPF21 = Field.alphanumeric(s_DFHAID, 31, 1, false);",
+   "after": "private final Field f106_DFHPF21 = Field.alphanumeric(s_DFHAID, 32, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF21 at (32, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f106_DFHPF21 = Field.alphanumeric(s_DFHAID, 31, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "95c210f8e7",
+   "op": "CON",
+   "line": 117,
+   "before": "private final Field f107_DFHPF22 = Field.alphanumeric(s_DFHAID, 32, 1, false);",
+   "after": "private final Field f107_DFHPF22 = Field.alphanumeric(s_DFHAID, 33, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF22 at (33, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f107_DFHPF22 = Field.alphanumeric(s_DFHAID, 32, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "f5e67169c8",
+   "op": "CON",
+   "line": 117,
+   "before": "private final Field f107_DFHPF22 = Field.alphanumeric(s_DFHAID, 32, 1, false);",
+   "after": "private final Field f107_DFHPF22 = Field.alphanumeric(s_DFHAID, 32, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF22 at (32, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f107_DFHPF22 = Field.alphanumeric(s_DFHAID, 32, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "8d7fa5664b",
+   "op": "CON",
+   "line": 118,
+   "before": "private final Field f108_DFHPF23 = Field.alphanumeric(s_DFHAID, 33, 1, false);",
+   "after": "private final Field f108_DFHPF23 = Field.alphanumeric(s_DFHAID, 34, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF23 at (34, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f108_DFHPF23 = Field.alphanumeric(s_DFHAID, 33, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "c98168e75f",
+   "op": "CON",
+   "line": 118,
+   "before": "private final Field f108_DFHPF23 = Field.alphanumeric(s_DFHAID, 33, 1, false);",
+   "after": "private final Field f108_DFHPF23 = Field.alphanumeric(s_DFHAID, 33, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF23 at (33, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f108_DFHPF23 = Field.alphanumeric(s_DFHAID, 33, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "1280f928f5",
+   "op": "CON",
+   "line": 119,
+   "before": "private final Field f109_DFHPF24 = Field.alphanumeric(s_DFHAID, 34, 1, false);",
+   "after": "private final Field f109_DFHPF24 = Field.alphanumeric(s_DFHAID, 35, 1, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF24 at (35, 1) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f109_DFHPF24 = Field.alphanumeric(s_DFHAID, 34, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "45bd9b7e20",
+   "op": "CON",
+   "line": 119,
+   "before": "private final Field f109_DFHPF24 = Field.alphanumeric(s_DFHAID, 34, 1, false);",
+   "after": "private final Field f109_DFHPF24 = Field.alphanumeric(s_DFHAID, 34, 2, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: DFHAID: every key press matches the same EIBAID comparisons with DFHPF24 at (34, 2) as without (EIBAID is compared only with DFHPF5) (the line is `private final Field f109_DFHPF24 = Field.alphanumeric(s_DFHAID, 34, 1, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "1b37262a21",
+   "op": "CON",
+   "line": 121,
+   "before": "private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTIME or bytes 0-6 of DFHEIBLK (the line is `private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "823a403009",
+   "op": "CON",
+   "line": 121,
+   "before": "private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTIME or bytes 0-7 of DFHEIBLK (the line is `private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "9cdd72b209",
+   "op": "CON",
+   "line": 121,
+   "before": "private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 1, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTIME or bytes 0-7 of DFHEIBLK (the line is `private final Field f114_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "3814579878",
+   "op": "CON",
+   "line": 122,
+   "before": "private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBDATE or bytes 4-10 of DFHEIBLK (the line is `private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "5204df5519",
+   "op": "CON",
+   "line": 122,
+   "before": "private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBDATE or bytes 4-11 of DFHEIBLK (the line is `private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "7082b268c5",
+   "op": "CON",
+   "line": 122,
+   "before": "private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 5, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBDATE or bytes 4-11 of DFHEIBLK (the line is `private final Field f115_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "1eda073afb",
+   "op": "CON",
+   "line": 123,
+   "before": "private final Field f116_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);",
+   "after": "private final Field f116_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 5, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTRNID or bytes 8-12 of DFHEIBLK (the line is `private final Field f116_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "441b82f2fa",
+   "op": "CON",
+   "line": 123,
+   "before": "private final Field f110_WS_CA = Field.alphanumeric(s_WS_CA, 0, 1, false);",
+   "after": "private final Field f110_WS_CA = Field.alphanumeric(s_WS_CA, 0, 2, false);",
+   "verdict": "equivalent",
+   "reason": "WS-CA length 1 to 2: the DTO carries 1 byte and RETURN COMMAREA(WS-CA) LENGTH(1) passes 1 byte; the second byte is never read.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "e8ffc6d42e",
+   "op": "CON",
+   "line": 123,
+   "before": "private final Field f116_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);",
+   "after": "private final Field f116_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 9, 4, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTRNID or bytes 8-12 of DFHEIBLK (the line is `private final Field f116_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "0f02b35453",
+   "op": "CON",
+   "line": 124,
+   "before": "private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTASKN or bytes 12-19 of DFHEIBLK (the line is `private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "2e9b22f51c",
+   "op": "CON",
+   "line": 124,
+   "before": "private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 13, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTASKN or bytes 12-19 of DFHEIBLK (the line is `private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "9a25141ed2",
+   "op": "CON",
+   "line": 124,
+   "before": "private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTASKN or bytes 12-18 of DFHEIBLK (the line is `private final Field f117_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "36c7cd162a",
+   "op": "CON",
+   "line": 125,
+   "before": "private final Field f118_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false);",
+   "after": "private final Field f118_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 5, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTRMID or bytes 16-20 of DFHEIBLK (the line is `private final Field f118_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false)`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "4d9dc7c132",
+   "op": "CON",
+   "line": 125,
+   "before": "private final Field f118_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false);",
+   "after": "private final Field f118_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 17, 4, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBTRMID or bytes 16-20 of DFHEIBLK (the line is `private final Field f118_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false)`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "3ef5e7bbd7",
+   "op": "CON",
+   "line": 128,
+   "before": "private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, false);",
+   "after": "private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBRESP or bytes 76-83 of DFHEIBLK (the line is `private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, fals`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "400b5085d0",
+   "op": "CON",
+   "line": 128,
+   "before": "private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, false);",
+   "after": "private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 9, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBRESP or bytes 76-84 of DFHEIBLK (the line is `private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, fals`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "80a6c84654",
+   "op": "CON",
+   "line": 128,
+   "before": "private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, false);",
+   "after": "private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 77, 8, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field-declaration mutant of the generated symbolic map: field_observability: dead window: no reachable statement or runtime reader reads EIBRESP or bytes 76-84 of DFHEIBLK (the line is `private final Field f142_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, fals`)",
+   "tried": [
+    "solver-unobservable"
+   ]
+  },
+  {
+   "id": "27d9505818",
+   "op": "CON",
+   "line": 129,
+   "before": "private final Field f143_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 0, true, false);",
+   "after": "private final Field f143_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "33031ba341",
+   "op": "CON",
+   "line": 129,
+   "before": "private final Field f143_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 0, true, false);",
+   "after": "private final Field f143_EIBRESP2 = Field.binary(s_DFHEIBLK, 81, 8, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "e9f12bba87",
+   "op": "CON",
+   "line": 129,
+   "before": "private final Field f143_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 0, true, false);",
+   "after": "private final Field f143_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 9, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "73c03ed1cc",
+   "op": "CON",
+   "line": 130,
+   "before": "private final Field f122_EIBAID = Field.alphanumeric(s_DFHEIBLK, 26, 1, false);",
+   "after": "private final Field f122_EIBAID = Field.alphanumeric(s_DFHEIBLK, 26, 2, false);",
+   "verdict": "equivalent",
+   "reason": "EIBAID is written by the AID switch and read in MAIN-PARA through the same Field, so a shifted or wider window gives the same compare (a 2-byte form pads with a space as the compare's blank pad does). ENTER, PF3, PF5, PF6 and CLEAR survived on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "9f64c0e015",
+   "op": "CON",
+   "line": 130,
+   "before": "private final Field f122_EIBAID = Field.alphanumeric(s_DFHEIBLK, 26, 1, false);",
+   "after": "private final Field f122_EIBAID = Field.alphanumeric(s_DFHEIBLK, 27, 1, false);",
+   "verdict": "equivalent",
+   "reason": "EIBAID is written by the AID switch and read in MAIN-PARA through the same Field, so a shifted or wider window gives the same compare (a 2-byte form pads with a space as the compare's blank pad does). ENTER, PF3, PF5, PF6 and CLEAR survived on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "c3cb077bfd",
+   "op": "CON",
+   "line": 130,
+   "before": "private final Field f145_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f145_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "the scale digit of the Field.binary declaration of GG-RETURN-CODE changes how the number would be read; the item is only read (runProgram's return value) from a storage nothing writes after its two-byte all-zero image, so it reads 0 at any scale",
+   "tried": [
+    "zero-image-read"
+   ]
+  },
+  {
+   "id": "53fae86689",
+   "op": "CON",
+   "line": 133,
+   "before": "private final Field f145_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f145_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 1, 4, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "GG_RETURN_CODE is read only by runProgram (RETURN-CODE); the CICS task path never reads it and its image is 00 00.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "dda5c16a92",
+   "op": "CON",
+   "line": 133,
+   "before": "private final Field f145_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f145_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 5, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "GG_RETURN_CODE is read only by runProgram (RETURN-CODE); the CICS task path never reads it and its image is 00 00.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "011b086356",
+   "op": "CON",
+   "line": 145,
+   "before": "if (task.level() > 1) {",
+   "after": "if (task.level() > 2) {",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the storage caBack copies back holds the bytes loaded at entry; an abend-time write-back at any level rewrites the caller's area with its own bytes, and the typed and raw LINK cases (empty, lower-case and 8/41/36-byte areas) compare equal with and without it",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "543ace65cd",
+   "op": "ROR",
+   "line": 145,
+   "before": "if (task.level() > 1) {",
+   "after": "if (task.level() >= 1) {",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the storage caBack copies back holds the bytes loaded at entry; an abend-time write-back at any level rewrites the caller's area with its own bytes, and the typed and raw LINK cases (empty, lower-case and 8/41/36-byte areas) compare equal with and without it",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "d988768fb6",
+   "op": "NEG",
+   "line": 145,
+   "before": "if (task.level() > 1) {",
+   "after": "if (!(task.level() > 1)) {",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the storage caBack copies back holds the bytes loaded at entry; an abend-time write-back at any level rewrites the caller's area with its own bytes, and the typed and raw LINK cases (empty, lower-case and 8/41/36-byte areas) compare equal with and without it",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "fb5fa3f222",
+   "op": "ROR",
+   "line": 145,
+   "before": "if (task.level() > 1) {",
+   "after": "if (task.level() <= 1) {",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the storage caBack copies back holds the bytes loaded at entry; an abend-time write-back at any level rewrites the caller's area with its own bytes, and the typed and raw LINK cases (empty, lower-case and 8/41/36-byte areas) compare equal with and without it",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "00ced069d0",
+   "op": "DEL",
+   "line": 146,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the storage caBack copies back holds the bytes loaded at entry; an abend-time write-back at any level rewrites the caller's area with its own bytes, and the typed and raw LINK cases (empty, lower-case and 8/41/36-byte areas) compare equal with and without it",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "7fdf137f2b",
+   "op": "LIT",
+   "line": 148,
+   "before": "@SuppressWarnings(\"unchecked\")",
+   "after": "@SuppressWarnings(\"Xnchecked\")",
+   "verdict": "equivalent",
+   "reason": "a @SuppressWarnings value only silences javac lint warnings: it has no runtime effect",
+   "tried": [
+    "annotation-text",
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink"
+   ]
+  },
+  {
+   "id": "8c40ecdb5a",
+   "op": "COR",
+   "line": 150,
+   "before": "if (CicsTask.undefinableFile(name) || task.undefinedInRegion(name)) {",
+   "after": "if (CicsTask.undefinableFile(name) && task.undefinedInRegion(name)) {",
+   "verdict": "unreachable",
+   "reason": "the mutant is in a method that is reached from no entry point of the program (store() is reached from no entry point of the program)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "9b7bdf37e5",
+   "op": "NEG",
+   "line": 150,
+   "before": "if (CicsTask.undefinableFile(name) || task.undefinedInRegion(name)) {",
+   "after": "if (!(CicsTask.undefinableFile(name) || task.undefinedInRegion(name))) {",
+   "verdict": "unreachable",
+   "reason": "the mutant is in a method that is reached from no entry point of the program (store() is reached from no entry point of the program)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "c14d95cd12",
+   "op": "LIT",
+   "line": 153,
+   "before": "throw new Hole(\"CICS file \" + name + \": the program names no file the generated project stores\");",
+   "after": "throw new Hole(\"CICS file \" + name + \"X the program names no file the generated project stores\");",
+   "verdict": "unreachable",
+   "reason": "the mutant is in a method that is reached from no entry point of the program (store() is reached from no entry point of the program)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "eb96fccaea",
+   "op": "LIT",
+   "line": 153,
+   "before": "throw new Hole(\"CICS file \" + name + \": the program names no file the generated project stores\");",
+   "after": "throw new Hole(\"XICS file \" + name + \": the program names no file the generated project stores\");",
+   "verdict": "unreachable",
+   "reason": "the mutant is in a method that is reached from no entry point of the program (store() is reached from no entry point of the program)",
+   "tried": [
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "052a8627c8",
+   "op": "CON",
+   "line": 157,
+   "before": "java.util.Map.entry(\"BLINK-MISTAKE\", 2),",
+   "after": "java.util.Map.entry(\"BLINK-MISTAKE\", 3),",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: paragraph() is called only for a HANDLE ABEND label, and the program has none (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "a0e326a201",
+   "op": "LIT",
+   "line": 157,
+   "before": "java.util.Map.entry(\"BLINK-MISTAKE\", 2),",
+   "after": "java.util.Map.entry(\"XLINK-MISTAKE\", 2),",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: paragraph() is called only for a HANDLE ABEND label, and the program has none (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "72db30565d",
+   "op": "LIT",
+   "line": 158,
+   "before": "java.util.Map.entry(\"CHECK-INPUT\", 1),",
+   "after": "java.util.Map.entry(\"XHECK-INPUT\", 1),",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: paragraph() is called only for a HANDLE ABEND label, and the program has none (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "f9b11dfe5a",
+   "op": "CON",
+   "line": 158,
+   "before": "java.util.Map.entry(\"CHECK-INPUT\", 1),",
+   "after": "java.util.Map.entry(\"CHECK-INPUT\", 2),",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: paragraph() is called only for a HANDLE ABEND label, and the program has none (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "105ed53acf",
+   "op": "CON",
+   "line": 159,
+   "before": "java.util.Map.entry(\"MAIN-PARA\", 0)",
+   "after": "java.util.Map.entry(\"MAIN-PARA\", 1)",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: paragraph() is called only for a HANDLE ABEND label, and the program has none (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "8ac34d7643",
+   "op": "LIT",
+   "line": 159,
+   "before": "java.util.Map.entry(\"MAIN-PARA\", 0)",
+   "after": "java.util.Map.entry(\"XAIN-PARA\", 0)",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: paragraph() is called only for a HANDLE ABEND label, and the program has none (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "7837801c93",
+   "op": "DEL",
+   "line": 180,
+   "before": "return;",
+   "after": "/* return; */",
+   "verdict": "equivalent",
+   "reason": "DTO plumbing (in_/fill_ HxextWsCa) reads and writes only the DFHCOMMAREA storage, which the program never references: WS-CA is separate working storage returned by RETURN COMMAREA(WS-CA). A DTO entry carrying Q (image value E) with ENTER and PF5 gave the same answer on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "0ab971f37f",
+   "op": "CON",
+   "line": 182,
+   "before": "Cobol.move(d.getWsCa() == null ? \"\" : d.getWsCa(), Field.alphanumeric(s, base + 0, 1, false), CS);",
+   "after": "Cobol.move(d.getWsCa() == null ? \"\" : d.getWsCa(), Field.alphanumeric(s, base + 0, 2, false), CS);",
+   "verdict": "equivalent",
+   "reason": "DTO plumbing (in_/fill_ HxextWsCa) reads and writes only the DFHCOMMAREA storage, which the program never references: WS-CA is separate working storage returned by RETURN COMMAREA(WS-CA). A DTO entry carrying Q (image value E) with ENTER and PF5 gave the same answer on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "60ace03199",
+   "op": "AOR",
+   "line": 182,
+   "before": "Cobol.move(d.getWsCa() == null ? \"\" : d.getWsCa(), Field.alphanumeric(s, base + 0, 1, false), CS);",
+   "after": "Cobol.move(d.getWsCa() == null ? \"\" : d.getWsCa(), Field.alphanumeric(s, base - 0, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "DTO plumbing (in_/fill_ HxextWsCa) reads and writes only the DFHCOMMAREA storage, which the program never references: WS-CA is separate working storage returned by RETURN COMMAREA(WS-CA). A DTO entry carrying Q (image value E) with ENTER and PF5 gave the same answer on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "6942d3c75a",
+   "op": "AOR",
+   "line": 186,
+   "before": "d.setWsCa(Cobol.text(Field.alphanumeric(s, base + 0, 1, false), CS));",
+   "after": "d.setWsCa(Cobol.text(Field.alphanumeric(s, base - 0, 1, false), CS));",
+   "verdict": "equivalent",
+   "reason": "DTO plumbing (in_/fill_ HxextWsCa) reads and writes only the DFHCOMMAREA storage, which the program never references: WS-CA is separate working storage returned by RETURN COMMAREA(WS-CA). A DTO entry carrying Q (image value E) with ENTER and PF5 gave the same answer on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "cec244bacc",
+   "op": "DEL",
+   "line": 202,
+   "before": "System.arraycopy(IMAGE_s_HXM2I, 0, s_HXM2I.bytes, 0, IMAGE_s_HXM2I.length);",
+   "after": "/* System.arraycopy(IMAGE_s_HXM2I, 0, s_HXM2I.bytes, 0, IMAGE_s_HXM2I.length); */",
+   "verdict": "equivalent",
+   "reason": "the HXM2I image copy is overwritten in full by the LOW-VALUES move that opens every path (first display, CHECK-INPUT, BLINK-MISTAKE).",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "82d5770615",
+   "op": "DEL",
+   "line": 206,
+   "before": "System.arraycopy(IMAGE_s_DFHCOMMAREA, 0, s_DFHCOMMAREA.bytes, 0, IMAGE_s_DFHCOMMAREA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_DFHCOMMAREA, 0, s_DFHCOMMAREA.bytes, 0, IMAGE_s_DFHCOMMAREA.length); */",
+   "verdict": "equivalent",
+   "reason": "DFHCOMMAREA is never referenced by the program, so its initial image is unread.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "1bed4d0835",
+   "op": "DEL",
+   "line": 207,
+   "before": "System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length);",
+   "after": "/* System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length); */",
+   "verdict": "equivalent",
+   "reason": "DFHEIBLK items are unreferenced except EIBCALEN, EIBRESP, EIBRESP2 and the TRNID/TRMID/TASKN/DATE/TIME fields (all stored explicitly) and EIBAID (an unset AID is a space or NUL, never equal to ENTER, PF3, PF5 or CLEAR).",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "d962a015dd",
+   "op": "DEL",
+   "line": 224,
+   "before": "caBack = () -> { };",
+   "after": "/* caBack = () -> { }; */",
+   "verdict": "equivalent",
+   "reason": "HXEXT: runTask rebinds `caBack = ca::toCaller` straight after CommareaBinding, and every caBack.run() (abended(), the RETURN, the GOBACK tail) is in code reached only after that line, so the value the deleted reset at line 224 would have left from an earlier task is never run",
+   "tried": [
+    "twice-first",
+    "twice-second-nocomm"
+   ]
+  },
+  {
+   "id": "b76d70dad3",
+   "op": "DEL",
+   "line": 236,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "s_GG_RETURN_CODE is all X'00' and its items are only read: restoring it changes nothing",
+   "tried": [
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink",
+    "inert-image"
+   ]
+  },
+  {
+   "id": "baec8bfef1",
+   "op": "DEL",
+   "line": 237,
+   "before": "f111_WS_RESP = 0L;",
+   "after": "/* f111_WS_RESP = 0L; */",
+   "verdict": "equivalent",
+   "reason": "every read of f111_WS_RESP follows a top-level store of it in its own method; the initial value is never read (the generated port's own text, survivor_attack.py facts)",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "9adfd30951",
+   "op": "DEL",
+   "line": 260,
+   "before": "handlers.clear();",
+   "after": "/* handlers.clear(); */",
+   "verdict": "equivalent",
+   "reason": "handlers is a map nothing puts into: clear() and get() see it empty (the generated port's own text, survivor_attack.py facts)",
+   "tried": [
+    "never-populated"
+   ]
+  },
+  {
+   "id": "f0f4089a93",
+   "op": "DEL",
+   "line": 261,
+   "before": "heldKey.clear();",
+   "after": "/* heldKey.clear(); */",
+   "verdict": "equivalent",
+   "reason": "heldKey is a map nothing puts into: clear() and get() see it empty (the generated port's own text, survivor_attack.py facts)",
+   "tried": [
+    "never-populated"
+   ]
+  },
+  {
+   "id": "62705d8b2d",
+   "op": "DEL",
+   "line": 263,
+   "before": "Cobol.move(task.transid(), f116_EIBTRNID, CS);",
+   "after": "/* Cobol.move(task.transid(), f116_EIBTRNID, CS); */",
+   "verdict": "equivalent",
+   "reason": "Line 263 writes EIBTRNID in DFHEIBLK; the mutant (DEL) changes or drops that write. EIBTRNID is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "5ac796d9ca",
+   "op": "DEL",
+   "line": 265,
+   "before": "Cobol.store(f117_EIBTASKN, BigDecimal.valueOf(task.taskNumber()), false, CS);",
+   "after": "/* Cobol.store(f117_EIBTASKN, BigDecimal.valueOf(task.taskNumber()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "Line 265 writes EIBTASKN in DFHEIBLK; the mutant (DEL) changes or drops that write. EIBTASKN is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "2c527cf7e4",
+   "op": "AOR",
+   "line": 267,
+   "before": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) / 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 267 writes EIBDATE in DFHEIBLK; the mutant (AOR) changes or drops that write. EIBDATE is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "60f3c3dfa5",
+   "op": "DEL",
+   "line": 267,
+   "before": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "/* Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "Line 267 writes EIBDATE in DFHEIBLK; the mutant (DEL) changes or drops that write. EIBDATE is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "6ebe0a43a8",
+   "op": "CON",
+   "line": 267,
+   "before": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1901) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 267 writes EIBDATE in DFHEIBLK; the mutant (CON) changes or drops that write. EIBDATE is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "a96345387a",
+   "op": "AOR",
+   "line": 267,
+   "before": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L - now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 267 writes EIBDATE in DFHEIBLK; the mutant (AOR) changes or drops that write. EIBDATE is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "e026ee16fd",
+   "op": "AOR",
+   "line": 267,
+   "before": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f115_EIBDATE, BigDecimal.valueOf((now.getYear() + 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 267 writes EIBDATE in DFHEIBLK; the mutant (AOR) changes or drops that write. EIBDATE is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "334165293a",
+   "op": "AOR",
+   "line": 268,
+   "before": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() / 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 268 writes EIBTIME in DFHEIBLK; the mutant (AOR) changes or drops that write. EIBTIME is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "74a159d031",
+   "op": "AOR",
+   "line": 268,
+   "before": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L - now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 268 writes EIBTIME in DFHEIBLK; the mutant (AOR) changes or drops that write. EIBTIME is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "9b6d11d563",
+   "op": "AOR",
+   "line": 268,
+   "before": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() / 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 268 writes EIBTIME in DFHEIBLK; the mutant (AOR) changes or drops that write. EIBTIME is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "b1cbf3309b",
+   "op": "AOR",
+   "line": 268,
+   "before": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L - now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 268 writes EIBTIME in DFHEIBLK; the mutant (AOR) changes or drops that write. EIBTIME is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "da2b38d4b5",
+   "op": "DEL",
+   "line": 268,
+   "before": "Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "/* Cobol.store(f114_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "Line 268 writes EIBTIME in DFHEIBLK; the mutant (DEL) changes or drops that write. EIBTIME is read nowhere in the generated service (only declared and stored; grep of the field name and of s_DFHEIBLK finds no read), and the store has no size-error handler, so no branch, event or commarea byte depends on it.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "a826509eb4",
+   "op": "LIT",
+   "line": 270,
+   "before": "case \"NULL\" -> Cobol.move(f75_DFHNULL, f122_EIBAID, CS);",
+   "after": "case \"XULL\" -> Cobol.move(f75_DFHNULL, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 270 maps task.aid() \"NULL\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHNULL equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "f674c33006",
+   "op": "LIT",
+   "line": 271,
+   "before": "case \"ENTER\" -> Cobol.move(f76_DFHENTER, f122_EIBAID, CS);",
+   "after": "case \"XNTER\" -> Cobol.move(f76_DFHENTER, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 271 maps task.aid() \"ENTER\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHENTER equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "69c7fb70e7",
+   "op": "LIT",
+   "line": 272,
+   "before": "case \"CLEAR\" -> Cobol.move(f77_DFHCLEAR, f122_EIBAID, CS);",
+   "after": "case \"XLEAR\" -> Cobol.move(f77_DFHCLEAR, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 272 maps task.aid() \"CLEAR\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHCLEAR equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "5294a43034",
+   "op": "LIT",
+   "line": 273,
+   "before": "case \"PEN\" -> Cobol.move(f78_DFHPEN, f122_EIBAID, CS);",
+   "after": "case \"XEN\" -> Cobol.move(f78_DFHPEN, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 273 maps task.aid() \"PEN\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPEN equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "777202b53b",
+   "op": "CON",
+   "line": 273,
+   "before": ".typed(HxextWsCa.class, 1, (dto, area) -> in_HxextWsCa(dto, area, 0), (dto, area) -> fill_HxextWsCa(dto, area, 0))",
+   "after": ".typed(HxextWsCa.class, 2, (dto, area) -> in_HxextWsCa(dto, area, 0), (dto, area) -> fill_HxextWsCa(dto, area, 0))",
+   "verdict": "equivalent",
+   "reason": "The typed size only sets EIBCALEN when the task states no COMMAREA length, and HXEXT's single use of EIBCALEN is IF EIBCALEN = 0: both 1 and 2 are non-zero.",
+   "tried": [
+    "dto-entry-q",
+    "dto-entry-q-pf5",
+    "lutype2-good-entry"
+   ]
+  },
+  {
+   "id": "9fc9c26a2c",
+   "op": "LIT",
+   "line": 274,
+   "before": "case \"OPID\" -> Cobol.move(f79_DFHOPID, f122_EIBAID, CS);",
+   "after": "case \"XPID\" -> Cobol.move(f79_DFHOPID, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 274 maps task.aid() \"OPID\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHOPID equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "7dd9577640",
+   "op": "DEL",
+   "line": 275,
+   "before": "caBack = ca::toCaller;",
+   "after": "/* caBack = ca::toCaller; */",
+   "verdict": "equivalent",
+   "reason": "the program never writes its LINKAGE area (every use of it is the loading plumbing or a Cobol.move source), so caBack.run() hands back the bytes the caller passed: deleting the call, or the binding it runs, is never seen (caback-commarea-unwritten)",
+   "tried": [
+    "caback-commarea-unwritten"
+   ]
+  },
+  {
+   "id": "f1e4a55cfd",
+   "op": "LIT",
+   "line": 275,
+   "before": "case \"MSRE\" -> Cobol.move(f80_DFHMSRE, f122_EIBAID, CS);",
+   "after": "case \"XSRE\" -> Cobol.move(f80_DFHMSRE, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 275 maps task.aid() \"MSRE\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHMSRE equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "696e10ba9f",
+   "op": "LIT",
+   "line": 276,
+   "before": "case \"STRF\" -> Cobol.move(f81_DFHSTRF, f122_EIBAID, CS);",
+   "after": "case \"XTRF\" -> Cobol.move(f81_DFHSTRF, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 276 maps task.aid() \"STRF\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHSTRF equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "ed005ef7e3",
+   "op": "LIT",
+   "line": 277,
+   "before": "case \"TRIG\" -> Cobol.move(f82_DFHTRIG, f122_EIBAID, CS);",
+   "after": "case \"XRIG\" -> Cobol.move(f82_DFHTRIG, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 277 maps task.aid() \"TRIG\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHTRIG equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "d03b6efe8e",
+   "op": "LIT",
+   "line": 278,
+   "before": "case \"PA1\" -> Cobol.move(f83_DFHPA1, f122_EIBAID, CS);",
+   "after": "case \"XA1\" -> Cobol.move(f83_DFHPA1, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 278 maps task.aid() \"PA1\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPA1 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "906dbd466a",
+   "op": "LIT",
+   "line": 279,
+   "before": "case \"PA2\" -> Cobol.move(f84_DFHPA2, f122_EIBAID, CS);",
+   "after": "case \"XA2\" -> Cobol.move(f84_DFHPA2, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 279 maps task.aid() \"PA2\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPA2 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "aaed8b2812",
+   "op": "LIT",
+   "line": 280,
+   "before": "case \"PA3\" -> Cobol.move(f85_DFHPA3, f122_EIBAID, CS);",
+   "after": "case \"XA3\" -> Cobol.move(f85_DFHPA3, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 280 maps task.aid() \"PA3\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPA3 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "1a6a65769a",
+   "op": "LIT",
+   "line": 281,
+   "before": "case \"PF1\" -> Cobol.move(f86_DFHPF1, f122_EIBAID, CS);",
+   "after": "case \"XF1\" -> Cobol.move(f86_DFHPF1, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 281 maps task.aid() \"PF1\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF1 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "36fb2b253f",
+   "op": "DEL",
+   "line": 282,
+   "before": "in_HxextWsCa(x, s_DFHCOMMAREA, 0);",
+   "after": "/* in_HxextWsCa(x, s_DFHCOMMAREA, 0); */",
+   "verdict": "equivalent",
+   "reason": "DTO plumbing (in_/fill_ HxextWsCa) reads and writes only the DFHCOMMAREA storage, which the program never references: WS-CA is separate working storage returned by RETURN COMMAREA(WS-CA). A DTO entry carrying Q (image value E) with ENTER and PF5 gave the same answer on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "5bfb999ba7",
+   "op": "CON",
+   "line": 282,
+   "before": "in_HxextWsCa(x, s_DFHCOMMAREA, 0);",
+   "after": "in_HxextWsCa(x, s_DFHCOMMAREA, 1);",
+   "verdict": "equivalent",
+   "reason": "DTO plumbing (in_/fill_ HxextWsCa) reads and writes only the DFHCOMMAREA storage, which the program never references: WS-CA is separate working storage returned by RETURN COMMAREA(WS-CA). A DTO entry carrying Q (image value E) with ENTER and PF5 gave the same answer on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "983764b2f5",
+   "op": "LIT",
+   "line": 282,
+   "before": "case \"PF2\" -> Cobol.move(f87_DFHPF2, f122_EIBAID, CS);",
+   "after": "case \"XF2\" -> Cobol.move(f87_DFHPF2, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 282 maps task.aid() \"PF2\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF2 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "7516bb09eb",
+   "op": "LIT",
+   "line": 283,
+   "before": "case \"PF3\" -> Cobol.move(f88_DFHPF3, f122_EIBAID, CS);",
+   "after": "case \"XF3\" -> Cobol.move(f88_DFHPF3, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 283 maps task.aid() \"PF3\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF3 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "a01eccecbc",
+   "op": "CON",
+   "line": 283,
+   "before": "caBack = () -> fill_HxextWsCa(x, s_DFHCOMMAREA, 0);",
+   "after": "caBack = () -> fill_HxextWsCa(x, s_DFHCOMMAREA, 1);",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the write-back copies the bytes loaded at entry onto the caller's own area (the beyond tail after the record, proved by the link-long scenarios); without it the caller's area is the same bytes, and the typed and raw LINK cases compare equal",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "d18bededba",
+   "op": "DEL",
+   "line": 283,
+   "before": "caBack = () -> fill_HxextWsCa(x, s_DFHCOMMAREA, 0);",
+   "after": "/* caBack = () -> fill_HxextWsCa(x, s_DFHCOMMAREA, 0); */",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the write-back copies the bytes loaded at entry onto the caller's own area (the beyond tail after the record, proved by the link-long scenarios); without it the caller's area is the same bytes, and the typed and raw LINK cases compare equal",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "e9a039532f",
+   "op": "LIT",
+   "line": 284,
+   "before": "case \"PF4\" -> Cobol.move(f89_DFHPF4, f122_EIBAID, CS);",
+   "after": "case \"XF4\" -> Cobol.move(f89_DFHPF4, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 284 maps task.aid() \"PF4\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF4 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "eb2d001f62",
+   "op": "CON",
+   "line": 284,
+   "before": "calen = DetCics.eibCalen(task, 1);",
+   "after": "calen = DetCics.eibCalen(task, 2);",
+   "verdict": "equivalent",
+   "reason": "EIBCALEN is only compared with 0 (IF EIBCALEN = 0) and the program always returns a one-byte COMMAREA, so the second argument (1 -> 2) cannot move that test: calen stays non-zero when a COMMAREA arrives and zero when none does. One attempt (empty ENTER then PF5) did not kill it.",
+   "tried": [
+    "atk-empty-enter"
+   ]
+  },
+  {
+   "id": "5665347662",
+   "op": "DEL",
+   "line": 286,
+   "before": "s_DFHCOMMAREA.beyond = null;",
+   "after": "/* s_DFHCOMMAREA.beyond = null; */",
+   "verdict": "equivalent",
+   "reason": "beyond is read only by the link-area write-back, and loadCommarea resets it on every byte[] or link-area load; the DTO entry never reads it.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "6581c240fe",
+   "op": "LIT",
+   "line": 286,
+   "before": "case \"PF6\" -> Cobol.move(f91_DFHPF6, f122_EIBAID, CS);",
+   "after": "case \"XF6\" -> Cobol.move(f91_DFHPF6, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 286 maps task.aid() \"PF6\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF6 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "9425e579a0",
+   "op": "LIT",
+   "line": 287,
+   "before": "case \"PF7\" -> Cobol.move(f92_DFHPF7, f122_EIBAID, CS);",
+   "after": "case \"XF7\" -> Cobol.move(f92_DFHPF7, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 287 maps task.aid() \"PF7\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF7 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "6b72665ec5",
+   "op": "LIT",
+   "line": 288,
+   "before": "case \"PF8\" -> Cobol.move(f93_DFHPF8, f122_EIBAID, CS);",
+   "after": "case \"XF8\" -> Cobol.move(f93_DFHPF8, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 288 maps task.aid() \"PF8\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF8 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "e9d194ab6b",
+   "op": "LIT",
+   "line": 289,
+   "before": "case \"PF9\" -> Cobol.move(f94_DFHPF9, f122_EIBAID, CS);",
+   "after": "case \"XF9\" -> Cobol.move(f94_DFHPF9, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 289 maps task.aid() \"PF9\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF9 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "3fa94b3d29",
+   "op": "LIT",
+   "line": 290,
+   "before": "case \"PF10\" -> Cobol.move(f95_DFHPF10, f122_EIBAID, CS);",
+   "after": "case \"XF10\" -> Cobol.move(f95_DFHPF10, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 290 maps task.aid() \"PF10\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF10 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "a956b6197a",
+   "op": "LIT",
+   "line": 291,
+   "before": "case \"PF11\" -> Cobol.move(f96_DFHPF11, f122_EIBAID, CS);",
+   "after": "case \"XF11\" -> Cobol.move(f96_DFHPF11, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 291 maps task.aid() \"PF11\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF11 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "4d4d947680",
+   "op": "LIT",
+   "line": 292,
+   "before": "case \"PF12\" -> Cobol.move(f97_DFHPF12, f122_EIBAID, CS);",
+   "after": "case \"XF12\" -> Cobol.move(f97_DFHPF12, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 292 maps task.aid() \"PF12\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF12 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "da3b653633",
+   "op": "LIT",
+   "line": 293,
+   "before": "case \"PF13\" -> Cobol.move(f98_DFHPF13, f122_EIBAID, CS);",
+   "after": "case \"XF13\" -> Cobol.move(f98_DFHPF13, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 293 maps task.aid() \"PF13\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF13 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "121741ab44",
+   "op": "LIT",
+   "line": 294,
+   "before": "case \"PF14\" -> Cobol.move(f99_DFHPF14, f122_EIBAID, CS);",
+   "after": "case \"XF14\" -> Cobol.move(f99_DFHPF14, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 294 maps task.aid() \"PF14\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF14 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "e345fc0234",
+   "op": "LIT",
+   "line": 295,
+   "before": "case \"PF15\" -> Cobol.move(f100_DFHPF15, f122_EIBAID, CS);",
+   "after": "case \"XF15\" -> Cobol.move(f100_DFHPF15, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 295 maps task.aid() \"PF15\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF15 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "e85712bc7e",
+   "op": "LIT",
+   "line": 296,
+   "before": "case \"PF16\" -> Cobol.move(f101_DFHPF16, f122_EIBAID, CS);",
+   "after": "case \"XF16\" -> Cobol.move(f101_DFHPF16, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 296 maps task.aid() \"PF16\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF16 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "535bc5b884",
+   "op": "DEL",
+   "line": 297,
+   "before": "caBack = () -> { System.arraycopy(s_DFHCOMMAREA.bytes, 0, raw, 0, Math.min(raw.length, keep)); if (s_DFHCOMMAREA.beyond != null) { System.arraycopy(s_DFHCOMMAREA.beyond, 0, raw, keep, raw.length - keep); } typed.run(); };",
+   "after": "/* caBack = () -> { System.arraycopy(s_DFHCOMMAREA.bytes, 0, raw, 0, Math.min(raw.length, keep)); if (s_DFHCOMMAREA.beyond != null) { System.arraycopy(s_DFHCOMMAREA.beyond, 0, raw, keep, raw.length - keep); } typed.run(); }; */",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the write-back copies the bytes loaded at entry onto the caller's own area (the beyond tail after the record, proved by the link-long scenarios); without it the caller's area is the same bytes, and the typed and raw LINK cases compare equal",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "7872d66123",
+   "op": "LIT",
+   "line": 297,
+   "before": "case \"PF17\" -> Cobol.move(f102_DFHPF17, f122_EIBAID, CS);",
+   "after": "case \"XF17\" -> Cobol.move(f102_DFHPF17, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 297 maps task.aid() \"PF17\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF17 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "a8214e9653",
+   "op": "LIT",
+   "line": 298,
+   "before": "case \"PF18\" -> Cobol.move(f103_DFHPF18, f122_EIBAID, CS);",
+   "after": "case \"XF18\" -> Cobol.move(f103_DFHPF18, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 298 maps task.aid() \"PF18\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF18 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "a5c251daa8",
+   "op": "LIT",
+   "line": 299,
+   "before": "case \"PF19\" -> Cobol.move(f104_DFHPF19, f122_EIBAID, CS);",
+   "after": "case \"XF19\" -> Cobol.move(f104_DFHPF19, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 299 maps task.aid() \"PF19\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF19 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "395e48dbf3",
+   "op": "LIT",
+   "line": 300,
+   "before": "case \"PF20\" -> Cobol.move(f105_DFHPF20, f122_EIBAID, CS);",
+   "after": "case \"XF20\" -> Cobol.move(f105_DFHPF20, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 300 maps task.aid() \"PF20\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF20 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "a5bbdcebc3",
+   "op": "ROR",
+   "line": 300,
+   "before": "if (task.exactCommarea() && calen < s_DFHCOMMAREA.bytes.length) {",
+   "after": "if (task.exactCommarea() && calen <= s_DFHCOMMAREA.bytes.length) {",
+   "verdict": "equivalent",
+   "reason": "exactCommarea/caWhole X23 truncation of DFHCOMMAREA: unobservable because the program never references DFHCOMMAREA; short byte[] entry and link scenarios survived on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "1f93456ded",
+   "op": "LIT",
+   "line": 301,
+   "before": "case \"PF21\" -> Cobol.move(f106_DFHPF21, f122_EIBAID, CS);",
+   "after": "case \"XF21\" -> Cobol.move(f106_DFHPF21, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 301 maps task.aid() \"PF21\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF21 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "09be574f12",
+   "op": "DEL",
+   "line": 302,
+   "before": "s_DFHCOMMAREA.bytes = java.util.Arrays.copyOf(caWhole, calen);",
+   "after": "/* s_DFHCOMMAREA.bytes = java.util.Arrays.copyOf(caWhole, calen); */",
+   "verdict": "equivalent",
+   "reason": "exactCommarea/caWhole X23 truncation of DFHCOMMAREA: unobservable because the program never references DFHCOMMAREA; short byte[] entry and link scenarios survived on the oracle.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "3e800f2336",
+   "op": "LIT",
+   "line": 302,
+   "before": "case \"PF22\" -> Cobol.move(f107_DFHPF22, f122_EIBAID, CS);",
+   "after": "case \"XF22\" -> Cobol.move(f107_DFHPF22, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 302 maps task.aid() \"PF22\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF22 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "7cf3081dbd",
+   "op": "LIT",
+   "line": 303,
+   "before": "case \"PF23\" -> Cobol.move(f108_DFHPF23, f122_EIBAID, CS);",
+   "after": "case \"XF23\" -> Cobol.move(f108_DFHPF23, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 303 maps task.aid() \"PF23\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF23 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "093f9c8a5c",
+   "op": "LIT",
+   "line": 304,
+   "before": "case \"PF24\" -> Cobol.move(f109_DFHPF24, f122_EIBAID, CS);",
+   "after": "case \"XF24\" -> Cobol.move(f109_DFHPF24, f122_EIBAID, CS);",
+   "verdict": "equivalent",
+   "reason": "Line 304 maps task.aid() \"PF24\" to EIBAID; the mutant (LIT) makes that key miss, so EIBAID keeps its initial 0x20 (IMAGE_s_DFHEIBLK byte 26). cruc-hx-extended-cursor's only EIBAID read is IF EIBAID = DFHPF5, and neither 0x20 nor DFHPF24 equals it, so every branch and event is unchanged; the DFHEIBLK storage is read nowhere else.",
+   "tried": [
+    "x-dfhclear",
+    "x-dfhpa1",
+    "x-dfhpen",
+    "x-dfhpf3"
+   ]
+  },
+  {
+   "id": "4044765129",
+   "op": "DEL",
+   "line": 310,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "Line 310 is the caBack write-back after perform(0,2) returns without a Goback and with the task not ended. MAIN-PARA ends in an unconditional EXEC CICS RETURN (Goback thrown, task ended) and every other exit is an abend (task ended), so the statement is not reached; were it reached, HXEXT never names DFHCOMMAREA (PIC X, LINKAGE only), so the write-back copies the bytes loaded at entry onto the caller's own area and deleting it changes no event, return or link-area byte. Attacked with 40/41-byte and high-value link areas, a 2-byte CLEAR and a 41-byte byte[] entry: all equal.",
+   "tried": [
+    "x-entry-41",
+    "x-link-2-clear",
+    "x-link-40",
+    "x-link-41-hi",
+    "x-link-hi-pf5"
+   ]
+  },
+  {
+   "id": "52588ea7a2",
+   "op": "CON",
+   "line": 310,
+   "before": "perform(0, 2);",
+   "after": "perform(0, 3);",
+   "verdict": "equivalent",
+   "reason": "perform(0, 3) in runTask: the thru bound is read only when paragraph 0 returns normally. p0 (MAIN-PARA) ends with EXEC CICS RETURN, port text `if (true) throw new Goback()`, so it never returns a next paragraph; its only other exit (GOTO|to after a SEND fault) needs a HANDLE CONDITION that HXEXT.cbl does not have.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "10e5116790",
+   "op": "NEG",
+   "line": 315,
+   "before": "if (caWhole == null) {",
+   "after": "if (!(caWhole == null)) {",
+   "verdict": "unreachable",
+   "reason": "the catch of IndexOutOfBoundsException is reachable only if the program indexes DFHCOMMAREA past EIBCALEN; every access is a fixed in-range field, so no input raises it.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "7dfe1a7100",
+   "op": "ROR",
+   "line": 315,
+   "before": "if (caWhole == null) {",
+   "after": "if (caWhole != null) {",
+   "verdict": "unreachable",
+   "reason": "the catch of IndexOutOfBoundsException is reachable only if the program indexes DFHCOMMAREA past EIBCALEN; every access is a fixed in-range field, so no input raises it.",
+   "tried": [
+    "t-ca0-enter",
+    "t-clear",
+    "t-dto-pf3",
+    "t-link-1000",
+    "t-link-1000-pf5",
+    "t-no-acct",
+    "t-pf3",
+    "t-pf6",
+    "t-short-acct",
+    "t-wide"
+   ]
+  },
+  {
+   "id": "c27c095bbf",
+   "op": "DEL",
+   "line": 325,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the write-back copies the bytes loaded at entry onto the caller's own area (the beyond tail after the record, proved by the link-long scenarios); without it the caller's area is the same bytes, and the typed and raw LINK cases compare equal",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "191f077704",
+   "op": "LIT",
+   "line": 350,
+   "before": "throw new DetCics.PastFrom(\"COMMAREA past EIBCALEN (\" + calen + \" bytes): not modelled\");",
+   "after": "throw new DetCics.PastFrom(\"XOMMAREA past EIBCALEN (\" + calen + \" bytes): not modelled\");",
+   "verdict": "equivalent",
+   "reason": "a PastFrom message is written to <scenario>.x6 and only classified by x6_judged (EIBCALEN kept, PERFORM_DEPTH absent): the refusal kind and the judged events are the same",
+   "tried": [
+    "refusal-text"
+   ]
+  },
+  {
+   "id": "4c39dfd229",
+   "op": "CON",
+   "line": 350,
+   "before": "protected int paragraphCount() { return 3; }",
+   "after": "protected int paragraphCount() { return 4; }",
+   "verdict": "equivalent",
+   "reason": "`next == 3` never reaches `next >= paragraphCount()`: flow is only sequential (no GO TO, no handler label) and every PERFORM has from <= thru, so paragraph 2 is reached only as a PERFORM's thru, which returns before the count is read (flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "9a42d6863a",
+   "op": "LIT",
+   "line": 350,
+   "before": "throw new DetCics.PastFrom(\"COMMAREA past EIBCALEN (\" + calen + \" bytes): not modelled\");",
+   "after": "throw new DetCics.PastFrom(\"COMMAREA past EIBCALEN (\" + calen + \"Xbytes): not modelled\");",
+   "verdict": "equivalent",
+   "reason": "a PastFrom message is written to <scenario>.x6 and only classified by x6_judged (EIBCALEN kept, PERFORM_DEPTH absent): the refusal kind and the judged events are the same",
+   "tried": [
+    "refusal-text"
+   ]
+  },
+  {
+   "id": "f2009f3979",
+   "op": "CON",
+   "line": 370,
+   "before": "private int performDepth = 0;",
+   "after": "private int performDepth = 1;",
+   "verdict": "equivalent",
+   "reason": "performDepth starts at 1 instead of 0: it only moves the slot index of performThru. The slots below `mine` are scanned only when a paragraph falls off its end without being the PERFORM's thru, and every PERFORM here is (1,1), (2,2) or (0,2) from p0, which always ends in Goback; perform(1,1) and perform(2,2) return at i == thru before the scan.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "20a478b849",
+   "op": "DEL",
+   "line": 383,
+   "before": "resp7 = task.mapInputResp();",
+   "after": "/* resp7 = task.mapInputResp(); */",
+   "verdict": "equivalent",
+   "reason": "The deleted assignment only changes resp7 on a received map, and resp7 feeds WS-RESP and EIBRESP, which no HXEXT statement reads (WS-RESP appears only in its declaration and the RESP() option). The RECEIVE MAP event takes its response from the task itself.",
+   "tried": [
+    "dto-entry-q",
+    "dto-entry-q-pf5",
+    "lutype2-good-entry"
+   ]
+  },
+  {
+   "id": "d1904416f4",
+   "op": "DEL",
+   "line": 396,
+   "before": "super(null, null, false, false);",
+   "after": "/* super(null, null, false, false); */",
+   "verdict": "equivalent",
+   "reason": "Goback carries nothing a handler reads (empty catch bodies, no message / cause / trace call anywhere): the stack-trace and suppression flags are never seen",
+   "tried": [
+    "exception-ctor"
+   ]
+  },
+  {
+   "id": "d834432eab",
+   "op": "CON",
+   "line": 401,
+   "before": "private int[] performThru = new int[64];",
+   "after": "private int[] performThru = new int[65];",
+   "verdict": "equivalent",
+   "reason": "the PERFORM stack never holds more than 4 entries, so a capacity of 65 is never filled",
+   "tried": [
+    "flow-plumbing",
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink"
+   ]
+  },
+  {
+   "id": "2218c2ae45",
+   "op": "DEL",
+   "line": 410,
+   "before": "super(null, null, false, false);",
+   "after": "/* super(null, null, false, false); */",
+   "verdict": "equivalent",
+   "reason": "PerformExit is never thrown (perform()'s tail is dead), so how it is built is never seen",
+   "tried": [
+    "flow-plumbing",
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink"
+   ]
+  },
+  {
+   "id": "8f3f1432ad",
+   "op": "DEL",
+   "line": 418,
+   "before": "performDepth = mine;",
+   "after": "/* performDepth = mine; */",
+   "verdict": "equivalent",
+   "reason": "Dropping `performDepth = mine` in the finally leaves the depth one higher after each PERFORM. Only the stale-slot scan reads the lower slots, and it runs only for a paragraph that falls off its end without being thru, which no paragraph of HXEXT does (p1, p2 are performed as (1,1), (2,2); p0 ends in Goback). The array doubles at length 64: no effect on output.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "0fdceb6db7",
+   "op": "AOR",
+   "line": 421,
+   "before": "performThru = java.util.Arrays.copyOf(performThru, mine * 2);",
+   "after": "performThru = java.util.Arrays.copyOf(performThru, mine / 2);",
+   "verdict": "equivalent",
+   "reason": "the PERFORM stack grows only when it holds 64 entries; this program's holds at most 4",
+   "tried": [
+    "flow-plumbing",
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink"
+   ]
+  },
+  {
+   "id": "6b08cc5abb",
+   "op": "DEL",
+   "line": 421,
+   "before": "performThru = java.util.Arrays.copyOf(performThru, mine * 2);",
+   "after": "/* performThru = java.util.Arrays.copyOf(performThru, mine * 2); */",
+   "verdict": "equivalent",
+   "reason": "the PERFORM stack grows only when it holds 64 entries; this program's holds at most 4",
+   "tried": [
+    "flow-plumbing",
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink"
+   ]
+  },
+  {
+   "id": "bead04f4ce",
+   "op": "CON",
+   "line": 421,
+   "before": "performThru = java.util.Arrays.copyOf(performThru, mine * 2);",
+   "after": "performThru = java.util.Arrays.copyOf(performThru, mine * 3);",
+   "verdict": "equivalent",
+   "reason": "the PERFORM stack grows only when it holds 64 entries; this program's holds at most 4",
+   "tried": [
+    "flow-plumbing",
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink"
+   ]
+  },
+  {
+   "id": "051c86745f",
+   "op": "AOR",
+   "line": 434,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine - 1; d >= 0; d++) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "179e21c269",
+   "op": "CON",
+   "line": 434,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine - 2; d >= 0; d--) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "271f42362b",
+   "op": "ROR",
+   "line": 434,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine - 1; d < 0; d--) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "487d87be5a",
+   "op": "AOR",
+   "line": 434,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine + 1; d >= 0; d--) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "62178efce7",
+   "op": "CON",
+   "line": 434,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine - 1; d >= 1; d--) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "91ce8e90c9",
+   "op": "ROR",
+   "line": 434,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine - 1; d > 0; d--) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "caa165f068",
+   "op": "ROR",
+   "line": 435,
+   "before": "if (performThru[d] == i) {",
+   "after": "if (performThru[d] != i) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "edac0301f5",
+   "op": "NEG",
+   "line": 435,
+   "before": "if (performThru[d] == i) {",
+   "after": "if (!(performThru[d] == i)) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "5cd7217dba",
+   "op": "CON",
+   "line": 440,
+   "before": "if (next >= 3) {",
+   "after": "if (next >= 4) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "950c28e97a",
+   "op": "NEG",
+   "line": 440,
+   "before": "if (next >= 3) {",
+   "after": "if (!(next >= 3)) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "bdeef4e5b1",
+   "op": "ROR",
+   "line": 440,
+   "before": "if (next >= 3) {",
+   "after": "if (next < 3) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "c434f2a058",
+   "op": "ROR",
+   "line": 440,
+   "before": "if (next >= 3) {",
+   "after": "if (next > 3) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "63063d90d0",
+   "op": "DEL",
+   "line": 443,
+   "before": "i = next;",
+   "after": "/* i = next; */",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "236287f3cd",
+   "op": "NEG",
+   "line": 446,
+   "before": "if (e.depth != mine) {",
+   "after": "if (!(e.depth != mine)) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "fdeb40ae15",
+   "op": "ROR",
+   "line": 446,
+   "before": "if (e.depth != mine) {",
+   "after": "if (e.depth == mine) {",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: perform()'s loop tail is entered only when a paragraph returns with i != thru, which no PERFORM does (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "5016d8032c",
+   "op": "DEL",
+   "line": 451,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "Line 451 is the caBack write-back just before RETURN TRANSID('HX02') COMMAREA(WS-CA). HXEXT never names DFHCOMMAREA (PIC X, LINKAGE only), so the typed fill, the raw link copy (record and beyond tail) and the exact-length restore all write back the bytes loaded at entry; the RETURN's own COMMAREA comes from WS-CA, not from this storage. Attacked with 40-byte, 41-byte (X'FF' / X'00' / X'7F' tail) and 1-byte high-value link areas, a CLEAR and a 41-byte byte[] entry beside the case's link-long, link-1000, tail and DTO scenarios: caller bytes and events equal.",
+   "tried": [
+    "x-entry-41",
+    "x-link-2-clear",
+    "x-link-40",
+    "x-link-41-hi",
+    "x-link-hi-pf5"
+   ]
+  },
+  {
+   "id": "e0a4c0fbaa",
+   "op": "LIT",
+   "line": 459,
+   "before": "default: throw new IllegalStateException(\"paragraph \" + i);",
+   "after": "default: throw new IllegalStateException(\"Xaragraph \" + i);",
+   "verdict": "equivalent",
+   "reason": "run()'s default arm is entered by no index: every paragraph and PERFORM target is one of its case labels",
+   "tried": [
+    "flow-plumbing",
+    "held-bad-account",
+    "held-first-display",
+    "held-good-entry",
+    "held-pf5-blink"
+   ]
+  },
+  {
+   "id": "13534ab468",
+   "op": "DEL",
+   "line": 468,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "HXEXT's PROCEDURE DIVISION never names DFHCOMMAREA (PIC X, LINKAGE only), so the write-back copies the bytes loaded at entry onto the caller's own area (the beyond tail after the record, proved by the link-long scenarios); without it the caller's area is the same bytes, and the typed and raw LINK cases compare equal",
+   "tried": [
+    "x-bad",
+    "x-empty",
+    "x-lower"
+   ]
+  },
+  {
+   "id": "1a11dc62a4",
+   "op": "CON",
+   "line": 469,
+   "before": "task.returnTransid(\"HX02\".strip(), out_HxextWsCa(f110_WS_CA.storage(), f110_WS_CA.offset()), 1, Cobol.commarea(f110_WS_CA, 1).bytes);",
+   "after": "task.returnTransid(\"HX02\".strip(), out_HxextWsCa(f110_WS_CA.storage(), f110_WS_CA.offset()), 1, Cobol.commarea(f110_WS_CA, 2).bytes);",
+   "verdict": "equivalent",
+   "reason": "RETURN LENGTH(1) cuts the raw COMMAREA area to 1 byte (areaOf), so commarea size 2 instead of 1 carries the same bytes (return-area-cut)",
+   "tried": [
+    "return-area-cut"
+   ]
+  },
+  {
+   "id": "5e8f4f85e4",
+   "op": "CON",
+   "line": 483,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned4[0]), false, CS);",
+   "after": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned4[1]), false, CS);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "65873b1a6e",
+   "op": "DEL",
+   "line": 483,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned4[0]), false, CS);",
+   "after": "/* Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned4[0]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "8ec71a9459",
+   "op": "DEL",
+   "line": 483,
+   "before": "java.util.Arrays.fill(f1_HXM2I.storage().bytes, f1_HXM2I.offset(), f1_HXM2I.offset() + f1_HXM2I.length(), (byte) 0);",
+   "after": "/* java.util.Arrays.fill(f1_HXM2I.storage().bytes, f1_HXM2I.offset(), f1_HXM2I.offset() + f1_HXM2I.length(), (byte) 0); */",
+   "verdict": "equivalent",
+   "reason": "The deleted fill zeroes HXM2I storage; the line just before it is MOVE LOW-VALUES TO HXM2I (CHECK-INPUT), which already sets the same bytes, and RECEIVE then overwrites them. One attempt (empty ENTER then PF5) did not kill it.",
+   "tried": [
+    "atk-empty-enter"
+   ]
+  },
+  {
+   "id": "7ed6d924ed",
+   "op": "DEL",
+   "line": 484,
+   "before": "Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned4[1]), false, CS);",
+   "after": "/* Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned4[1]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "afc3aae14e",
+   "op": "LIT",
+   "line": 486,
+   "before": "com.gitgalaxy.modernized.cobolrt.cics.DetJustify.place(f8_ACCTI, f3_ACCTL, typed6.get(\"ACCT\"), CS, \"LEFT,BLANK\");",
+   "after": "com.gitgalaxy.modernized.cobolrt.cics.DetJustify.place(f8_ACCTI, f3_ACCTL, typed6.get(\"ACCT\"), CS, \"XEFT,BLANK\");",
+   "verdict": "equivalent",
+   "reason": "DetJustify.place passes the justify string to `contains(\"RIGHT\")` and `contains(\"ZERO\")` only (DetJustify.java:18); the mutated string keeps neither word, so it places LEFT with a space fill exactly as `LEFT,BLANK` does. A rename of a keyword the method never matches on cannot change a byte.",
+   "tried": [
+    "s2-ext-bad-short-acct",
+    "s2-ext-dto-first",
+    "s2-ext-dto-z",
+    "s2-ext-dto-z-pf5",
+    "s2-ext-good-1byte-entry",
+    "s2-ext-pf5-1byte-entry",
+    "s2-ext-typed-all"
+   ]
+  },
+  {
+   "id": "141edf33ad",
+   "op": "CON",
+   "line": 487,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to >= 1) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "254fbcd867",
+   "op": "ROR",
+   "line": 487,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "931451a6cc",
+   "op": "ROR",
+   "line": 487,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to < 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "cb20c45425",
+   "op": "NEG",
+   "line": 487,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "907e48a4f6",
+   "op": "LIT",
+   "line": 491,
+   "before": "if (typed6.get(\"MSG\") != null) {",
+   "after": "if (typed6.get(\"XSG\") != null) {",
+   "verdict": "equivalent",
+   "reason": "RECEIVE's typed MSG placement is skipped (the key is renamed so `typed6.get` is always null). MSGI shares its 30 bytes with MSGO and every send after it writes MSGO in full first (a MOVE of a literal, which pads the whole field, or SPACES then STRING), so the placed text is never read; MSGL is only compared when it is -1, and the placement stores 0 or more.",
+   "tried": [
+    "s2-ext-bad-short-acct",
+    "s2-ext-dto-first",
+    "s2-ext-dto-z",
+    "s2-ext-dto-z-pf5",
+    "s2-ext-good-1byte-entry",
+    "s2-ext-pf5-1byte-entry",
+    "s2-ext-typed-all"
+   ]
+  },
+  {
+   "id": "0534bd64da",
+   "op": "CON",
+   "line": 503,
+   "before": "return 1;",
+   "after": "return 2;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: line 503 follows an unconditional `if (true) throw new Goback();`: it is never reached (survivor_attack.py facts: dead-after-throw)",
+   "tried": [
+    "dead-after-throw"
+   ]
+  },
+  {
+   "id": "59acaa31ce",
+   "op": "CON",
+   "line": 513,
+   "before": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "after": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 0 : 37;",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "5e68d179b3",
+   "op": "CON",
+   "line": 513,
+   "before": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "after": "int resp7 = planned8[0] != 1 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "81d25906ea",
+   "op": "ROR",
+   "line": 513,
+   "before": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "after": "int resp7 = planned8[0] == 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "91a28664cb",
+   "op": "CON",
+   "line": 513,
+   "before": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "after": "int resp7 = planned8[0] != 0 ? planned8[1] : received5.isPresent() ? 0 : 36;",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "b0e3da085a",
+   "op": "CON",
+   "line": 513,
+   "before": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "after": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 1 : 36;",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "b3a69f155a",
+   "op": "CON",
+   "line": 513,
+   "before": "int resp7 = planned8[0] != 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "after": "int resp7 = planned8[1] != 0 ? planned8[0] : received5.isPresent() ? 0 : 36;",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "104999b42f",
+   "op": "DEL",
+   "line": 527,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(resp7), false, CS);",
+   "after": "/* Cobol.store(f142_EIBRESP, BigDecimal.valueOf(resp7), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "a01416165a",
+   "op": "CON",
+   "line": 528,
+   "before": "Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(0), false, CS);",
+   "after": "Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(1), false, CS);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "cd10be04b1",
+   "op": "DEL",
+   "line": 528,
+   "before": "Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(0), false, CS);",
+   "after": "/* Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(0), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "33f05aa157",
+   "op": "DEL",
+   "line": 529,
+   "before": "f111_WS_RESP = Cobol.binary(BigDecimal.valueOf(resp7), 8, true, false, CS);",
+   "after": "/* f111_WS_RESP = Cobol.binary(BigDecimal.valueOf(resp7), 8, true, false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "943b6743d1",
+   "op": "CON",
+   "line": 529,
+   "before": "f111_WS_RESP = Cobol.binary(BigDecimal.valueOf(resp7), 8, true, false, CS);",
+   "after": "f111_WS_RESP = Cobol.binary(BigDecimal.valueOf(resp7), 9, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "58bd69cc1b",
+   "op": "CON",
+   "line": 552,
+   "before": "return 2;",
+   "after": "return 3;",
+   "verdict": "equivalent",
+   "reason": "`return 2` is p1's (CHECK-INPUT) fall-through value. p1 is entered only as perform(1, 1), where perform() returns at i == thru before it reads `next`; a GOTO|to return is a different statement. Changing 2 to 3 is never read.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "07f0d09b25",
+   "op": "CON",
+   "line": 554,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned12[0]), false, CS);",
+   "after": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned12[1]), false, CS);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "cd9864512b",
+   "op": "DEL",
+   "line": 554,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned12[0]), false, CS);",
+   "after": "/* Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned12[0]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "cae3578835",
+   "op": "DEL",
+   "line": 555,
+   "before": "Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned12[1]), false, CS);",
+   "after": "/* Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned12[1]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "2a61d306e1",
+   "op": "ROR",
+   "line": 558,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to < 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "30dbfd0424",
+   "op": "CON",
+   "line": 558,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to >= 1) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "4ac95e98d0",
+   "op": "NEG",
+   "line": 558,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "4fb1c9990a",
+   "op": "ROR",
+   "line": 558,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "07ae69f750",
+   "op": "DEL",
+   "line": 577,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned16[0]), false, CS);",
+   "after": "/* Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned16[0]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "780c43aff3",
+   "op": "CON",
+   "line": 577,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned16[0]), false, CS);",
+   "after": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned16[1]), false, CS);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "f5bee787eb",
+   "op": "DEL",
+   "line": 578,
+   "before": "Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned16[1]), false, CS);",
+   "after": "/* Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned16[1]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "388873ea9b",
+   "op": "NEG",
+   "line": 581,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "9899e55e27",
+   "op": "CON",
+   "line": 581,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to >= 1) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "9d0365bbde",
+   "op": "ROR",
+   "line": 581,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to < 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "d44e5d2e7b",
+   "op": "ROR",
+   "line": 581,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "0584ba8a98",
+   "op": "CON",
+   "line": 585,
+   "before": "return 3;",
+   "after": "return 4;",
+   "verdict": "equivalent",
+   "reason": "`return 3` is p2's (BLINK-MISTAKE) fall-through value. p2 is entered only as perform(2, 2), where perform() returns at i == thru before it reads `next`. Changing 3 to 4 is never read.",
+   "tried": [
+    "amount-only",
+    "dto-entry-f-clear",
+    "dto-entry-f-enter",
+    "dto-entry-f-pf5",
+    "long-acct",
+    "pa1-f",
+    "pf3-f"
+   ]
+  },
+  {
+   "id": "2f12a6a0ce",
+   "op": "DEL",
+   "line": 611,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned20[0]), false, CS);",
+   "after": "/* Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned20[0]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "96fb84e7d3",
+   "op": "CON",
+   "line": 611,
+   "before": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned20[0]), false, CS);",
+   "after": "Cobol.store(f142_EIBRESP, BigDecimal.valueOf(planned20[1]), false, CS);",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "84b43c3613",
+   "op": "DEL",
+   "line": 612,
+   "before": "Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned20[1]), false, CS);",
+   "after": "/* Cobol.store(f143_EIBRESP2, BigDecimal.valueOf(planned20[1]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The port only stores the SEND / RECEIVE MAP response into EIBRESP / EIBRESP2 (and a response local or WS-RESP nothing reads); no read EIB item shares those bytes and the stores drop high digits, so the mutated store, local or declaration is never seen (survivor_attack.py facts: eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "13a31df772",
+   "op": "CON",
+   "line": 615,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to >= 1) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "13e2b11624",
+   "op": "ROR",
+   "line": 615,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to < 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "a8a8501a8b",
+   "op": "ROR",
+   "line": 615,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: `to >= 0` never holds: condition() returns -1 or throws, as no HANDLE CONDITION / HANDLE ABEND label exists (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "b35c8f650d",
+   "op": "NEG",
+   "line": 615,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "Generated dispatch plumbing the port's own control flow settles: the SEND MAP / RECEIVE MAP dispatch guard never takes its branch: `to` is never assigned, as no HANDLE CONDITION / HANDLE ABEND label exists and condition() throws for every condition the harness plans on this command, none being ignored by default (survivor_attack.py facts: flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  }
+ ]
+}

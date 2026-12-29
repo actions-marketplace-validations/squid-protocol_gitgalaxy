@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "statements": { "$ref": "#/$defs/category" },
+    "data_types": { "$ref": "#/$defs/category" },
+    "cics_commands": { "$ref": "#/$defs/category" },
+    "cics_options": { "$ref": "#/$defs/category" },
+    "sql_forms": { "$ref": "#/$defs/category" },
+    "intrinsic_functions": { "$ref": "#/$defs/category" },
+    "compile_options": { "$ref": "#/$defs/category" },
+    "copybook_resolution_gaps": { "$ref": "#/$defs/category" },
+    "refusal_families": { "$ref": "#/$defs/family_category" },
+    "stand_in_copybooks": { "$ref": "#/$defs/family_category" },
+    "call_targets": { "$ref": "#/$defs/family_category" },
+    "copybook_ambiguities": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "programs": { "type": "array", "items": { "type": "string" } },
+          "candidates": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["programs", "candidates"],
+        "additionalProperties": false
+      }
+    },
+    "copybook_guesses": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "member": { "type": "string" },
+          "kind": { "type": "string", "enum": ["extension", "iebupdte"] },
+          "extension": { "type": "string" },
+          "programs": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["member", "kind", "programs"],
+        "additionalProperties": false
+      }
+    },
+    "vendor_products": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "integer", "minimum": 1 },
+          "programs": { "type": "array", "items": { "type": "string" } },
+          "jobs": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["count", "programs", "jobs"],
+        "additionalProperties": false
+      }
+    },
+    "eras": { "$ref": "#/$defs/eras" },
+    "excluded_listings": {
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "by_reason": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 1 } },
+        "members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "path": { "type": "string" }, "reason": { "type": "string" } },
+            "required": ["path", "reason"]
+          }
+        }
+      },
+      "required": ["count", "by_reason", "members"]
+    },
+    "unparsed_programs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "program": { "type": "string" },
+          "reason": { "type": "string" }
+        },
+        "required": ["program", "reason"]
+      }
+    }
+  },
+  "required": [
+    "statements",
+    "data_types",
+    "cics_commands",
+    "cics_options",
+    "sql_forms",
+    "intrinsic_functions",
+    "compile_options",
+    "copybook_resolution_gaps",
+    "eras",
+    "unparsed_programs"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "eras": {
+      "type": "object",
+      "properties": {
+        "programs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "era": { "type": ["integer", "null"], "minimum": 0 },
+              "earliest": { "type": ["integer", "null"], "minimum": 0 },
+              "mixed": { "type": "boolean" },
+              "program_era": { "type": ["integer", "null"], "minimum": 0 },
+              "copybook_skipped": { "type": "string", "minLength": 1 },
+              "tells": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tell": { "type": "string" },
+                    "era": { "type": "integer", "minimum": 0 },
+                    "count": { "type": "integer", "minimum": 1 },
+                    "first_line": { "type": ["integer", "null"], "minimum": 1 },
+                    "via_copybook": { "type": "boolean" },
+                    "copybooks": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
+                  },
+                  "required": ["tell", "era", "count", "first_line"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["era", "earliest", "mixed", "tells"],
+            "additionalProperties": false
+          }
+        },
+        "assembler": { "$ref": "#/$defs/eras/properties/programs" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "programs": { "type": "integer", "minimum": 0 },
+            "by_era": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+            "mixed": { "type": "integer", "minimum": 0 },
+            "raised_by_copybook": { "type": "integer", "minimum": 1 },
+            "copybook_skipped": { "type": "integer", "minimum": 1 },
+            "tells": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }
+          },
+          "required": ["programs", "by_era", "mixed", "tells"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["programs", "summary"],
+      "additionalProperties": false
+    },
+    "category": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "integer", "minimum": 0 },
+          "programs": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "required": ["count", "programs"],
+        "additionalProperties": false
+      },
+      "required": ["unknown"]
+    },
+    "family_category": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "count": { "type": "integer", "minimum": 0 },
+          "programs": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["count", "programs"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

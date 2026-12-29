@@ -1,3 +1,6 @@
+---
+description: "Snapshot generated 2026-08-21 against `main`. Source: `LANGUAGE_DEFINITIONS['java']` in"
+---
 # Java — Structural Signature Coverage
 
 Snapshot generated 2026-08-21 against `main`. Source: `LANGUAGE_DEFINITIONS["java"]` in
@@ -100,7 +103,7 @@ Description is what Java's *actual* regex matches, not the generic cross-languag
 | `thread_sleeps` | `Thread.sleep TimeUnit.X.sleep delay CountDownLatch.await` |
 | `bitwise_ops` | `<< >> >>> ^ ~` |
 | `sync_locks` | `mutex lock synchronized Semaphore ReentrantLock ReadWriteLock Condition` |
-| `immutability_locks` | `final immutable unmodifiableX Object.freeze` |
+| `immutability_locks` | `final` on a field, local or parameter, `unmodifiableX` |
 | `cleanup` | `close/dispose/shutdown/free/release/cleaner.register(` |
 | `encapsulation` | `private protected internal` |
 | `listeners` | `onX addEventListener subscribe`, `@KafkaListener @RabbitListener` |
@@ -234,7 +237,7 @@ recomputing with corrected counts.
 
 See [`docs/self_scan/tri_comparison_ledger.json`](../self_scan/tri_comparison_ledger.json)
 (filtered to `java/`) and
-[`docs/self_scan/tri_comparison_points_of_interest.md`](../self_scan/tri_comparison_points_of_interest.md)
+[`docs/self_scan/tri_comparison_points_of_interest.md`](https://github.com/squid-protocol/gitgalaxy/blob/generated/docs/self_scan/tri_comparison_points_of_interest.md)
 for the full record.
 
 ## 10. JCICS: Java on CICS (added 2026-09-25)

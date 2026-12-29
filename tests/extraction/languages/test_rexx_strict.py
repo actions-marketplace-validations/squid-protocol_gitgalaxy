@@ -24,6 +24,7 @@ from gitgalaxy.core.prism import Prism
 from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS
 from gitgalaxy.standards.language_lens import LanguageDetector
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS, LENS_CONFIG
+from gitgalaxy.standards.language_standards._lazy_re import is_pattern  # #3914: rules compile lazily
 
 _LANGUAGES_DIR = str(Path(__file__).resolve().parent)
 if _LANGUAGES_DIR not in sys.path:
@@ -199,7 +200,7 @@ def test_rexx_schema_completeness():
     baseline = set(_BASELINE_KEYS)
     missing = baseline - set(REXX_RULES)
     assert not missing, f"rexx rules dict is missing baseline keys entirely (not even None): {missing}"
-    extra = set(REXX_RULES) - baseline - {"_visibility_export_list", "_calls_out_ignore"}
+    extra = set(REXX_RULES) - baseline - {"_visibility_export_list", "_calls_out_ignore", "_calls_out_file_pass"}
     assert extra == set(), f"unexpected non-baseline keys: {extra}"
 
 
@@ -209,7 +210,7 @@ def test_rexx_none_keys_are_the_intended_set():
 
 
 def test_rexx_registration():
-    assert set(REXX["extensions"]) == {".rexx", ".exec", ".cmd"}
+    assert set(REXX["extensions"]) == {".rexx", ".rex", ".exec", ".cmd"}
     assert REXX["lexical_family"] == "recursive_block_rexx"
     assert REXX["case_insensitive_imports"] is True
     assert "invocation_model" not in REXX
@@ -345,7 +346,7 @@ def test_rexx_statement_vs_function():
 
 def test_rexx_caret_anchored_rules_all_set_multiline_flag():
     for key, pattern in REXX_RULES.items():
-        if pattern is None or not isinstance(pattern, re.Pattern):
+        if pattern is None or not is_pattern(pattern):
             continue
         if "^" in pattern.pattern.replace("[^", ""):
             assert pattern.flags & re.M, f"rexx {key!r} uses '^' without re.M"
@@ -456,18 +457,25 @@ def test_rexx_calls_out_strict():
     calls_out = rexx["rules"]["calls_out"]
     ignore_set = rexx["rules"]["_calls_out_ignore"]
 
+    def _names(text: str) -> list[str]:
+        return [next(g for g in m.groups() if g) for m in calls_out.finditer(text)]
+
     # 1. Signature Tests (Positive matches)
-    assert calls_out.findall("call probe_branch 1") == ["probe_branch"]
-    assert calls_out.findall("CALL MY_FUNC") == ["MY_FUNC"]
+    assert _names("call probe_branch 1") == ["probe_branch"]
+    assert _names("CALL MY_FUNC") == ["MY_FUNC"]
+    assert _names("x = helper()") == ["helper"]
+    assert _names("call on error name helper") == ["helper"]
+    assert _names("signal helper") == ["helper"]
+    assert _names("x~fill") == ["fill"]
 
     # 2. Negative Tests & ignore logic
-    assert calls_out.findall("call on error") == ["on"]
+    assert _names("call on error") == []
     assert "on" in ignore_set
-    assert calls_out.findall("call off") == ["off"]
+    assert _names("call off") == []
     assert "off" in ignore_set
     assert "error" in ignore_set
 
-    assert calls_out.groups == 1
+    assert calls_out.groups == 4
 
     # 3. ReDoS Scale Testing
     payload = "CALL " + ("A" * 10000)

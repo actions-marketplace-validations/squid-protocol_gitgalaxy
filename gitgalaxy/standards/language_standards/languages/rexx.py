@@ -8,10 +8,11 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_CALL_VERB, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
 # #2504: REXX -- z/OS TSO/E REXX and classic (SAA) REXX, plus the ooRexx
 # directive surface (`::requires` / `::routine` / `::class` / `::method`),
@@ -48,6 +49,29 @@ _NOT_A_TARGET = r"(?<!SIGNAL\s)(?<!SIGNAL\s\s)(?<!CALL\s)(?<!CALL\s\s)"
 _CONDS = r"(?:ERROR|FAILURE|HALT|NOVALUE|SYNTAX|LOSTDIGITS|NOTREADY|ANY|USER[ \t]+" + _NAME + r"{1,64})"
 
 
+# CALL-REXX-014: quoted `SIGNAL 'HELPER'` names a label through a string literal (blanked by literal_shields).
+_REXX_QUOTED_SIGNAL = re.compile(r"(?i)(?<![\w@#$])SIGNAL[ \t]+['\"]([A-Z@#$][\w@#$]{0,249})['\"]")
+
+
+def _rexx_file_calls(code: str, sats: list[Any]) -> None:
+    """Add quoted `SIGNAL 'label'` targets to their enclosing unit's `calls_out_to` (CALL-REXX-014)."""
+    if "SIGNAL" not in code.upper():
+        return
+    for sat in sats:
+        start, end = sat.get("start_idx"), sat.get("end_idx")
+        if not isinstance(start, int) or not isinstance(end, int):
+            continue
+        callees = sat.setdefault("calls_out_to", [])
+        qualifiers = sat.setdefault("calls_out_qualifiers", {})
+        seen = {c.upper() for c in callees}
+        for m in _REXX_QUOTED_SIGNAL.finditer(code, start, end):
+            name = m.group(1)
+            if name.upper() not in seen:
+                seen.add(name.upper())
+                callees.append(name)
+                qualifiers[name] = [""]
+
+
 DEFINITION: dict[str, Any] = {
     "_meta": {
         "target_version": "z/OS TSO/E REXX (SAA) + Open Object Rexx 5.0 directives",
@@ -62,7 +86,7 @@ DEFINITION: dict[str, Any] = {
     # extension alone; routing resolves through the internal_discriminator
     # below (the classic OS/2-and-z/OS rule: a .cmd that opens with `/*` is
     # REXX), ecosystem gravity, or the lexical scan.
-    "extensions": [".rexx", ".exec", ".cmd"],
+    "extensions": [".rexx", ".rex", ".exec", ".cmd"],
     "exact_matches": [],
     # ECOSYSTEM ANCHORS: the mainframe sources a REXX exec lives beside -- the
     # JCL that runs it (IRXJCL/IKJEFT01) and sibling execs in the same library.
@@ -75,6 +99,8 @@ DEFINITION: dict[str, Any] = {
     # EXECUTION SIGNATURES: Regina/ooRexx scripts on Unix carry a shebang
     # (Regina documents the `#!` first line as a special case it skips).
     "shebangs": ["rexx", "regina", "rexx64", "oorexx"],
+    # #8625: an extensionless exec in a SYSEXEC / SYSPROC-style dataset-qualifier directory (`USER.SYSEXEC/MEMBER`).
+    "library_directory_suffixes": ["rexx", "exec", "sysexec", "rexxlib"],
     # Rationale (how_to_add_a_language.md Step 4 item 8): REXX's comment is
     # `/* ... */` and it DOES nest ("comments may be nested within other
     # comments", TSO/E REXX Reference) -- the recursive_block algorithm -- but
@@ -96,6 +122,12 @@ DEFINITION: dict[str, Any] = {
     # External execs and ::REQUIRES members resolve to PDS members / host
     # filesystems where case is not significant.
     "case_insensitive_imports": True,
+    # IMP-REXX-001: `/*%INCLUDE member */` sits in a comment block.
+    "imports_follow_rexx_include": True,
+    # CALL-REXX-001: top-level main-line code before the first label calls internal routines.
+    "module_level_unit": True,
+    # CALL-REXX-019..026: TSO/ISPF/ADDRESS LINKMVS/ATTCHMVS host-command invocations.
+    "boundary_extraction": "rexx",
     # Collision resolution for `.cmd` (the hlasm-vs-assembly `.asm` mechanism):
     # a `.cmd` whose FIRST token is `/*` is REXX by the platform's own loader
     # rule (OS/2's and z/OS's actual dispatch test), and PARSE / ADDRESS /
@@ -116,7 +148,19 @@ DEFINITION: dict[str, Any] = {
     # function form `probe_io(x)`, and `SIGNAL label`. The #2866 census applies.
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": CALLS_OUT_CALL_VERB,
+        # CALL-REXX-008..027: CALL, CALL/SIGNAL ON ... NAME, SIGNAL label, function references `name(`,
+        # and ooRexx message sends `~method`.
+        "_calls_out_file_pass": _rexx_file_calls,
+        "calls_out": re.compile(
+            r"(?i)(?<![\w@#$~])(?:"
+            r"CALL[ \t]+(?:ON[ \t]+[A-Z]+[ \t]+NAME[ \t]+|(?!ON\b|OFF\b|VALUE\b))([A-Z@#$][\w@#$]*)"
+            r"|SIGNAL[ \t]+(?:ON[ \t]+[A-Z]+[ \t]+NAME[ \t]+|(?!ON\b|OFF\b|VALUE\b))([A-Z@#$][\w@#$]*)"
+            r"|(?!(?:IF|THEN|ELSE|WHEN|OTHERWISE|SELECT|DO|WHILE|UNTIL|FOREVER|END|RETURN|EXIT|SAY|PARSE|ARG"
+            r"|PULL|PUSH|QUEUE|ADDRESS|SIGNAL|CALL|PROCEDURE|EXPOSE|TRACE|INTERPRET|NUMERIC|OPTIONS|DROP"
+            r"|ITERATE|LEAVE|NOP|WITH|TO|BY|FOR|UPPER|LOWER|VAR|VALUE|SOURCE|VERSION|EXTERNAL|LINEIN|LINEOUT"
+            r"|CHARIN|CHAROUT|STREAM|OUTTRAP|SYSVAR|MVSVAR|RANDOM|SYMBOL|SOURCELINE)\b)([A-Z@#$][\w@#$]*)\("
+            r")|(?<!\.environment)(?<!\.local)~([A-Z@#$][\w@#$]*)",
+        ),
         "_calls_out_ignore": frozenset({"on", "off", "error"}),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # branch (#2822): IF / ELSE and the SELECT group's WHEN / OTHERWISE
@@ -170,7 +214,7 @@ DEFINITION: dict[str, Any] = {
             + r"(?![ \t]*\()([^\n;]{0,200})",
             re.I | re.M,
         ),
-        # structural_boundaries: the vocabulary tally of REXX's block
+        # structural_boundaries (Structural Keywords): the vocabulary tally of REXX's block
         # structure -- RETURN, PROCEDURE, END, NOP -- plus CALL (a call is not
         # a decision, #2764's family; CALL ON / OFF is the handler form and
         # safety's / safety_bypasses' alone).
@@ -201,7 +245,7 @@ DEFINITION: dict[str, Any] = {
             re.I | re.M,
         ),
         # --- PHASE 2: SAFETY & EXECUTION RISK ---
-        # safety (#2869): SIGNAL ON / CALL ON install a condition handler --
+        # safety (Defensive Checks: SIGNAL ON / CALL ON handlers, IF RC tests) (#2869): SIGNAL ON / CALL ON install a condition handler --
         # REXX's try/catch -- and the z/OS return-code test `IF RC` / `WHEN
         # RC` is the response check every host-command exec writes (PL/I's
         # `IF SQLCODE` precedent). `¬` and `\` are REXX's negation characters.
@@ -209,7 +253,7 @@ DEFINITION: dict[str, Any] = {
             _L + r"(?:SIGNAL|CALL)[ \t]+ON[ \t]+" + _CONDS + _R + r"|" + _L + r"(?:IF|WHEN)[ \t]*\(?[ \t]*RC" + _R,
             re.I,
         ),
-        # safety_bypasses: SIGNAL OFF / CALL OFF remove an installed handler
+        # safety_bypasses (Unsafe Constructs: SIGNAL OFF / CALL OFF, jumps): SIGNAL OFF / CALL OFF remove an installed handler
         # (the disabling form), and the bare `SIGNAL label` / `SIGNAL VALUE
         # expr` is an unstructured jump -- the GO TO ruling (PL/I's key). The
         # jump alternative excludes ON / OFF so a handler install never counts
@@ -311,14 +355,20 @@ DEFINITION: dict[str, Any] = {
         # out deliberately -- "say" and "address" are everyday English words
         # in comment prose.
         "dead_code": re.compile(
-            r"(?:/\*|--)[ \t]*(?:CALL[ \t]+" + _NAME + r"{1,64}"
-            r"|IF[ \t][^\n]{0,120}?" + _L + r"THEN" + _R + r"|DO[ \t]+(?:WHILE|UNTIL)" + _R + r"|EXECIO[ \t]"
+            r"(?:/\*|--)[ \t]*(?:CALL[ \t]+" + _NAME + r"{1,64}[ \t]*(?:[(,;]|(?:\*/)?[ \t]*$)"
+            r"|CALL[ \t]+" + _NAME + r"{1,64}[ \t]+['\"\d]"
+            r"|IF[ \t][^\n]{0,120}?[=<>\\(][^\n]{0,120}?"
+            + _L
+            + r"THEN"
+            + _R
+            + r"|DO[ \t]+(?:WHILE|UNTIL)[ \t][^\n]{0,120}?[=<>\\(]"
+            + r"|EXECIO[ \t]+[\w*]+[ \t]+(?:DISK[RW]|CARD)"
             r"|PARSE[ \t]+(?:UPPER[ \t]+|LOWER[ \t]+)?(?:ARG|VAR|VALUE|PULL)"
             + _R
             + r"|"
             + _NAME
             + r"{1,64}[ \t]*=[ \t]*[\w.!?@#$'\"])",
-            re.I,
+            re.I | re.M,
         ),
         # doc: REXX has no generator-read comment syntax of its own; the
         # conventions in real execs are a `/**` doc block left open past its
@@ -398,10 +448,12 @@ DEFINITION: dict[str, Any] = {
         ),
         # ownership (#2882): an author/maintainer tag inside a `/* */` block
         # or `--` line comment -- PL/I's rule with the family's markers.
+        # #3641: `(?<![ \t])` -- the lazy name never ends in a blank (the shorter name already matched), so the
+        # trailing-blank tail is tried once per blank run; `(?:(?:\*/|-->)[ \t]*)?` reads the blanks once. Linear.
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/)?[ \t]*$"
+            r"@author:?[ \t]+(\S[^\n]*?)(?<![ \t])[ \t]*(?:\*/[ \t]*)?$"
             r"|^[ \t]*(?:/\*+|\*+|--+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)"
-            r"[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/)?[ \t]*$",
+            r"[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![ \t])[ \t]*(?:\*/[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---

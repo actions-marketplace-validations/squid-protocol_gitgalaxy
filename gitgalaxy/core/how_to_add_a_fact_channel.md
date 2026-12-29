@@ -13,11 +13,13 @@ before writing anything:
 | channel | issue | extractor | table | IR accessor |
 |---|---|---|---|---|
 | invocation (call graph) | #3200 | `core/mainframe_boundary.py` + `core/invocation_resolver.py` | `call_site_data` | `EngineFile.calls` |
+| CICS transaction map (transid -> program -> file, resolved cross-file) | #3211-followup | `core/mainframe_boundary.py` + `core/invocation_resolver.py` (`resolve_transactions`) | `transaction_data` | `EngineFile.transactions` (`GalaxyIR.transaction_map`) |
 | dataset boundary/lineage | #3201 | `core/mainframe_boundary.py` | `dataset_data` | `EngineFile.datasets` |
 | JCL PROC/SET symbol resolution (resolved columns beside a raw one) | #3345 | `core/mainframe_boundary.py` (`_jcl_resolve_datasets`) | `dataset_data` (+ `dsn_resolved`, `dsn_resolution`) | `EngineFile.datasets` (`dataset_name`; `GalaxyIR.shared_datasets`/`dataset_flows`) |
 | CICS COMMAREA contract (operand columns on an existing global table + a reader-side join) | #3355 | `core/mainframe_boundary.py` (`_cics_contract_operands`, `copy_members` on records) | `call_site_data` (+ `commarea`, `commarea_length`, `commarea_datalength`), `record_data` (+ `copy_members`) | `EngineCall.commarea*`; `GalaxyIR.commarea_contracts`/`record_layout` |
 | DATA DIVISION record layouts | #3246 | `core/mainframe_boundary.py` | `record_data` | `EngineFile.records` |
 | PL/I DECLARE structures (a second dialect on an existing table) | #3250 | `core/mainframe_boundary.py` (`_pli_records`) | `record_data` (+ `attributes`) | `EngineFile.records` |
+| CICS macro tables (DFHFCT / DFHPCT / DFHPPT / DFHDCT / DFHTST, #5154: DFHSIT / DFHSRT / DFHJCT / DFHTCT / DFHMCT / DFHPLT / DSNCRCT, also inline in a JCL assembler step) -- the same `csd_resource_data` rows with `source` / `macro_table` provenance | #5120, #5154 | `core/cics_macro_tables.py` (`cics_macro_table_resources`) | `csd_resource_data` | `EngineFile.csd_resources` (`GalaxyIR.resource_map`/`resource_conflicts`) |
 | CSD resource definitions of every type (one generic table beside the resolved transaction map) | #3356 | `core/mainframe_boundary.py` (`_csd_resources`) | `csd_resource_data` | `EngineFile.csd_resources` (`GalaxyIR.cics_file_datasets`/`tdqueue_datasets`/`transaction_db2_plans`) |
 | BMS screen-field layouts (its own table: geometry has no record column) | #3347 | `core/bms_screen_fields.py` (dispatched from `mainframe_boundary`) | `screen_field_data` | `EngineFile.screen_fields` |
 | CICS resource operations: FILE / MAP / QUEUE / CONTAINER / CHANNEL (one table for four issues; cross-file joins in the reader) | #3351-#3354 | `core/cics_resources.py` (via `extract_boundary`, cobol + pli + hlasm) | `cics_resource_data` | `EngineFile.cics_resources` (`GalaxyIR.screen_bindings`/`queue_flows`/`container_flows`) |
@@ -37,9 +39,15 @@ before writing anything:
 | COBOL symbolic maps of BMS mapsets (a reader derivation, no table): the DFHMAPS layout generated from `screen_field_data` for a `COPY <mapset>` no real copybook answers | #3490 | `core/bms_symbolic.py` (from the #3347 screen fields) | -- (`screen_field_data`) | `EngineFile.symbolic_copies` (`GalaxyIR.symbolic_map_layouts`; resolved by `_find_item` / `_storage_spans`) |
 | remote programs / function shipping (a column + reader joins): a CICS LINK / START's `SYSID(...)`, joined with the CSD's REMOTESYSTEM / REMOTENAME definitions of PROGRAM / TRANSACTION / FILE / TDQUEUE / TSMODEL | #3494 | `core/mainframe_boundary.py` (`_CICS_CONTRACT_OPERANDS`) | `call_site_data.sysid` (+ `csd_resource_data`) | `EngineCall.sysid` (`GalaxyIR.remote_programs`/`remote_calls`/`remote_resources`; `navigation` edges' `remote_systems`) |
 | web / API services: the CICS web-services assistant steps (DFHLS2WS / DFHLS2JS providers, DFHWS2LS / DFHJS2LS requesters) with PGMNAME / URI / REQMEM / RESPMEM / PGMINT / WSBIND / WSDL from their in-stream parameters; program + copybook joins and the CSD URIMAP / PIPELINE / WEBSERVICE / TCPIPSERVICE definitions in the reader (program-side WEB / INVOKE / TRANSFORM are `cics_resources` rows, #3512; the reader joins an INVOKE SERVICE to its requester step and lists hand-coded HTTP providers / clients) | #3496 | `core/web_services.py` (via `extract_boundary`, jcl) | `web_service_data` | `EngineFile.web_services` (`GalaxyIR.api_surface`; completeness counts exposed programs reached) |
+| section-level COPY ... REPLACING statements that no record entry carries (a COPY after a section header / FD, or before a section's first entry), applied by the reader to the layout they follow | #4457 | `core/mainframe_boundary.py` (via `extract_boundary`, cobol) | `copy_statement_data` | `EngineFile.copy_statements` |
 | JCICS (Java on CICS): `Program.link()` as LINK call sites (joining Java to the COBOL call graph), KSDS / ESDS / RRDS / TSQ / TDQ operations, createChannel / create- / getContainer, names from setName literals / constants / prefixes | #3497 | `core/jcics.py` (via `extract_boundary`, java) | `call_site_data` + `cics_resource_data` (attributes `JCICS <type>`) | `EngineFile.calls` / `cics_resources` (the COBOL shapes; resolver + completeness see them) |
 | command-level `EXEC CICS` in HLASM (a second host on the existing CICS channels): each assembler statement, continued at column 72, is rewritten into the END-EXEC shape the COBOL walkers read, line-aligned; operands resolve through `DC C'...'` constants; `OC v,v` / `CLC v,=F'n'` count as RESP checks; `name DFHEIENT` opens the program unit | #3495 | `core/hlasm_cics.py` (via `extract_boundary`, hlasm) | `call_site_data` + `cics_resource_data` + `cics_task_data` + `uow_handler_data` | `EngineFile.calls` / `cics_resources` / `cics_tasks` / `uow_handlers` (the COBOL shapes) |
 | PL/I program call sites (a second host on the call-site channel): EXEC CICS LINK / XCTL / RETURN\|START\|RUN TRANSID through the COBOL reader (each command closed by END-EXEC before its `;`, sequence fields blanked by shape), and `CALL` to an entry outside the compilation unit; the resolver indexes a PL/I program by member (file stem) and outermost procedure label, and drops a CALL to a name that is only ever a nested procedure elsewhere (an %INCLUDE member calling its includer) | #3491 | `core/pli_calls.py` (via `extract_boundary`, pli) + `core/invocation_resolver.py` | `call_site_data` | `EngineFile.calls` (the COBOL shape; resolver + completeness see them) |
+| SPECIAL-NAMES that change what a PIC is worth: each CURRENCY [SIGN] string with its PICTURE SYMBOL, and DECIMAL-POINT IS COMMA; the reader gives each item whose PIC uses a declared symbol its currency string (own program first, else the estate's one declaration) and sizes a multi-character string by its length | #3820 | `core/special_names.py` (via `extract_boundary`, cobol) | `special_names_data` | `EngineFile.special_names`, `EngineDataItem.currency` (`GalaxyIR.record_layout`) |
+| CBL / PROCESS compiler-option cards: each option with its full name (abbreviations spelled out), its parenthesised value and the option as written, read only where the compiler reads a card (the file's leading block, or after END PROGRAM); INTDATE / TRUNC / ARITH / NUMPROC change what a program computes, and the Java conversion's port tickets carry them | #3828 | `core/compiler_options.py` (via `extract_boundary`, cobol) | `compiler_options_data` | `EngineFile.compiler_options`, `EngineFile.compiler_option(name)` |
+| scarcity bounds (time-management axis, #11518): numeric or symbolic bounds syntactically attached to pools, queues, timeouts, retries, iteration caps and intervals, with literal as written, optional syntactic unit, and symbolic flag | #11519 | `core/scarcity_bounds.py` (via `scarcity_bounds_dialect`, go + java + python + javascript + typescript + c + cpp + csharp + rust + cobol + csd + jcl + pli + hlasm + agc_assembly) | `scarcity_bound_data` | `EngineFile.scarcity_bounds` |
+| language-neutral temporal verbs (time-management axis, #11518; vocabulary and exclusions in `core/temporal_verbs.md`): seven canonical verbs (`defer`, `await_event`, `serialise`, `spawn_detached`, `collect`, `cancel`, `step_guard`) mapped losslessly from CICS `cics_tasks` and JCL `job_flow` rows and extracted from Go, Python, Java, JS/TS, C/C++, C#, Rust, and AGC assembly | #11521 | `core/temporal_verbs.py` (from `cics_tasks` / `job_flow`, plus `temporal_verbs_dialect` for go + python + java + javascript + typescript + c + cpp + csharp + rust + agc_assembly) | `temporal_verb_data` | `EngineFile.temporal_verbs` |
+| guest-or-host dispatch role (time-management axis, #11518): per-file host, delegated, and guest dispatch-loop evidence sites and repo-level `guest` / `host` / `mixed` classification naming host components and delegated runtimes | #11520 | `core/dispatch_role.py` (all non-inert code languages) | `dispatch_role_data` | `EngineFile.dispatch_role_sites` |
 
 The wrapper channel (#3313) is the first global/resolved channel whose raw per-file input is not
 itself a table: `file_data.wrapper_facts` (JSON, the #3220 `raw_imports` precedent) carries each
@@ -119,40 +127,66 @@ dialect that predates the channel is not a missing-key error. It then propagates
 
 ### 4. Persist a per-file child table (`record_keeper.py`)
 
-- `CREATE TABLE IF NOT EXISTS <name>_data (…, file_id INTEGER, …, FOREIGN KEY(file_id) REFERENCES
-  file_data(id) ON DELETE CASCADE)` next to `dataset_data`, plus `idx_<name>_file_id` and
-  `idx_<name>_snapshot`. The FK cascade is load-bearing: the idempotent per-snapshot wipe deletes
+- **Schema: the `FactChannel` entry's `ddl` (`CREATE TABLE IF NOT EXISTS <name>_data (…, file_id INTEGER, …,
+  FOREIGN KEY(file_id) REFERENCES file_data(id) ON DELETE CASCADE)`), `extra_columns` (one
+  `_ensure_columns` group per tuple, for a column added after the table first shipped) and `indexes`
+  (`idx_<name>_file_id`, `idx_<name>_snapshot`).** `record_keeper` creates every registry table in one loop over `CHANNELS` (registry order, so a new
+  channel adds no line there). The FK cascade is load-bearing: the idempotent per-snapshot wipe deletes
   `file_data` rows and your children go with them — no explicit DELETE needed.
-- Insert with the shared helper `_insert_per_file_child(cursor, parsed_files, path_to_file_id,
-  repo_name, commit_hash, table, columns, payload_key, to_row)`. Pass the columns *after* the
-  standard `(repo_name, commit_hash, file_id)` and a `to_row(item)` mapping each payload dict to
-  those columns. (This is for **per-file** facts. The call graph is different — see "Per-file vs
-  global" below.)
+- **Insert: add one channel module under `gitgalaxy/core/fact_channels/<name>.py` and one entry in `CHANNELS` in `gitgalaxy/core/fact_channels/__init__.py` (#3383).**
+  It names the `table`, the `payload_key`, the `columns` *after* the standard
+  `(repo_name, commit_hash, file_id)`, and a `to_row(item)` mapping each payload dict to those
+  columns; `record_keeper` loops over the registry and calls `_insert_per_file_child`. (This is for **per-file** facts. The call graph is
+  different — see "Per-file vs global" below. A channel inserted from a resolved repo-wide list
+  sets `resolved=True` and a `to_row(site, path_to_file_id)` that also fills its destination
+  (`call_site` and `transaction`; `src_column` names the owning-file column; `record_keeper._insert_resolved_channel`). Any other custom
+  insert is still hand-wired in `record_keeper` until the registry grows a hook for it.)
 
 ### 4b. Report it in the two output surfaces (both optional/presence-keyed)
 
 The master DB is the machine-readable store; two human/LLM-facing reports also carry the fact,
 each rendering **nothing** for a file that has none (so a non-mainframe scan is unchanged):
 
-- **Full audit report (`audit_recorder.py`)** — the VERBOSE forensic JSON. Add a
-  `_<name>_facts_block(file_data)` returning the FULL detail (every item/edge, mirroring the DB
-  table) and attach it as a numbered per-file key only when non-empty. **This is the golden-master
-  source (`data_galaxy_audit.json`)** — see invariant #2: adding it here DOES move the golden
-  master for any mainframe file in the crucible corpus, so re-bless (`crucible_check.py --update`).
-- **LLM brief (`llm_recorder.py`)** — the TOKEN-OPTIMIZED markdown. Add a presence-keyed
-  `_<name>_facts_lines(parsed_files)` that returns `[]` unless a file carries the fact, and
-  SUMMARISE (e.g. record *roots* with a field count, not the whole tree). Not golden-mastered.
+- **Full audit report (`audit_recorder.py`)** — the VERBOSE forensic JSON. Declare `audit_section=AuditSection(...)`
+  on the channel's `FactChannel` in `gitgalaxy/core/fact_channels/<name>.py` (payload key, report label, columns as
+  `(label, key)` pairs, `_when(...)` for keys a row carries only when set; `audit_recorder.AUDIT_SECTIONS` is derived
+  from `CHANNELS`, #3383) with the FULL detail (every item/edge, mirroring the DB table); it is attached only when
+  non-empty. **This is the golden-master source (`data_galaxy_audit.json`)** — see invariant #2: adding it here DOES
+  move the golden master for any mainframe file in the crucible corpus, so re-bless (`crucible_check.py --update`).
+- **LLM brief (`llm_recorder.py`)** — the TOKEN-OPTIMIZED markdown. Declare `llm_line=FactLine(key, render)` (and, for
+  a repo-wide count bullet, `llm_summary=FactSummary(key, render)`) on the same `FactChannel` (`llm_recorder.FACT_LINES`
+  and `FACT_SUMMARIES` are derived from `CHANNELS`, #3383; `render(file) -> list[str]`, `[]` unless the file carries the
+  fact; SUMMARISE, e.g. record *roots* with a field count, not the whole tree; `volume=False` for a key that renders but
+  must not make a file a carrier). Not golden-mastered.
 
 ### 5. Restore on delta scans (`state_rehydrator.py`) — NOT optional
 
 An unchanged file is never re-parsed, so without this an incremental scan drops every fact for
-unchanged files and the DB ends up describing only what changed last commit. Use the shared helper
-`_restore_child_table(cursor, repo_name, baseline_hash, table, select_sql, to_payload)` and assign
-`node["<payload_key>"]` in the `ram_state` loop. The `select_sql` aliases the file path `AS _fp`,
+unchanged files and the DB ends up describing only what changed last commit. The same `FactChannel`
+entry carries the restore: `restore_select` (a string, or a `(cursor, has_table, has_column)`
+callable when the query depends on which columns the baseline has) and `to_payload(row)`.
+`state_rehydrator` runs `_restore_child_table` per registry entry and assigns
+`node[channel.payload_key]` in the `ram_state` loop. The select aliases the file path `AS _fp`,
 aliases every other column to the extractor's payload key names, and takes `(repo, hash)`. Do
 **not** restore any repo-wide *resolution* column (see #3200: a `CALL`'s resolved target is redone
 every scan). Prove it: a full scan and an incremental scan must produce byte-identical rows
 (excluding the autoincrement `id`, which legitimately drifts on delete+reinsert).
+`tests/core_engine/test_fact_channels.py` checks every registry entry's columns and restore query
+against the real schema.
+
+The same test file also checks the docs against the registry: the channel table above, the `galaxy_ir`
+SCOPE comment and loader, and `gitgalaxy/recorders/README.md` (the DB schema doc, which must mention every
+registered table) -- a new `FactChannel` without its row and its README paragraph fails there.
+
+It also checks the report and comparison tables against the registry: every per-file `payload_key` needs an
+`audit_section` and `llm_line` on its `FactChannel` (or a listed reason in the test's `_NO_AUDIT_SECTION` /
+`_NO_LLM_LINE`), and a channel the differential compares sets `differential="<SetChannel language>"` on its own
+registry entry (every `SET_CHANNELS` language must be claimed by exactly one channel). So a new channel adds its own
+module under `gitgalaxy/core/fact_channels/<name>.py` (schema, insert, restore, `ir_field`, `differential`,
+`audit_section`, `llm_line`, `llm_summary`) plus one line in `gitgalaxy/core/fact_channels/__init__.py` (`CHANNELS`),
+with no edits to `record_keeper.py`, `state_rehydrator.py`, `audit_recorder.py`, or `llm_recorder.py`. When compared
+by the test tools, it also adds one `SetChannel` / `DraftSection`, plus the recipe-table and README rows (all checked
+by `tests/core_engine/test_fact_channels.py`).
 
 ### 6. Expose it in the IR reader (`tools/cobol_to_cobol/galaxy_ir.py`)
 
@@ -181,7 +215,14 @@ identical in a diff, so say which one this is.
 
 ### 7. Make it a compared datum (`tests/tools/refraction_differential.py`)
 
-Add the fact to `compare()` with **both** a forge source and the engine source
+A channel compared as `{old, db}` value sets (one row per file; the key's reader as `old` when there
+is no forge) is one `SetChannel` entry in `SET_CHANNELS`: write its `compare_<x>()`, then declare the
+row language, delta field, row key, answer-key section / sign-off flag / items key / values reader,
+and the summary metric names. `compare()`, `summarize()`, `flatten()`, `_key_verdict()` and
+`INDEPENDENT_FIELDS` iterate the table; do not edit them (#3383). A channel that is not a set
+difference (a per-program datum like paragraphs or records) still goes through `compare()` by hand.
+
+Add the fact with **both** a forge source and the engine source
 (`ef.<facts>`), flatten per-element deltas, and give it a real `cause` in `_classify_cause()`. A
 fact the DB now carries is **never** `stated_absence` — that classification is only for datums with
 no DB equivalent. A field the engine has that the forge's lossy reader drops is an explained
@@ -195,8 +236,11 @@ a real engine gap and stays `unexplained` until a validated key adjudicates it. 
 Add candidate generation to `draft_program()` (using the key's **own** independent reader —
 never import the engine or the forge, or the key stops being an oracle), a field to the `fields`
 list, and an `add(...)` row in `score()`. Populate the committed keys with the `draft` command; new
-fields are committed **drafted** and validated incrementally. If the field is an independent oracle,
-add it to `INDEPENDENT_FIELDS` and `_key_verdict()`, and gate the verdict behind an explicit
+fields are committed **drafted** and validated incrementally. A per-file section drafted by an
+`add-<x>` command ("refresh drafts, keep signed-off entries") is one `DraftSection` entry in
+`DRAFT_SECTIONS` (the subcommand and handler are built from it; `drop_stale=True` also drops an
+unsigned entry the draft no longer yields). If the field is an independent oracle, its `SetChannel`
+entry already feeds `INDEPENDENT_FIELDS` and `_key_verdict()`; gate the verdict behind an explicit
 per-program flag (record layouts use `records_validated`) so drafted truth never adjudicates.
 
 ### 9. Tests — mirror the reference trio
@@ -239,8 +283,8 @@ seams — this doc's channel table, `galaxy_ir.py`'s SCOPE comment and accessors
 `audit_recorder.py`/`llm_recorder.py`, and both golden masters — and conflicted with every sibling
 PR on exactly those seams (tracked as the shared-seam problem in #3383, the golden-master/ruff-
 baseline layout problem in #3384). That cost roughly 8 rebase cycles of 15–40 minutes each in that
-round, and one answer-key merge had to be redone by hand. Until #3383's channel registry removes
-the shared seams, rebase like this:
+round, and one answer-key merge had to be redone by hand. The #3383 registry now removes the
+schema, persist and restore seams (steps 4-5); the rest are still shared, so rebase like this:
 
 1. `git fetch origin` and rebase onto `origin/main` — take **main's side** of any golden-master or
    ruff-baseline conflict wholesale, never hand-merge JSON/baseline entries.

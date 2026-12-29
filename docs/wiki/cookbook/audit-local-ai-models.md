@@ -1,3 +1,6 @@
+---
+description: "With the rise of localized AI, enterprise engineering teams are increasingly downloading open-source LLM weights (like .safetensors, .gguf, or…"
+---
 # How to Audit Local AI Models (Without OOM Crashes)
 
 With the rise of localized AI, enterprise engineering teams are increasingly downloading open-source LLM weights (like `.safetensors`, `.gguf`, or `.onnx`) and committing them directly to internal repositories or Docker images. 
@@ -16,7 +19,7 @@ The Auditor performs a "Zero-RAM" extraction, reading only the first few kilobyt
 The Neural Auditor is automatically engaged during a standard GitGalaxy run:
 
 ```bash
-galaxyscope /path/to/ai_repository
+gitgalaxy scan /path/to/ai_repository
 ```
 
 ### 2. The Neural Supernova Mapping

@@ -6,14 +6,18 @@
   "value": {
     "ml_clusters": {
       "Unclassified": {
-        "count": 3038,
-        "pct": 94.3
+        "count": 3925,
+        "pct": 93.1
+      },
+      "Unknown": {
+        "count": 2,
+        "pct": 0.0
       }
     },
     "static_mass": {
       "Static: Literature & Documentation": {
-        "count": 183,
-        "pct": 5.7
+        "count": 287,
+        "pct": 6.8
       }
     }
   }

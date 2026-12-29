@@ -1,0 +1,168 @@
+name: Archetype Validation
+
+# #4100: the archetype brains are retrained offline (gitgalaxy-population-analyses)
+# far less often than the engine changes, so engine improvements are allowed to
+# move the archetype labels ahead of a retrain. What they must not do is move
+# them unseen. After each push to main this re-measures, on language-crucible,
+# how many labels the engine still assigns the way the engine the brains were
+# trained against did, and:
+#
+#   * refreshes gitgalaxy/standards/archetype_brains/archetype_validation.json
+#     (per-level agreement + state, shipped with the package so every scan can
+#     say how far to trust its archetypes) by publishing it to the `generated` branch (#4847, no PR into main) -- only when a
+#     number actually moved, so a push that relabels nothing publishes nothing;
+#   * opens (or updates) one "Retrain archetype brains" issue when any level is
+#     DEGRADED or INVALID, and closes it once every level is back to VALIDATED
+#     or DRIFTING. It only ever edits or closes an issue it opened itself (#8012):
+#     the Actions bot's, with RETRAIN_TITLE or the body marker. The label alone
+#     selects nothing (archetype_drift.py find-issue).
+#
+# Nothing here gates a PR. The PR-side view is the report-only drift table the
+# Golden Crucible job writes to its summary (tests/test_golden_crucible.py).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "gitgalaxy/**"
+      # The record this workflow writes: its own record PR must
+      # not trigger a run. Excluding it here, not only via the loop guard below,
+      # matters: a run that is queued and then skipped by the guard still
+      # displaces -- cancels -- the PENDING run of the real engine change ahead
+      # of it in the concurrency group (seen on #4113's merge).
+      - "!gitgalaxy/standards/archetype_brains/archetype_validation.json"
+      - "tests/archetype_trained_baseline.json"
+      - "tests/tools/archetype_drift.py"
+      - "tests/_crucible_pin.py"
+      - "tests/crucible_pins.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RETRAIN_LABEL: archetype-retrain
+  RETRAIN_TITLE: "Retrain archetype brains: labels have drifted from their trained state"
+
+jobs:
+  archetype-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: write
+    steps:
+      - name: Checkout GitGalaxy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: gitgalaxy
+          # #4847: the publish step pushes to `generated` with this checkout's token. The job runs main's code on a
+          # push to main / dispatch only, never PR code (the same reasoning as evidence-pages.yml).
+          persist-credentials: true
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            gitgalaxy/pyproject.toml
+            gitgalaxy/ci/requirements/*.txt
+
+      - name: Install GitGalaxy (full precision, as the golden crucible job)
+        run: |
+          cd gitgalaxy
+          tests/tools/ci_retry.sh 4 10 -- python -m pip install --require-hashes -r ci/requirements/bootstrap.txt
+          tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r ci/requirements/engines.txt
+          tests/tools/ci_retry.sh 4 10 -- pip install --no-build-isolation -e .
+
+      - name: Fetch Language Crucible corpus (pinned in tests/crucible_pins.toml)
+        run: |
+          # The pin is tests/crucible_pins.toml (one source; a fork PR reads it too).
+          ref=$(python3 gitgalaxy/tests/tools/crucible_pins.py get language)
+          echo "CRUCIBLE_REF=$ref" >> "$GITHUB_ENV"
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- bash -c 'rm -rf language-crucible && git clone --branch "$1" --depth 1 https://github.com/squid-protocol/language-crucible.git language-crucible' _ "$ref"
+
+      - name: Scan the crucible (golden-master flags)
+        env:
+          GITGALAXY_LICENSE_KEY: COMMUNITY_FREE_TIER
+          GITGALAXY_DISABLE_GIT_HISTORY: "1"
+        run: gitgalaxy scan language-crucible/data --output scan/ --file-speed --splicing-speed
+
+      - name: Find the open retrain issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd gitgalaxy
+          # A file, not a pipe: without pipefail a failed `gh` would read as "no issue" and open a duplicate.
+          gh issue list --repo ${{ github.repository }} --state open --label "$RETRAIN_LABEL" --limit 100 \
+            --json number,title,body,author > ../issues.json
+          n=$(python tests/tools/archetype_drift.py find-issue --issues ../issues.json --title "$RETRAIN_TITLE")
+          echo "number=${n}" >> "$GITHUB_OUTPUT"
+
+      # The series is appended to, so it starts from what `generated` last published (the copy committed on main is
+      # only the seed and the fallback when the branch has none yet).
+      - name: Restore the published series from the generated branch
+        run: |
+          cd gitgalaxy
+          python tests/tools/generated_branch.py fetch \
+            gitgalaxy/standards/archetype_brains/archetype_validation.json
+
+      - name: Measure drift and refresh the record
+        id: measure
+        env:
+          ISSUE: ${{ steps.issue.outputs.number || 'none' }}
+        run: |
+          cd gitgalaxy
+          python tests/tools/archetype_drift.py set-issue "$ISSUE"
+          python tests/tools/archetype_drift.py measure --audit ../scan/data_galaxy_audit.json \
+            --write-record --corpus "language-crucible@${CRUCIBLE_REF}" \
+            --engine-commit "${GITHUB_SHA::8}" \
+            --summary-md "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT"
+
+      - name: Open or update the retrain issue
+        if: steps.measure.outputs.needs_retrain == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEPS_ISSUE_OUTPUTS_NUMBER: ${{ steps.issue.outputs.number }}
+        run: |
+          cd gitgalaxy
+          n="${STEPS_ISSUE_OUTPUTS_NUMBER}"
+          if [ -z "$n" ]; then
+            gh label create "$RETRAIN_LABEL" --repo ${{ github.repository }} --color D93F0B \
+              --description "Archetype brains have drifted from their trained state (#4100)" --force
+            python tests/tools/archetype_drift.py issue-body --out ../issue.md
+            url=$(gh issue create --repo ${{ github.repository }} --title "$RETRAIN_TITLE" \
+                    --label "$RETRAIN_LABEL" --label data-integrity --body-file ../issue.md)
+            n="${url##*/}"
+            python tests/tools/archetype_drift.py set-issue "$n"
+          fi
+          # Re-render with the issue number recorded, then keep the issue body current.
+          python tests/tools/archetype_drift.py issue-body --out ../issue.md
+          gh issue edit "$n" --repo ${{ github.repository }} --body-file ../issue.md
+
+      - name: Close the retrain issue once every level recovers
+        if: steps.measure.outputs.needs_retrain == 'false' && steps.issue.outputs.number != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEPS_ISSUE_OUTPUTS_NUMBER: ${{ steps.issue.outputs.number }}
+        run: |
+          cd gitgalaxy
+          gh issue close "${STEPS_ISSUE_OUTPUTS_NUMBER}" --repo ${{ github.repository }} \
+            --comment "Every archetype level is back to VALIDATED or DRIFTING as of ${GITHUB_SHA::8} -- closing (archetype-validation.yml, #4100)."
+          python tests/tools/archetype_drift.py set-issue none
+
+      # #4847: output goes to the `generated` branch, never to main (no PR, no auto-merge: main no longer takes a bot
+      # commit per run). Only main may write it; a dispatch from another ref publishes nothing.
+      - name: Publish to the generated branch
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cd gitgalaxy
+          python tests/tools/generated_branch.py publish --stamp archetype-validation \
+            --message "archetype-validation as of main $GITHUB_SHA" \
+            gitgalaxy/standards/archetype_brains/archetype_validation.json

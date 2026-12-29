@@ -2,10 +2,22 @@ name: "CodeQL Security Scan"
 
 on:
   pull_request:
-    branches: [main]
-    paths-ignore: ["docs/**"]
+    types: [opened, synchronize, reopened, ready_for_review]  # #5104: a draft starts only the cheap audits
+    branches: [ "main" ]
+    # On a PR when any Python, a dependency pin or a workflow changes (owner 2026-12-25). Test-only Python PRs used to be
+    # skipped (#5132), and 29 of the 30 errors and warnings that reached main after enforcement came from files no PR
+    # scan covered. The schedule is the backstop for the rest.
+    paths:
+      - "**/*.py"
+      - "gitgalaxy/**"
+      - ".github/**"
+      - "pyproject.toml"
+      - "ci/requirements/**"
+      - "templates/requirements/**"
+      - "requirements*.txt"
+      - "action.yml"
   schedule:
-    - cron: '0 12 * * 1'
+    - cron: '0 12 * * *'  # daily: a weekly scan let alerts land in batches, days after the PR that added them
 
 permissions:
   contents: read
@@ -24,6 +36,7 @@ concurrency:
 
 jobs:
   analyze:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}  # #5104: draft PRs skip heavy CI
     name: Analyze
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -44,12 +57,35 @@ jobs:
           persist-credentials: false
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        env:
+          CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"  # a PR's analysis held no results at all (#6719: 0, main 405)
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           queries: security-extended,security-and-quality
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        env:
+          CODEQL_ACTION_DIFF_INFORMED_QUERIES: "false"
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{matrix.language}}"
+          output: codeql-results
+
+      # A new error or warning fails Analyze, and ci-gate holds the PR. Notes and proven-false rules are only reported.
+      # A failed read fails the step too: without main's results or the PR's files, nothing could ever count as new.
+      # ci_retry prints the marker that makes the shepherd rerun it as an infrastructure failure.
+      - name: Report the results this PR adds
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          id=$(CI_RETRY_CAPTURE=1 tests/tools/ci_retry.sh 4 10 -- gh api "repos/$REPO/code-scanning/analyses?ref=refs/heads/main&tool_name=CodeQL&per_page=1" --jq '.[0].id')
+          CI_RETRY_CAPTURE=1 tests/tools/ci_retry.sh 4 10 -- gh api "repos/$REPO/code-scanning/analyses/$id" -H "Accept: application/sarif+json" > main.sarif
+          changed=$(CI_RETRY_CAPTURE=1 tests/tools/ci_retry.sh 4 10 -- gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          [ -n "$changed" ] || { echo "::error::no changed files read for PR $PR"; exit 1; }
+          mapfile -t files <<< "$changed"
+          python3 tests/tools/codeql_new_alerts.py --sarif codeql-results --baseline main.sarif \
+            --summary "$GITHUB_STEP_SUMMARY" --enforce --files "${files[@]}"

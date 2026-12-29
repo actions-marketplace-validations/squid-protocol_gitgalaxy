@@ -21,6 +21,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from gitgalaxy.core.source_text import read_source
+from gitgalaxy.tools.readiness.offline import add_flag, enforce
+
 # ==============================================================================
 # DEFENSIVE DESIGN (STRUCTURAL ANOMALY SIGNATURES):
 # These rules strictly target legacy commands that compromise static analysis.
@@ -50,16 +53,16 @@ SYSTEM_LIMIT_RULES: dict[str, dict[str, Any]] = {
 }
 
 
-def scan_system_limits(filepath: Path) -> list:
+def scan_system_limits(filepath: Path, declared: str | None = None) -> list:
     """
     Scans a COBOL file for structural anomalies that break deterministic mapping.
     Returns a list of formatted warning strings to be consumed by the Agent Task Forge.
+    #3909: `declared` is the estate's code page for the file (a raw EBCDIC download); None reads it unaided.
     """
     anomalies = []
     try:
-        # Open file with error handling for legacy encodings
-        with open(filepath, encoding="utf-8", errors="ignore") as f:
-            lines = f.readlines()
+        # #3813: legacy encodings decoded without dropping a byte
+        lines = read_source(filepath, declared=declared).text.splitlines(keepends=True)
     except Exception as e:
         return [f"[{filepath.name}] ERROR: Failed to read file - {e}"]
 
@@ -88,7 +91,9 @@ def main():
 
     parser = argparse.ArgumentParser(description="GitGalaxy Architectural Anomaly Detector")
     parser.add_argument("target", help="Path to a .cbl file OR a directory to scan")
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     target_path = Path(args.target).resolve()
     if not target_path.exists():
@@ -100,8 +105,8 @@ def main():
         cobol_files.append(target_path)
     elif target_path.is_dir():
         print(f"📠 Scanning directory for Architectural Anomalies: {target_path.name}...")
-        cobol_files.extend(target_path.rglob("*.cbl"))
-        cobol_files.extend(target_path.rglob("*.cob"))
+        cobol_files.extend(p for p in target_path.rglob("*.cbl") if p.is_file())
+        cobol_files.extend(p for p in target_path.rglob("*.cob") if p.is_file())
 
     if not cobol_files:
         print("⚠️ No .cbl or .cob files found in the target location.")

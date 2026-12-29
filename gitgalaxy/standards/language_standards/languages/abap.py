@@ -8,10 +8,11 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT, commented_keyword_statement
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -47,7 +48,7 @@ DEFINITION: dict[str, Any] = {
             r"^[ \t]*(IF|ELSE|ELSEIF|CASE|WHEN|WHILE|DO|LOOP\s+AT|CHECK|EXIT|CONTINUE|COND|SWITCH)\b",
             re.I | re.M,
         ),
-        # 2. args: Parameters / Coupling. Captures explicit parameter binding keywords.
+        # 2. args (Calls & Signatures With Arguments). Captures explicit parameter binding keywords.
         # BUG FIX (#1917, args regex correctness): two independent issues found while
         # investigating the tri-comparison chart's per-function args count.
         #   1. The trailing identifier had no `!?` -- ABAP's classic parameter-name
@@ -78,7 +79,7 @@ DEFINITION: dict[str, Any] = {
         # METHODS/CLASS-METHODS/FORM/FUNCTION/MODULE. See detector.py's
         # `_abap_declaration_statement_spans`.
         "_scope_filters": {"args": "abap_declaration_statement"},
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries. EXCLUDES access modifiers and constants.
+        # 3. structural_boundaries (Structural Keywords): structural boundaries. EXCLUDES access modifiers and constants.
         "structural_boundaries": re.compile(
             r"^[ \t]*(DATA|TYPES|FIELD-SYMBOLS|CLASS|INTERFACE|METHOD|FORM|FUNCTION|MODULE|REPORT|PROGRAM|IMPORT|EXPORT|RETURN)(?![(-])\b",
             re.I | re.M,
@@ -97,17 +98,21 @@ DEFINITION: dict[str, Any] = {
         # entity name. `ENTITY` is now optional after `VIEW`/`PROJECTION
         # VIEW` instead of a same-tier alternative.
         "class_start": re.compile(
-            r"^[ \t]*(?:CLASS|INTERFACE)\s+([a-zA-Z0-9_-]+)(?=[ \t]+DEFINITION|[ \t\n\.]|$)"
+            # A type's DECLARATION: `CLASS x DEFINITION` / `INTERFACE x`. Not `CLASS x IMPLEMENTATION` (the body of
+            # a type counted at its DEFINITION) and not a forward declaration (`DEFINITION DEFERRED|LOAD`,
+            # `INTERFACE x DEFERRED|LOAD`) (#11125, class_start contract C1).
+            r"^[ \t]*(?:CLASS\s+(?=[a-zA-Z0-9_-]+\s+DEFINITION\b)|INTERFACE\s+)([a-zA-Z0-9_-]+)(?![a-zA-Z0-9_-])"
+            r"(?![^.\n]*\b(?:DEFERRED|LOAD)\b)"
             r"|^[ \t]*DEFINE\s+(?:ROOT\s+)?(?:(?:VIEW|PROJECTION\s+VIEW)(?:\s+ENTITY)?|(?:ABSTRACT\s+|CUSTOM\s+)?ENTITY|BEHAVIOR\s+FOR)\s+([a-zA-Z0-9_-]+)",
             re.I | re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. Binding checks and authorization boundaries.
+        # 6. safety (Defensive Checks: assert/try/guards). Binding checks and authorization boundaries.
         "safety": re.compile(
             r"\b(TRY|CATCH|CLEANUP|ASSERT|AUTHORITY-CHECK|IS\s+BOUND|IS\s+ASSIGNED|IS\s+NOT\s+INITIAL|FINAL|READ-ONLY)\b",
             re.I,
         ),
-        # 7. safety_neg: Safety Bypasses. Actively bypassing safety (casting/unchecked generics).
+        # 7. safety_bypasses (Unsafe Constructs: safety (casting/unchecked generics))
         "safety_bypasses": re.compile(
             r"\b(UNASSIGNED|TYPE\s+ANY|TYPE\s+REF\s+TO\s+DATA|IGNORE\s+ERRORS)\b|ASSIGN\s+[^\n;]+\s+TO\s+<[^>]+>\s+CASTING",
             re.I,
@@ -124,7 +129,7 @@ DEFINITION: dict[str, Any] = {
             r"^[ \t]*(SELECT|INSERT\s+(?:INTO\b)?|UPDATE\b|MODIFY\b|OPEN\s+DATASET|TRANSFER|READ\s+DATASET|CL_HTTP_CLIENT|CL_WEB_HTTP_CLIENT)\b",
             re.I | re.M,
         ),
-        # 10. api: Public Surface Area. Exposed RFCs, OData publishing, and Public sections.
+        # 10. api (Public / Exported Surface). Exposed RFCs, OData publishing, and Public sections.
         # BUG FIX: `@OData\.publish` is `@`-prefixed -- the shared
         # leading \b could only fire when a word char immediately
         # preceded the `@`, never true for how this annotation is
@@ -153,14 +158,23 @@ DEFINITION: dict[str, Any] = {
             # multi-line call (`iv_path = lv_path` on its own line, or `ii_log = ii_log ).`
             # closing one) is not a statement: the assignment must end its line with the
             # statement period, and a line that closes a `)` it never opened is a call.
-            r"^[ \t]*(MOVE|MOVE-CORRESPONDING|APPEND|MODIFY\s+TABLE|DELETE\s+TABLE)\b|^[ \t]*INSERT\s+[^\n;]+\s+INTO\s+TABLE"
-            r"|^[ \t]*[a-z_<][\w>\-]*(?:(?:->|=>)[a-z_]\w*)*(?:\[[^\]\n]{0,80}\])?[ \t]*(?:\+|-|\*|/|&&|\*\*)?=[ \t]"
+            r"^[ \t]*(MOVE|MOVE-CORRESPONDING|APPEND|MODIFY\s+TABLE|DELETE\s+TABLE)\b|^[ \t]*INSERT(?:\s+[^\s;](?:[^\n;]*[^\s;])?\s+INTO\s+TABLE|\s\n*[^\S\n]\s+INTO\s+TABLE)"
+            r"|^[ \t]*[a-z_<][\w>\-]*(?:=>[a-z_]\w*(?:(?:->|=>)[a-z_]\w*)*)?(?:\[[^\]\n]{0,80}\])?[ \t]*(?:\+|-|\*|/|&&|\*\*)?=[ \t]"
             r"(?=[^\n]{0,300}\.[ \t]*$)(?![^\n(]{0,300}\)[ \t]*\.?[ \t]*$)",
             re.I | re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out structural logic (supports * and ").
+        # #7207: a statement's shape, not just the keyword. An ABAP statement ends in `.`: it counts when it holds an
+        # operator, an uppercase clause word (`TYPE`, `FROM`, `INTO`...) or a quote, or is a bare `METHOD name.` /
+        # `DATA lv_name.`. `* if the user cancels.` and `* write the total to the log.` are prose.
         "dead_code": re.compile(
-            r'^[ \t]*\*[ \t]*(?:DATA|METHOD|IF|SELECT|WRITE)\b|"[ \t]*(?:DATA|METHOD|IF|SELECT|WRITE)\b',
+            commented_keyword_statement(
+                "DATA|METHOD|IF|SELECT|WRITE",
+                marker=r'(?:^[ \t]*\*|")',
+                extra=r"[^\n.]{0,300}?(?:[=<>]|[ \t](?-i:TYPE|LIKE|FROM|INTO|EQ|NE|GT|LT|GE|LE)[ \t]|['`|])[^\n]{0,300}\.[ \t]*(?m:$)"
+                r"|(?:(?<=method)|(?<=data))[ \t]+[\w~-]*[_~-][\w~-]*\.[ \t]*(?m:$)"
+                r"|(?<=method)[ \t]+\w+\.[ \t]*(?m:$)",
+            ),
             re.I | re.M,
         ),
         # 13. doc: Structured Documentation. ABAP Doc annotations and metadata headers.
@@ -190,8 +204,8 @@ DEFINITION: dict[str, Any] = {
         # that position are word chars). Pulled out of the group with the
         # trailing `\b` dropped, since the prefix is already unambiguous.
         "concurrency": re.compile(
-            r"\b(?:STARTING\s+NEW\s+TASK|WAIT\s+UP\s+TO)\b|\b(?:ENQUEUE_|DEQUEUE_)"
-            r"|CALL\s+FUNCTION\s+[^\n;]+\s+IN\s+BACKGROUND\s+TASK",
+            r"\b(?:STARTING\s+NEW\s+TASK|WAIT\s+UP\s+TO)\b|\bCALL\s+FUNCTION\s+['`](?:ENQUEUE_|DEQUEUE_)|\b(?:ENQUEUE_|DEQUEUE_)"
+            r"|CALL\s+FUNCTION(?:\s+[^\s;](?:[^\n;]*[^\s;])?\s+IN\s+BACKGROUND\s+TASK|\s\n*[^\S\n]\s+IN\s+BACKGROUND\s+TASK)",
             re.I,
         ),
         # 16. ui_framework: UI / View Components. Screen programming and HTML viewers.
@@ -212,7 +226,7 @@ DEFINITION: dict[str, Any] = {
         ),
         # 21. comprehensions: Iterators / Comprehensions. Modern constructor expressions.
         "comprehensions": re.compile(
-            r"\b(?:VALUE|REDUCE|FILTER|CORRESPONDING|NEW)\s+#?\s*\(|\bFOR\s+[a-zA-Z_]\w*\s+IN\b",
+            r"\b(?:VALUE|REDUCE|FILTER|CORRESPONDING|NEW)\s+(?:#\s*)?\(|\bFOR\s+[a-zA-Z_]\w*\s+IN\b",
             re.I,
         ),
         # 22. scientific: Numerical / Compute Libraries. Standard numerical built-ins.
@@ -220,7 +234,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(ABS|SQRT|LOG|EXP|SIN|COS|TAN|ROUND|CEIL|FLOOR|DECFLOAT16|DECFLOAT34)\b",
             re.I,
         ),
-        # 23. heat_triggers: Metaprogramming & Reflection. RTTS and Dynamic assignment logic.
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto). RTTS and Dynamic assignment logic.
         "reflection_metaprogramming": re.compile(
             r"\b(CL_ABAP_TYPEDESCR|CL_ABAP_CLASSDESCR|ASSIGN\s+\([a-zA-Z0-9_-]+\)\s+TO|GENERATE\s+SUBROUTINE\s+POOL)\b",
             re.I,
@@ -235,7 +249,7 @@ DEFINITION: dict[str, Any] = {
         # 25. ownership: Authorship indicators.
         # #2882 contract: C1 the tag anchored to the `*`/`"` comment line; a person's name (`Tim Berners-Lee`) is not a rule
         "ownership": re.compile(
-            r"^[ \t]*(?:\*+|\x22+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:\*+|\x22+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -254,7 +268,9 @@ DEFINITION: dict[str, Any] = {
             re.I,
         ),
         # 32. events: Pub/Sub Network. Native OO event architecture.
-        "events": re.compile(r"\b(RAISE\s+EVENT|SET\s+HANDLER)\b|FOR\s+EVENT\s+[^\n;]+\s+OF", re.I),
+        "events": re.compile(
+            r"\b(RAISE\s+EVENT|SET\s+HANDLER)\b|FOR\s+EVENT(?:\s+[^\s;](?:[^\n;]*[^\s;])?\s+OF|\s\n*[^\S\n]\s+OF)", re.I
+        ),
         # 33. dependency_injection: Inversion of Control. BAdIs and Test Doubles.
         "dependency_injection": re.compile(r"\b(GET\s+BADI|CALL\s+BADI|CL_BADI_BASE|CL_ABAP_TESTDOUBLE)\b", re.I),
         # 34. macros: Preprocessor Hooks. ABAP macro definitions.
@@ -278,12 +294,12 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:CAST|CONV)\s*[a-zA-Z0-9_~-]*\s*#?\s*\(|ASSIGNING\s+<[^>]+>\s+CASTING",
             re.I,
         ),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts) Aborting execution or error messages.
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort) Aborting execution or error messages.
         "panics_and_aborts": re.compile(
             r'\b(RAISE\s+EXCEPTION|MESSAGE\s+[^\n;]+\s+TYPE\s+[\'"][EX][\'"]|LEAVE\s+PROGRAM)\b',
             re.I,
         ),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses) Thread sleep.
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay) Thread sleep.
         "thread_sleeps": re.compile(r"\bWAIT\s+UP\s+TO\b", re.I),
         # 43. bitwise_ops (Bitwise Operations)
         "bitwise_ops": re.compile(r"\b(BIT-AND|BIT-OR|BIT-XOR|BIT-NOT)\b", re.I),
@@ -292,8 +308,8 @@ DEFINITION: dict[str, Any] = {
         # `concurrency` above -- the trailing `\b` right after `_` could
         # never fire since real function-module names always continue
         # with more word characters (ENQUEUE_FOO).
-        "sync_locks": re.compile(r"\b(?:ENQUEUE_|DEQUEUE_)", re.I),
-        # 45. immutability_locks (Immutability Constraints) Immutability (constants).
+        "sync_locks": re.compile(r"\bCALL\s+FUNCTION\s+['`](?:ENQUEUE_|DEQUEUE_)|\b(?:ENQUEUE_|DEQUEUE_)", re.I),
+        # 45. immutability_locks (Immutability (const/readonly/final)) Immutability (constants).
         "immutability_locks": re.compile(
             r"\b(CONSTANTS|READ-ONLY)\b", re.I
         ),  # #2772 C2: FINAL locks a class against subclassing, not data against mutation
@@ -301,10 +317,10 @@ DEFINITION: dict[str, Any] = {
         "cleanup": re.compile(
             r"^[ \t]*(FREE|CLEAR|CLOSE\s+DATASET)\b(?![ \t]+FOR\b)", re.I | re.M
         ),  # #2888 C1: `clear FOR zif~clear` on an ALIASES continuation line declares an alias
-        # 47. encapsulation (Encapsulation / Access Modifiers)
+        # 47. encapsulation (Private Scope: private/static/_name)
         "encapsulation": re.compile(r"\b(PRIVATE\s+SECTION|PROTECTED\s+SECTION)\b", re.I),
         # 48. listeners (Event Listeners / Observers)
-        "listeners": re.compile(r"\bFOR\s+EVENT\s+[^\n;]+\s+OF\b", re.I),
+        "listeners": re.compile(r"\bFOR\s+EVENT(?:\s+[^\s;](?:[^\n;]*[^\s;])?\s+OF\b|\s\n*[^\S\n]\s+OF\b)", re.I),
         # 49. test_skip (Bypassed Tests / Ignored Specs)
         "test_skip": re.compile(r"\b(IGNORE)\b", re.I),
     },

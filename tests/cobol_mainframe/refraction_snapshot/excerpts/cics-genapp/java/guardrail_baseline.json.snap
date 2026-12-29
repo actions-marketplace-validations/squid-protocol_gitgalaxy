@@ -73,7 +73,21 @@
       "kind": "data",
       "methods": [],
       "program": null,
-      "sha256": "cd640297033dcf65e1df16f018b604071f48e07cdb4c8b43579af0d766263ff0"
+      "sha256": "cd640297033dcf65e1df16f018b604071f48e07cdb4c8b43579af0d766263ff0",
+      "string_fields": [
+        "caData",
+        "date1",
+        "emCusnum",
+        "emDate",
+        "emPolnum",
+        "emSqlreq",
+        "emTime",
+        "icomRecord",
+        "time1",
+        "wsRequestId",
+        "wsTermid",
+        "wsTransid"
+      ]
     },
     "src/main/java/com/gitgalaxy/modernized/dto/Lgipol01DfhcommareaDto.java": {
       "calls": [],
@@ -98,7 +112,18 @@
       "kind": "data",
       "methods": [],
       "program": null,
-      "sha256": "0f4a4b7c2a3836e7d99d906509153f84bd74601c22c0936e1c7ad19e1f0d9e1e"
+      "sha256": "0f4a4b7c2a3836e7d99d906509153f84bd74601c22c0936e1c7ad19e1f0d9e1e",
+      "string_fields": [
+        "caData",
+        "date1",
+        "emDate",
+        "emTime",
+        "emVariable",
+        "lgipdb01",
+        "time1",
+        "wsTermid",
+        "wsTransid"
+      ]
     },
     "src/main/java/com/gitgalaxy/modernized/entity/Lgtestp1CommArea.java": {
       "calls": [],
@@ -113,7 +138,10 @@
       "kind": "data",
       "methods": [],
       "program": null,
-      "sha256": "752c5e5fabd82e7623d16280d0dcc980c2665dda7cc1afa9e53403883efe3d4b"
+      "sha256": "189fddbf5eaa16eaa8739ba729739e4f96869f0614efca5b8823fbad708e1412",
+      "string_fields": [
+        "msgend"
+      ]
     },
     "src/main/java/com/gitgalaxy/modernized/service/Lgipdb01Service.java": {
       "calls": [],
@@ -157,20 +185,46 @@
       "program": "base/src/lgtestp1.cbl",
       "sha256": "71239d8b10bd4bfebd70e7f3cfa2b7ee16a2091b3bae3af86cc104d45c7714a3"
     },
+    "src/main/java/com/gitgalaxy/modernized/util/CobolCompare.java": {
+      "calls": [],
+      "classes": [
+        "CobolCompare"
+      ],
+      "endpoints": [],
+      "fields": [],
+      "kind": "other",
+      "methods": [
+        "CobolCompare",
+        "bytes",
+        "compare",
+        "eq",
+        "filled",
+        "ge",
+        "gt",
+        "highValues",
+        "le",
+        "lowValues",
+        "lt"
+      ],
+      "program": null,
+      "sha256": "a97626e7b0add603f98f9cc6bc825ef247c7fa57a6bba7619738a77b4385a45f"
+    },
     "src/main/java/com/gitgalaxy/modernized/util/EbcdicDecoderUtil.java": {
       "calls": [],
       "classes": [
-        "EbcdicDecoderUtil"
+        "EbcdicDecoderUtil",
+        "PackedDecimalDataException"
       ],
       "endpoints": [],
       "fields": [],
       "kind": "other",
       "methods": [
         "decodeEbcdicString",
+        "invalid",
         "unpackComp3"
       ],
       "program": null,
-      "sha256": "520091ea864d66d59f2b02c5b62d725e0f2f137d01e4f41ff14ba92a06ccc2e2"
+      "sha256": "798cfe5cf5c8bd5e0a6fe146ccd7bc39f951e6e486e4791a3c9f1a46b294f926"
     }
   },
   "generated_from": {

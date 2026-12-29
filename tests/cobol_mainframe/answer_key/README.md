@@ -1,6 +1,8 @@
 # COBOL modernization answer key (#3210)
 
-Hand-verified, per-program truth for real mainframe source. It is the fixed point that the refraction ("forge") tools in `gitgalaxy/tools/cobol_to_cobol/` and the engine's master DB are both measured against.
+[GitGalaxy](../../../README.md) / [tests](../../README.md) / [cobol_mainframe](../README.md) / **answer_key**
+
+This folder holds per-program truth for real mainframe source, checked against the source by LLM reviewers; no person has signed a key (see **Verification tiers**). It is the fixed point that the refraction ("forge") tools in `gitgalaxy/tools/cobol_to_cobol/` and the engine's master DB are both measured against.
 
 Neither parser is the oracle for the other. Before this key existed, every question of "which one is right" meant reading source by hand (see `docs/refraction_engine_differential.md`).
 
@@ -9,14 +11,22 @@ Neither parser is the oracle for the other. Before this key existed, every quest
 | `zopeneditor-sample.json` | [IBM/zopeneditor-sample](https://github.com/IBM/zopeneditor-sample) | `8f983530` | 5 | 58 | 0 (0) |
 | `cics-banking-sample-application-cbsa.json` | [cicsdev/cics-banking-sample-application-cbsa](https://github.com/cicsdev/cics-banking-sample-application-cbsa), branch `July2024Refresh` (its `main` was emptied at the 2024 sunset) | `41733453` | 31 | 680 | 74 (10) |
 | `aws-mainframe-modernization-carddemo.json` | [aws-samples/aws-mainframe-modernization-carddemo](https://github.com/aws-samples/aws-mainframe-modernization-carddemo) | `59cc6c2f` | 44 | 871 | 35 (8) |
+| `cics-genapp.json` | [cicsdev/cics-genapp](https://github.com/cicsdev/cics-genapp) | `f6f3f4b2` | 31 | 162 | 22 (6) |
+| `zecs.json` | [walmartlabs/zECS](https://github.com/walmartlabs/zECS) | `6d6bcbbc` | 5 | 216 | 12 (3) |
+| `dsf.json` | [navikt/DSF](https://github.com/navikt/DSF) (PL/I layouts not keyed, see the key's `notes`) | `faade496` | 7 | 51 | 0 (0) |
+| `dbb-mortgage-application.json` | [IBM/dbb](https://github.com/IBM/dbb) (MortgageApplication) | `ce2c1be5` | 6 | 39 | 1 (1) |
+| `cics-async-api-credit-card-application-example.json` | [cicsdev/cics-async-api-credit-card-application-example](https://github.com/cicsdev/cics-async-api-credit-card-application-example) | `c32c52fc` | 10 | 14 | 0 (0) |
 
 ## What each program records
 
 | field | content |
 |---|---|
 | `program_id` | the PROGRAM-ID |
-| `units` | real paragraph and section headers (Area A of the PROCEDURE DIVISION): name, kind, line |
+| `units` | real paragraph and section headers (Area A of the PROCEDURE DIVISION): name, kind, line, `end` and `edges` (schema 2, #4318; see **Unit extents and edges** below) |
+| `main_line` | the statements between the PROCEDURE DIVISION header and the first header (#4302) as a pseudo-unit `{line, end, edges}`, or `null` when the first header follows the division header directly (#4318) |
+| `extents_validated` | sign-off of `units[].end`, `units[].edges` and `main_line` (#4318), with `extents_validated_tier` |
 | `dead` | units unreachable from the entry, each with a `reason`. `trivial: true` marks an `EXIT.`-only paragraph: dead, but carrying no logic |
+| `siblings` | only in a source that holds several programs (#4206): every program after the first, by PROGRAM-ID, with `line` (its IDENTIFICATION DIVISION), `end_line` (its END PROGRAM), `nested_in` (the containing program, or null for a batch-compiled sibling), and its own `units` and `dead`, read from that program's PROCEDURE DIVISION only. The fields above and below describe the first program; the rest stay file-wide, as the parsers they grade read them |
 | `copybooks` | every `COPY` / `EXEC SQL INCLUDE`, with the library (`IN MYLIB`), `resolves_to` (a member path, never a program) or `null` plus `why` (CICS-, LE- or DB2-supplied; BMS-generated symbolic map) |
 | `files` | `SELECT … ASSIGN`: internal name, DD, and the OPEN modes actually used (a multi-mode OPEN is split per keyword) |
 | `calls` | `CALL` and `EXEC CICS LINK/XCTL PROGRAM(…)`: literal or identifier, the target (through the working-storage `VALUE` for an identifier), and the program it resolves to |
@@ -190,7 +200,7 @@ every (program, value) pair where a side disagrees with the key:
 ```
 
 Each cause has a `kind` (`defect` or `deliberate`) and an owning issue. The ledger also holds
-the scoreboard, where each field is labelled with its truth tier (see **Verification tiers**) or
+the scoreboard, where each field is labeled with its truth tier (see **Verification tiers**) or
 `draft` (its key section's sign-off flag). `.github/workflows/mainframe-ground-truth.yml` runs `tests/tools/ground_truth_ledger.py
 check` on every PR. It fails when:
 - a mismatch is new;
@@ -207,8 +217,9 @@ python tests/tools/ground_truth_ledger.py assign CAUSE 'cics-banking-sample-appl
     --kind defect --issue N --summary "..."
 ```
 
-On push to main, the scoreboard is appended to `docs/self_scan/ground_truth_history.jsonl`, but
-only when a number moved.
+On push to main (and nightly), the scoreboard is appended to `docs/self_scan/ground_truth_history.jsonl`, but
+only when a number moved; the series is published to the `generated` branch (`tests/tools/generated_branch.py`),
+not committed to main, and the copy on main is its seed.
 
 The first triage had 546 mismatches in three causes:
 
@@ -229,7 +240,7 @@ Every `validated` program now names a `verification.tier` (`cobol_answer_key.TIE
 
 | tier | meaning |
 |---|---|
-| `llm_verified` | One model checked the draft against the source: every dead verdict, and every value where the draft, forge and engine disagreed. All three keys are at this tier today. |
+| `llm_verified` | One model checked the draft against the source: every dead verdict, and every value where the draft, forge and engine disagreed. The three keys of 2026-09-23 were at this tier; every key has since moved to `cross_verified` (see **First blind cross-verification**). |
 | `cross_verified` | A second, different model classified the same claims **blind**, mixed with live controls and without the key's answers, and every disagreement was settled against the source. `cross_by` names the model. |
 | `human_signed` | A person spot-checked a seeded random sample (`cobol_answer_key.py sample --key K`) and signed. `signed_by` names them. |
 
@@ -296,15 +307,15 @@ The review is done by LLMs, not people. What makes it evidence is **independence
 
    Fix each draft-reader error in the reader and pin it with a test. Record the findings in `verification.notes`, then set `status: validated` and `tier: llm_verified`.
 3. **Blind review.**
-   - `cross_verify.py brief --corpus <name> --out <dir>` writes `brief.md`. It holds the dead units shuffled among an equal share of seeded live controls, every PROGRAM-ID, and copybooks, calls and files for a program sample. Programs with notes are always included. The key's answers go only to `truth.json`, which the reviewer must not see.
+   - `cross_verify.py brief --corpus <name> --out <dir>` writes `brief.md`. It holds the dead units shuffled among an equal share of seeded live controls, every PROGRAM-ID, and copybooks, calls and files for a program sample. Programs with notes are always included. The key's answers go only to `truth.json`, written outside the reviewer directory (`--truth-out`, default the sibling `<out>.truth`), which the reviewer must not see.
    - Give **only** `brief.md` to a reviewer model with a fresh context. A different model family is stronger evidence: Gemini through `agy -p "$(cat brief.md)" … --dangerously-skip-permissions`, which the user has to launch. A fresh Claude subagent that is told to read only the brief and the corpus also works.
-   - Save the reviewer's JSON reply as `<dir>/answers.json`.
+   - Save the reviewer's JSON reply as `<dir>/answers.json`. It must carry `"made_by"`: `read`, `grep` or `script`, as the brief asks; `grade` and `sign` refuse a reply without it.
 4. **Grade and settle.** `cross_verify.py grade --corpus <name> --dir <dir>` lists every disagreement. Settle each one against the source:
    - If the **key** is wrong, fix it (and the reader, with a test) and rule it `key_fixed`.
    - If the **reviewer** is wrong, rule it `key_correct` with the source evidence.
 
    Rulings go in `<dir>/rulings.json`.
-5. **Sign.** `cross_verify.py sign --corpus <name> --dir <dir> --by "<reviewer model>"` re-grades the same questions against the current key. It refuses while anything is unruled, or while a `key_fixed` item still disagrees. It then sets every program to `cross_verified` with `cross_by` and appends the evidence (sample, agreement, rulings) to the key's `cross_verification` list.
+5. **Sign.** `cross_verify.py sign --corpus <name> --dir <dir> --by "<reviewer model>" --model <model id>` re-grades the same questions against the current key. It refuses while anything is unruled, or while a `key_fixed` item still disagrees. It then sets every program to `cross_verified` with `cross_by` and appends the evidence (sample, agreement, rulings) to the key's `cross_verification` list. The record's `review` holds the model id, the sha256 of the `brief.md` given, `made_by` and the sample rule; `cross_verify_sections.py sign` records the same in `section_census`. Records signed before #9240 have no `review`.
 6. **Re-measure.** Run `ground_truth_ledger.py update`: any key fix moves the ledger. Triage the new entries, and explain the key changes in the PR.
 
 A second reviewer from another family can be run the same way later. Each run appends to `cross_verification`. `human_signed` stays available if a person ever does step 4.
@@ -347,3 +358,116 @@ Sampling bounds an error rate. A census removes the need for one: every validate
 Every program carries `verification.census`. `test_small_corpus_keys_are_fully_censused` fails if a program lacks it, so a new or re-drafted program has to be censused before it lands.
 
 What this does and doesn't establish: two independent readings agree on every validated claim, and every disagreement was settled against the source. What remains is an error both readers make the same way. Both were the same model family, which `cross_by` records; a Gemini census would cover that. The drafted sections (records, BMS, JCL, DB2, CSD, CICS) have not been censused yet.
+
+## Multi-program sources (#4206), 2026-10-03
+
+A source can hold several programs: batch-compiled siblings, each `IDENTIFICATION DIVISION ... END PROGRAM`, and programs nested inside them. DBB `epscsmrd.cbl` (a generated CICS web-service wrapper) holds eleven siblings and two nested programs, and every one opens with `MAINLINE SECTION`. The key used to hold one program per file and key dead verdicts by unit name, so it could not represent that file, and the draft read the later programs' `PROGRAM-ID` / `AUTHOR` / `INSTALLATION` paragraphs as units of the first.
+
+- **Draft.** `program_spans` splits a source into its programs. The first is the entry; the rest go in `siblings`, each with units and reachability from its own PROCEDURE DIVISION, which stops at its `END PROGRAM` or its first nested program. A CALL of a sibling's PROGRAM-ID resolves to the file that holds it.
+- **Score and census.** A sibling's unit is named `PROG:NAME` (a colon never occurs in a COBOL name), so the repeated `MAINLINE`s are separate pairs. The engine's units are placed in a program by their start line, the innermost program winning. The census asks about `PROG:NAME` units and tells the reviewer what they mean. The forge reads such a source per program too (#4243: `cobol_graveyard_finder.split_programs`), naming a later program's units `PROG:NAME`, so its units and dead verdicts score pair for pair; the refraction differential places the engine's units the same way.
+- **Reader fixes found on the same file.** A run of GO TO target names also spans the statements after it, so a consuming match swallowed every later `GO TO` in that run. EPSCSMRI's `GO TO X000000CC ... X000000D8 DEPENDING ON ELE-CON-LEN` targets all read as dead. And `GO TO a b DEPENDING ON x GO TO y .` ends its unit: the DEPENDING exclusion now applies only when the final transfer is the DEPENDING one. `XML PARSE ... PROCESSING PROCEDURE A THRU B` now reaches A..B like a PERFORM, and END-XML / END-JSON / END-INVOKE close an ON EXCEPTION phrase. Before, EPSCSMRI's MAINLINE (`... END-XML GOBACK.`) read as falling through, and its XML handler was live only through that phantom fall-through. No program in the other six corpora drafts differently.
+
+`epscsmrd.cbl` lands in the key (#4244) with `excluded_programs` dropped. Its draft has six dead verdicts, all EPSCSMRI section headers, each checked against the source: a header is named by nothing, the unit before it ends in `GO TO` (or the `PERFORM ... THRU GENERAL-LOGIC-EXIT` range ends before CONDITION-SIGNALER), and only its paragraphs are entered. The engine's `usage_status` marks the same six, and since #4243 the forge matches the draft on units (269 / 269) and dead code (6 / 6). Since #4242 the engine records all thirteen PROGRAM-IDs, quoted (`PROGRAM-ID. 'EPSCSMRD'.`) and starting in column 9.
+
+**Census (2026-10-17).** One fresh-context reviewer read the file blind: reachability 269 / 269, PROGRAM-ID 1 / 1, calls 17 / 17, no disagreements. A first reviewer answered "everything reachable" with generic evidence (it said so itself); that run was discarded, not signed. The second cited a line per unit. Its caveat: a section counts as reached only if something names it or falls into it, which is the key's rule too. The reviewer is the same model family as the author (`cross_by` says so); a Gemini census would add cross-family evidence. `extents_validated` and `commareas_validated` are still false for this program.
+
+## Unit extents and edges (#4318), 2026-10-04
+
+The key used to record a unit's name, kind and start line only. A unit whose body was cut off still scored as right. #4301 hid that way for months in two keyed corpora: in CBSA, A010 of UPDCUST, BANKDATA and the nine BNK1*/BNKMENU programs stopped at a conditional `GOBACK` or a `RETURN TRANSID` line, and in CardDemo, 14 `RETURN-TO-*` paragraphs were cut to their header line. Schema 2 records each unit's extent and the control edges between a program's units.
+
+One unit, as the key stores it:
+
+```json
+{"name": "A010", "kind": "paragraph", "line": 138, "end": 205, "edges": [
+  {"verb": "PERFORM", "target": "UPDATE-CUSTOMER-VSAM", "line": 200},
+  {"verb": "PERFORM", "target": "GET-ME-OUT-OF-HERE", "line": 205}]}
+```
+
+**Extent.** `line` is the header line. `end` (inclusive) is the unit's last *code* line before the next paragraph or section header, `END PROGRAM`, or the next program's IDENTIFICATION DIVISION. Code lines exclude:
+- blank lines;
+- comment lines (`*` or `/` in column 7);
+- debugging lines (`D` in column 7, since no keyed program has an active `WITH DEBUGGING MODE`);
+- lines holding only a sequence number in columns 1-6 or 73-80.
+
+A unit is never cut at a `GOBACK`, `EXIT`, `RETURN` or `STOP RUN`, however conditional, because the next header ends it. A section's own extent stops at its first paragraph, so the extents partition the PROCEDURE DIVISION. `DECLARATIVES.` / `END DECLARATIVES.` belong to no unit.
+
+**Main line.** `main_line` is the code between the PROCEDURE DIVISION header and the first header. It starts on the division header's line. Each sibling program (#4206) has its own.
+
+**Edges.** `{verb, target, line}` per site, in source order, with `line` the verb's line:
+- `PERFORM` is an out-of-line PERFORM. `PERFORM_THRU` adds `thru`.
+- `GO_TO` is one edge per target. Each target of `GO TO a b c DEPENDING ON x` is marked `depending: true`.
+
+The target must be a unit of the same program, or a paragraph that a procedure copybook COPYed into its PROCEDURE DIVISION brings in (CardDemo COTRTLIC's `9999-FORMAT-DB2-MESSAGE` comes from `EXEC SQL INCLUDE CSDB2RPY`). That rule drops the inline forms without a keyword list: `PERFORM UNTIL / VARYING / WITH TEST / TEST / n TIMES / WS-N TIMES`. The following are not edges either:
+- `EXIT PERFORM` (#4305);
+- `CALL`, CICS `LINK` / `XCTL`, which are program calls, scored as `call targets`;
+- `ALTER`;
+- CICS HANDLE labels;
+- `XML PARSE ... PROCESSING PROCEDURE`;
+- SQL `WHENEVER ... GO TO`.
+
+A GO TO back into its own paragraph (a read loop) is an edge. A PERFORM whose target is on the next line (#4300) is read across the line break.
+
+**PL/I** (`pli_units`, per source): each `label: PROC` is `{name, kind: "procedure", line, end, block_end, nested_in, edges}`. This tool's own block reader matches `DO` / `BEGIN` / `SELECT` / `PROC` against `END`. An `END name;` closes every block up to the named one, so a procedure ends at its own END however it is written (#4301's `ELSE RETURN;` ends nothing).
+- `block_end` is that END.
+- `end` is the procedure's *own* extent: `block_end`, or the last statement before its first nested procedure.
+- `edges` are `CALL`s of a procedure compiled into the same program: one of this source, or an include-internal one (`pli_included_procedures`). These are the calls `pli_call_rows` leaves out of the program call sites.
+
+The keyed sources are the `pli_moves` set (every PL/I file of a small corpus, DSF's seeded sample of 25), plus the eight `R00104{22..25}.pli` copies #4301 names. Together: zopeneditor 4 files and 8 procedures, DSF 33 files and 112 procedures.
+
+**Scoring.** `score` adds two rows. Neither has a forge column:
+- `unit extents`: `NAME L<start>-<end>`, exact on both ends. The main line is `(procedure division)`, and a sibling's units are `PROG:NAME`. The engine side is `function_data` (`start_line`, `start_line + loc - 1`). The row also reports **code lines outside any unit**: the key's code lines that no engine unit covers. The ledger pins that count in the scoreboard.
+- `intra-program edges`: `FROM -> PERFORM|GO TO|CALL TARGET`, one pair per distinct edge. PERFORM and PERFORM THRU score alike, as the first target. The engine also records the rest of the range as callees (#10725); an engine edge the key's own reading puts inside that statement's range is not scored, and one outside it is a false edge. The engine side is:
+  - `transfers_to` (GO TO);
+  - `calls_out_to`, less every CALL / LINK / XCTL operand and target of the file (`call_site_data`);
+  - the main line's `synthetic_unit_data` row (#4323), which has edges but no end, so it claims no extent.
+
+  A leftover that names no unit (#4305's `TEST`) scores as a false edge.
+
+```sh
+python tests/tools/cobol_answer_key.py add-extents <clone> --key <key>   # (re)draft; refuses if the unit list moved
+```
+
+**Verification.** All 7 keys: 2,059 COBOL units and 18 main lines with 2,593 PERFORM / GO TO sites (1,880 distinct edges), and 120 PL/I procedures with 146 CALL sites:
+- **The forge.** The forge (`cobol_graveyard_finder`) reads every keyed program's units and copybooks its own way. It agrees with every COBOL edge, 1,880 of 1,880, including the main lines and the self-loops.
+- **The engine.** Every disagreement with the engine at main `0d64632e` was settled against the source. All of them fall into the four causes listed under the scores below, and none is a key error.
+- **Blind sample.** A blind, seeded sample of 100 claims went to four fresh-context reviewers. It held every main line, 10 COBOL units per corpus and 6 PL/I procedures from each PL/I corpus. The reviewers worked from a staged source copy and a brief that stated the definitions above, with no answers. They agreed on every extent and every edge list, 100 of 100 (`extents_verification` in each key). One reviewer independently excluded CALLs inside a `/* */` block in DSF R0010423, as the key does.
+
+On that evidence every program and PL/I source is `extents_validated: true` with `extents_validated_tier: llm_verified`.
+
+**Proof that the gap is closed.** The keys were scored on the engine just before #4315 (`c136f46b`) and on current main:
+
+| corpus | unit extents, `c136f46b` | unit extents, main | intra-program edges, `c136f46b` | intra-program edges, main |
+|---|---|---|---|---|
+| zopeneditor-sample | 62/66 · 43 outside | 66/66 · 0 outside | P 93/96 · R 93/93 | P 93/96 · R 93/93 |
+| cics-banking-sample-application-cbsa | 668/680 · 593 outside | 679/680 · 0 outside | P 349/349 · R 349/373 | P 373/374 · R 373/373 |
+| aws-mainframe-modernization-carddemo | 649/881 · 490 outside | 780/881 · 237 outside | P 953/953 · R 953/1024 | P 1023/1023 · R 1023/1024 |
+| cics-genapp | 162/162 · 0 outside | 162/162 · 0 outside | P 131/131 · R 131/131 | P 131/131 · R 131/131 |
+| zecs | 216/221 · 34 outside | 216/221 · 34 outside | P 161/161 · R 161/184 | P 184/184 · R 184/184 |
+| dsf | 86/166 · 44 outside | 155/166 · 14 outside | P 106/106 · R 106/123 | P 116/116 · R 116/123 |
+| dbb-mortgage-application | 15/21 · 16 outside | 21/21 · 0 outside | P 17/17 · R 17/17 | P 17/17 · R 17/17 |
+
+Extents are exact matches over the key's units (R); "outside" is the key's code lines no engine unit covers. Main is `0d64632e` (#4323 merged).
+
+The old engine shows every #4301 shape the keyed corpora hold:
+- CBSA `UPDCUST` A010 `L138-194` against the key's `L138-205`, with `UPDATE-CUSTOMER-VSAM` and `GET-ME-OUT-OF-HERE` lost.
+- `BANKDATA` A010 `L370-406` against `L370-673`.
+- `BNK1CAC/CCA/CCS/CRA/DAC/DCS/TFN/UAC` and `BNKMENU` A010, each losing `POPULATE-TIME-DATE` and `ABEND-THIS-TASK`.
+- CardDemo's 14 `RETURN-TO-*` paragraphs at one line each.
+- DBB `A000-MAINLINE` / `EPSCMORT-MAINLINE` / `A999-RETURN-ERROR-TEXT` (6 units) and zopeneditor's PL/I `PSAM2`, `MACROFEATURES`, `PRTHDG1`, each cut at a `GOBACK` / `RETURN`.
+- DSF `KONTROLL_AV_INPUT` `L265-316` against `L265-326` (all 8 copies), with `CALL SEND_MAP` lost.
+
+`CRECUST` is not among them. At CBSA's pinned ref, P010 has no conditional `GOBACK`; that shape is in the crucible's copy only. On main, none of these remains.
+
+What remains on main, by cause:
+
+| cause | kind | issue | mismatches |
+|---|---|---|---|
+| `engine_unit_end_counts_noncode_lines` | defect | #4300 | 200 |
+| `engine_main_line_in_no_unit` | defect | #4302 | 18 |
+| `engine_drops_self_transfer` | deliberate | #3362 | 8 |
+| `engine_inline_perform_phantom_callee` | defect | #4305 | 4 |
+
+- `engine_unit_end_counts_noncode_lines`: a unit that ends at the next header runs over trailing lines that hold only a sequence number, or a `D` line. That covers CardDemo (cols 1-6), DSF PL/I outer procedures (cols 73-80) and CBSA BANKDATA CDW010. It has the same root as #4300.
+- `engine_main_line_in_no_unit`: since #4323 the main line's edges are recorded, but it has no extent.
+- `engine_drops_self_transfer`: a GO TO into its own paragraph is dropped like recursion.
+- `engine_inline_perform_phantom_callee`: `PERFORM TEST AFTER`.

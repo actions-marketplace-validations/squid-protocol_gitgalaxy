@@ -1,0 +1,69 @@
+{
+  "history": [
+    {
+      "agreement": {
+        "composition_file": 1.0,
+        "composition_repo": null,
+        "file": 1.0,
+        "function": 1.0
+      },
+      "date": "2026-12-13",
+      "engine_commit": "7ceb80f147",
+      "state": {
+        "composition_file": "VALIDATED",
+        "composition_repo": "VALIDATED",
+        "file": "VALIDATED",
+        "function": "VALIDATED"
+      }
+    }
+  ],
+  "levels": {
+    "composition_file": {
+      "agreement": 1.0,
+      "eroding": {},
+      "files_compared": 3889,
+      "fit_shift": 0.0
+    },
+    "composition_repo": {
+      "crucible_label": {
+        "current": "Config-Heavy Hub-Coupled Monorepo",
+        "trained": "Config-Heavy Hub-Coupled Monorepo"
+      },
+      "inherits": "composition_file"
+    },
+    "file": {
+      "agreement": 1.0,
+      "eroding": {},
+      "files_compared": 3889
+    },
+    "function": {
+      "agreement": 1.0,
+      "eroding": {},
+      "functions_compared": 62213
+    }
+  },
+  "measured": {
+    "corpus": "language-crucible@v1.9.0",
+    "coverage": 1.0,
+    "engine_commit": "7ceb80f147",
+    "measured_at": "2026-12-13"
+  },
+  "retrain_issue": 4111,
+  "schema": 1,
+  "thresholds": {
+    "degraded": 0.95,
+    "validated": 0.98
+  },
+  "trained": {
+    "brain_fingerprints": {
+      "composition_file": "4f2869baa248288a",
+      "composition_repo": "424d15619f4db630",
+      "file": "e527ba8b402b4303",
+      "function": "723bb2aadc325266"
+    },
+    "corpus": "v2.13.0-cf75554968ac raw-output batch (766 repos)",
+    "engine_commit": "cf75554968ac",
+    "engine_version": "2.13.0",
+    "trained_at": "2026-12-13"
+  }
+}

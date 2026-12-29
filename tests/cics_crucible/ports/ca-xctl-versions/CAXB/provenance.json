@@ -1,0 +1,520 @@
+{
+ "format": "cics-crucible-port/1",
+ "case": "ca-xctl-versions",
+ "program": "CAXB",
+ "attempt": 2,
+ "backend": "command",
+ "model": "claude-opus-5-5",
+ "command": "claude CLI 2.1.285 print mode (claude -p --model claude-opus-5-5 --effort high --tools '' --strict-mcp-config --mcp-config '{\"mcpServers\":{}}' --no-session-persistence --system-prompt <porting system prompt>, prompt file on stdin, run from an empty directory)",
+ "proposed_at": "2026-09-29T22:01:23+00:00",
+ "ticket_sha256": "a212bc54ab81da9384f3634491b2fca2f83dee76777ed681df34cf81d31eca92",
+ "prompt_tokens": 24805,
+ "feedback_from": 1,
+ "notes": "Fix from attempt 1: it did not compile because CobolEdit was imported from com.gitgalaxy.modernized.batch. It lives in com.gitgalaxy.modernized.entity.vsam and is now imported from there. WS-BAL-ED is also formatted with currency null, since its PICTURE has no currency symbol.\n\nDefects of the original, kept:\n- EIBCALEN is trusted blindly (lines 33-39). With EIBCALEN >= 80, CAXA's XCTL LENGTH(80) of its 10-byte WS-V1, or its 32767-byte WS-BIG, is taken whole. The caller's neighbouring storage becomes V2-TIER, V2-BALANCE and V2-NOTE, and V2-VERSION is neither checked nor set. Fix: IF V2-VERSION OF DFHCOMMAREA NOT = '2', take only the first 10 bytes and default the rest.\n- ADD 1 TO V2-VISITS has no ON SIZE ERROR, so the counter wraps from 9999 to 0000. Fix: add ON SIZE ERROR or widen V2-VISITS.\n- MOVE EIBCALEN TO WS-CALEN-D (PIC 9(4)) keeps only the low-order 4 digits. EIBCALEN tops out at 32767, which shows as 2767. Fix: widen WS-CALEN-D to 9(5).\n\nPorting notes:\n- EIBCALEN < 80 is ported as a byte overlay of the first EIBCALEN bytes onto the defaulted WS-V2. A field the length cuts through keeps its tail from the INITIALIZEd or defaulted value.\n- A null DTO field is treated as the INITIALIZE value (spaces or zero); this is how the DTO represents undecodable bytes, for example invalid packed data in V2-BALANCE. On the mainframe such data would be a data exception (ASRA), which the port does not reproduce.\n\nNo fact was contradicted by the source.",
+ "proof": {
+  "at": "2026-09-29T22:05:52+00:00",
+  "crucible_ref": "v0.1.0 (0c942cb8)",
+  "summary": {
+   "long-overread": "1/1",
+   "short-upgrade": "1/1"
+  },
+  "sibling_ports": [
+   "CAXA",
+   "CAXB"
+  ],
+  "reproven": [
+   {
+    "at": "2026-10-04T14:21:04+00:00",
+    "crucible_ref": "v0.2.0 (94f2afcb)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "e820f6a144ed2505f6c990cdc99b905c0e0a5aecbe897d1c9a4b99c437c111af",
+    "harness_commit": "16ae9e01515581be224b32982ceae54bc73e68fb",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported --program CAXB --report-dir)"
+   },
+   {
+    "at": "2026-10-05T10:26:27+00:00",
+    "crucible_ref": "v0.2.0 (94f2afcb)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "38c15dbfd6f77a5972f324ccc52eaca565e36dd2598fe84ba4b2b44ad4d42919",
+    "harness_commit": "78c73e6832cb8b86cd405c73457c07d62d3b266f",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-06T07:11:11+00:00",
+    "crucible_ref": "v0.3.0 (f8aaf95f)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "38c15dbfd6f77a5972f324ccc52eaca565e36dd2598fe84ba4b2b44ad4d42919",
+    "harness_commit": "ec59ee06445dcb380e628c2a1ec7583fe8b09fb1",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-06T17:15:55+00:00",
+    "crucible_ref": "v0.4.0 (2d01515a)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "38c15dbfd6f77a5972f324ccc52eaca565e36dd2598fe84ba4b2b44ad4d42919",
+    "harness_commit": "8b3a701a563c9283d444cea33bb378cd7d08fe4d",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-06T19:33:11+00:00",
+    "crucible_ref": "v0.5.0 (9ee42d11)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "38c15dbfd6f77a5972f324ccc52eaca565e36dd2598fe84ba4b2b44ad4d42919",
+    "harness_commit": "36fc5c2673b74b94d8ad16eb2ab2b5f2db38f4c3",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-09T05:08:23+00:00",
+    "crucible_ref": "v0.6.0 (b794aa8b)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "38c15dbfd6f77a5972f324ccc52eaca565e36dd2598fe84ba4b2b44ad4d42919",
+    "harness_commit": "76c7099d93db0d48757a6ad31c4b68f37e5be370",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-09T11:19:54+00:00",
+    "crucible_ref": "v0.7.0 (aaf84bcd)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "38c15dbfd6f77a5972f324ccc52eaca565e36dd2598fe84ba4b2b44ad4d42919",
+    "harness_commit": "49de92389f5b7dd726e187d63605a312edda98a9",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-12T07:30:42+00:00",
+    "crucible_ref": "v0.7.0 (aaf84bcd)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "d1cc9721aa4f8fe0f262a71c02b2eb8ec054ed62",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-15T13:26:01+00:00",
+    "crucible_ref": "v0.8.0 (afc1db0f)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "d38dc2b72cc89b1b3ea3ba2bb0a662078575dc94",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-16T18:23:15+00:00",
+    "crucible_ref": "v0.9.0 (3ca75ae0)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "f47c7b187d4d7e72fcb0993486b256d60827f223",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-23T11:22:07+00:00",
+    "crucible_ref": "v0.10.0 (01e11fe6)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "ad271e11199e45454d6d9b7cad8a5c25fe4b1090",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-01T17:20:18+00:00",
+    "crucible_ref": "v0.11.0 (df992a3a)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "2ccff1f838c4752b229ae65c6e8e5ba31a0c2247",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-02T01:24:55+00:00",
+    "crucible_ref": "0af1af2e248f695b8cd6f4fe113065fa160d9ba2",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "3e0603d7753a68bf665f0d3ed0d5121bdf900311",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-02T03:16:20+00:00",
+    "crucible_ref": "904e98777548993f52b21bc2cfe2baefdb8b6b78",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "0e8800dcf9ffbcc237266b57f4eb6457a1d508ec",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-02T13:56:44+00:00",
+    "crucible_ref": "v0.12.0 (904e9877)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "b98cc8c1fb8cebc4c43f2e9409a1a0b01faca1d3",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-08T00:18:56+00:00",
+    "crucible_ref": "3de6f4c5d23c5cd8ee34f83c6c9dee363f189009",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "8116d31262d935be0c73313fcb18606626b785c4",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-08T05:02:56+00:00",
+    "crucible_ref": "3ddfd6f17427a796c643ad171d521e7804152642",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "d675a619cbeacbeb95b91a78156cd4ef97f38141",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-09T16:59:48+00:00",
+    "crucible_ref": "v0.13.0 (d892789f)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "b5a9e083ec554d731be0b4fb131e9d1fbbcdfc6f",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-10T10:15:28+00:00",
+    "crucible_ref": "v0.14.0 (24dce748)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "b0f95fa836b6999e64ca8ea4130e1119b2b812b9",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-10T16:51:21+00:00",
+    "crucible_ref": "v0.15.0 (a73a9169)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "fb32bbb0a8f85b8893340421e936b5a7b53ab620",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-10T19:40:21+00:00",
+    "crucible_ref": "v0.16.0 (fa7cdf14)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "92e6b844164a0b31d2aaf4c5eb6004b83dd8e0d6",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-11T02:54:27+00:00",
+    "crucible_ref": "v0.17.0 (9ea4ce59)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "1bfaa8e018dcd5803543038ba6d5248b3f306f86",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-11T11:05:29+00:00",
+    "crucible_ref": "v0.18.0 (a1d0fc0f)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "c0a3b1cc0198836d935a962cdd23f2815113aace",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-14T14:21:40+00:00",
+    "crucible_ref": "v0.19.0 (d0e7ebe9)",
+    "summary": {
+     "direct-entry": "1/1",
+     "long-overread": "1/1",
+     "short-upgrade": "1/1"
+    },
+    "port_sha256": "be5b384fbffb9fd1013b32586557500cc40a51b8a579b2f6c2006fc3f780f341",
+    "harness_commit": "f1affeb4d11b474e292f43ae5160ec4e154236ea",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CAXB --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleLink",
+     "handleTransaction"
+    ]
+   }
+  ]
+ },
+ "approved": false,
+ "history": [
+  {
+   "at": "2026-09-29T21:47:42+00:00",
+   "event": "proposed",
+   "attempt": 1
+  },
+  {
+   "at": "2026-09-29T21:48:19+00:00",
+   "event": "proof-failed",
+   "attempt": 1,
+   "summary": {
+    "long-overread": "0/1",
+    "short-upgrade": "0/1"
+   }
+  },
+  {
+   "at": "2026-09-29T21:58:39+00:00",
+   "event": "proof-failed",
+   "attempt": 1,
+   "summary": {
+    "long-overread": "0/1",
+    "short-upgrade": "0/1"
+   }
+  },
+  {
+   "at": "2026-09-29T22:01:23+00:00",
+   "event": "proposed",
+   "attempt": 2,
+   "feedback_from": 1
+  },
+  {
+   "at": "2026-09-29T22:02:07+00:00",
+   "event": "proof-failed",
+   "attempt": 2,
+   "summary": {
+    "long-overread": "1/1",
+    "short-upgrade": "0/1"
+   }
+  },
+  {
+   "at": "2026-09-29T22:03:57+00:00",
+   "event": "proven",
+   "attempt": 2,
+   "summary": {
+    "long-overread": "1/1",
+    "short-upgrade": "1/1"
+   }
+  },
+  {
+   "at": "2026-09-29T22:05:52+00:00",
+   "event": "proven",
+   "attempt": 2,
+   "summary": {
+    "long-overread": "1/1",
+    "short-upgrade": "1/1"
+   }
+  },
+  {
+   "at": "2026-10-05T10:13:31+00:00",
+   "event": "resurfaced",
+   "by": "tests/tools/port_surface.py",
+   "generator_commit": "1aff9778c",
+   "generated_from": "service/CaxbService.java",
+   "replaced": [
+    "handleTransaction",
+    "handleLink"
+   ],
+   "removed": [
+    "executeCaxb"
+   ],
+   "helpers_removed": [
+    "returnedCommarea"
+   ]
+  },
+  {
+   "at": "2026-10-12T07:11:37+00:00",
+   "event": "resurfaced",
+   "by": "tests/tools/port_surface.py",
+   "generator_commit": "681faf12b",
+   "generated_from": "service/CaxbService.java",
+   "added": [
+    "lastAnswerBytes (field)",
+    "handleTransaction(String,CaxbDfhcommarea,byte[])",
+    "lastAnswerBytes()"
+   ]
+  }
+ ],
+ "edited_after": "the deployed entry points (facades) were brought to the generator's by tests/tools/port_surface.py (#4343; see history 'resurfaced'); runTask and the logic it runs are the model's answer"
+}

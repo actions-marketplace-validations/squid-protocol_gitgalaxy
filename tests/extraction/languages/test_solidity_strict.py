@@ -8,6 +8,7 @@ mode). See tests/core_engine/test_language_standards_strict.py's git history
 for the original single-file layout and section banners (Issue references, etc).
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -18,8 +19,10 @@ from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 _LANGUAGES_DIR = str(Path(__file__).resolve().parent)
 if _LANGUAGES_DIR not in sys.path:
     sys.path.insert(0, _LANGUAGES_DIR)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from _strict_harness import assert_redos_immune  # noqa: E402 # type: ignore
+from _timing import assert_scales_linearly  # noqa: E402 # type: ignore
 
 # ==============================================================================
 # SOLIDITY: STRICT STRUCTURAL SIGNATURE COVERAGE (Issue #611)
@@ -51,19 +54,16 @@ _SOLIDITY_SIMPLE_CASES = [
     ("fragile_debt", "// HACK: workaround for reentrancy", "// this approach is a bit hacky"),
     ("spec_exposure", "// ERC-20 compliant", "ERC721 compliant"),
     ("events", "emit Transfer(from, to, amount);", "eventuallySettled = true;"),
-    ("pointers", "uint256[] memory arr;", "memoryPoolSize = 5;"),
     ("memory_alloc", "new uint256[](10);", "renewed = true;"),
     ("inline_asm", "assembly { let x := 1 }", "assemblyLine = 5;"),
     ("telemetry", 'console.log("debug");', "consoleWidget.render();"),
     ("explicit_casts", "uint256(x);", "uint256 x;"),
     ("panics_and_aborts", 'revert("error");', "revertedCount += 1;"),
     ("bitwise_ops", "a & b;", "a && b;"),
-    ("sync_locks", "function foo() public nonReentrant {", "nonReentrantGuard = true;"),
     ("immutability_locks", "uint256 public constant MAX = 100;", "constantlyUpdated = true;"),
     ("cleanup", "delete balances[msg.sender];", "deletedAt = block.timestamp;"),
     ("encapsulation", "uint256 private secret;", "privatelyOwned = true;"),
     ("serialization_parsing", "abi.encode(a, b);", "abi.encodeWithSignature('foo()');"),
-    ("regex_execution", "keccak256(abi.encodePacked(a, b));", "keccak256(data);"),
     ("time_date_logic", "uint256 x = block.timestamp + 1 days;", "blockNumber = block.number;"),
     ("ipc_rpc_bridges", "target.delegatecall(data);", "target.call(data);"),
     # --- Issue #1072: signature keys with zero _SIMPLE_CASES coverage ---
@@ -98,8 +98,7 @@ _SOLIDITY_ADVERSARIAL_CASES = [
     # --- func_start ---
     ("func_start", "    function \n transfer \n(address to) public {", "transfer(to);"),
     ("func_start", "\tmodifier\nonlyOwner\n() {", "functionType = 5;"),
-    ("func_start", "event\nTransfer\n(", "eventually = true;"),
-    ("func_start", "error\nUnauthorized\n(", "    // function foo() {"),
+    ("func_start", "    receive\n(\n)\nexternal payable {", "receiveFn();"),
     ("func_start", "    fallback\n(\n)\nexternal", "fallbackFn();"),
     # --- class_start ---
     ("class_start", "contract Token\nis\nERC20 {", "// contract Token {"),
@@ -107,6 +106,8 @@ _SOLIDITY_ADVERSARIAL_CASES = [
     ("class_start", "interface\nIToken\n{", "contractingParty = 0x0;"),
     ("class_start", "library\nMath\n{", "libraryAddress = 0x123;"),
     ("class_start", "contract\nToken\n \nis\nERC20\n{", "abstracted = true;"),
+    ("class_start", "    struct Point {", "structure = 1;"),
+    ("class_start", "enum\nState\n{", "enumerate(x);"),
     # --- structural_boundaries ---
     ("structural_boundaries", "pragma\nsolidity\n^0.8.20;", 'pragmaVersion = "0.8";'),
     ("structural_boundaries", "uint256\npublic\nconstant", "uint256Amount = 5;"),
@@ -125,6 +126,26 @@ def test_solidity_signature_adversarial(signature, positive, negative):
         assert not pattern.search(negative), (
             f"solidity {signature!r} incorrectly matched negative adversarial case: {negative!r}"
         )
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "error Unauthorized(address caller);",
+        "    error InsufficientBalance(uint256 available, uint256 needed);",
+        "event Transfer(address indexed from, address indexed to, uint256 value);",
+        "    event\nApproval\n(address owner);",
+    ],
+)
+def test_solidity_func_start_ignores_error_and_event_declarations_11122(line):
+    """An error or event declaration opens no executable block (func_start contract), so it is no function start."""
+    assert not SOLIDITY_RULES["func_start"].search(line)
+
+
+def test_solidity_func_start_still_counts_the_block_openers_11122():
+    pattern = SOLIDITY_RULES["func_start"]
+    for line in ("function f() external;", "modifier m() {", "constructor(uint x) {", "fallback() external {"):
+        assert pattern.search(line), line
 
 
 def test_solidity_args_redos_immunity():
@@ -161,6 +182,14 @@ def test_solidity_class_start_captures_name_with_inheritance():
     assert m3 is not None
     assert m3.group(1) == "IERC20"
 
+    m4 = pattern.search("    struct Point {\n        uint x;\n    }")
+    assert m4 is not None
+    assert m4.group(1) == "Point"
+
+    m5 = pattern.search("enum State { Open, Closed }")
+    assert m5 is not None
+    assert m5.group(1) == "State"
+
     poison = "contract" + " " * 60000
     assert_redos_immune(pattern, poison, timeout_sec=3.0)
 
@@ -174,6 +203,15 @@ def test_solidity_import_dependency_capture():
     m2 = dep_pattern.search('import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";')
     assert m2 is not None
     assert "@openzeppelin/contracts/token/ERC20/IERC20.sol" in m2.groups()
+
+
+def test_solidity_import_after_another_statement_on_one_line():
+    """#10715: the second `import` of a line is captured, and `import` text mid-statement is not."""
+    pattern = SOLIDITY_RULES["_dependency_capture"]
+    line = 'import "./A.sol"; import {B} from "./B.sol";contract C {} import * as D from "./D.sol";'
+    assert [m.group(1) for m in pattern.finditer(line)] == ["./A.sol", "./B.sol", "./D.sol"]
+    assert len(SOLIDITY_RULES["import"].findall(line)) == 3
+    assert pattern.search('uint x = y import "./A.sol";') is None
 
 
 def test_solidity_ipc_rpc_bridges_boundary_regressions():
@@ -253,21 +291,6 @@ def test_solidity_ambiguity_sweep_shared_literals_are_not_bugs():
     assert not class_start.search(commented_contract), "class_start incorrectly matched a commented-out contract"
 
 
-def test_solidity_explicit_casts_and_pointers_no_false_collision():
-    """
-    Known ambiguity check from the issue template: explicit_casts (value
-    type casting) and pointers (memory/storage/calldata location
-    keywords) don't share tokens and correctly co-fire independently on
-    the same declaration when both are actually present.
-    """
-    casts = SOLIDITY_RULES["explicit_casts"]
-    pointers = SOLIDITY_RULES["pointers"]
-    assert casts.search("uint256(x);")
-    assert not casts.search("uint256 memory x;"), "explicit_casts incorrectly matched a memory location keyword"
-    assert pointers.search("uint256 memory arr;")
-    assert not pointers.search("uint256(x);"), "pointers incorrectly matched an explicit cast"
-
-
 def test_solidity_return_not_counted_as_branch_regression():
     """#2545: `return` must not phantom-count as a branch -- no checked sibling
     language counts bare return. Moved to structural_boundaries (not just deleted,
@@ -319,3 +342,17 @@ def test_solidity_doc_block_redos_immune_regression():
     """#2672 ReDoS probes: unterminated `/**` and a very long unterminated `///` line must fail closed quickly."""
     assert_redos_immune(SOLIDITY_RULES["doc"], "/**" + "x" * 200000, timeout_sec=3.0)
     assert_redos_immune(SOLIDITY_RULES["doc"], "///" + "x" * 200000, timeout_sec=3.0)
+
+
+def test_solidity_data_location_keyword_is_not_a_cast():
+    """`memory` / `storage` / `calldata` after a type name declare a location; only `uint256(x)` converts."""
+    casts = SOLIDITY_RULES["explicit_casts"]
+    assert casts.search("uint256(x);")
+    assert not casts.search("uint256 memory x;"), "explicit_casts incorrectly matched a memory location keyword"
+
+
+@pytest.mark.parametrize("unit", ['\\"', "\\'", '"\\', "'\\"])
+def test_solidity_import_literal_spans_are_linear_on_unclosed_quotes(unit):
+    """#10715: an unclosed quote is read once, not once again from every later quote."""
+    spans = re.compile(LANGUAGE_DEFINITIONS["solidity"]["import_skip_literal_spans"])
+    assert_scales_linearly(lambda n: list(spans.finditer(unit * n)), 20_000, 80_000)

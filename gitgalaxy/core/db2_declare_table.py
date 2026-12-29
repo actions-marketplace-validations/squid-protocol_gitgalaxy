@@ -41,7 +41,9 @@
 # spans the body.
 # ==============================================================================
 import re
-from typing import Any, Optional
+from typing import Any
+
+from gitgalaxy.core.cobol_source_format import FIXED, line_formats
 
 # An SQL identifier: a delimited "..." name (kept verbatim) or an ordinary one
 # (folded to upper case, as DB2 does). DB2 names carry `_`; `@#$` appear in
@@ -73,7 +75,7 @@ _BODY_LIMIT = 65536
 # code line, and inside a multi-line column list they would read as column
 # names. Blanked in place so offsets and line numbers are unchanged.
 _COBOL_SEQ_AREA = re.compile(r"[0-9A-Z ]{6}(?=[ \-])", re.I)
-_TRAILING_SEQ = re.compile(r"[ \t]*[A-Z]{0,4}[0-9]{2,8}[ \t]*", re.I)
+_TRAILING_SEQ = re.compile(r"\A[ \t]*[A-Z]{0,4}[0-9]{2,8}[ \t]*", re.I)
 
 # An element of the list that is a table constraint rather than a column. DB2's
 # DECLARE TABLE grammar has none, but a hand-written one copied from DDL can.
@@ -108,16 +110,24 @@ _OPTION_WORDS = frozenset(
 _TIME_ZONE = re.compile(r"[ \t\r\n]*(WITH(?:OUT)?)[ \t\r\n]+TIME[ \t\r\n]+ZONE(?![A-Z0-9_])", re.I)
 # `(n)`, `(p, s)`, `(1M)`, `(32 K OCTETS)`: the length/precision, an optional
 # K/M/G multiplier (LOB lengths), and the scale.
-_TYPE_ARGS = re.compile(r"[ \t\r\n]*(\d{1,10})[ \t\r\n]*([KMG])?(?![A-Z0-9_])[^,]{0,40}(?:,[ \t\r\n]*(\d{1,3}))?", re.I)
+_TYPE_ARGS = re.compile(
+    r"\A[ \t\r\n]*(\d{1,10})[ \t\r\n]*([KMG])?(?![A-Z0-9_])[^,]{0,40}(?:,[ \t\r\n]*(\d{1,3}))?", re.I
+)
 _MULTIPLIER = {"K": 1024, "M": 1024 * 1024, "G": 1024 * 1024 * 1024}
 _NOT_NULL = re.compile(r"(?<![A-Z0-9_])NOT[ \t\r\n]+NULL(?![A-Z0-9_])", re.I)
 _WS = re.compile(r"[ \t\r\n]+")
 
 
 def _blank_sequence_fields(code_stream: str, dialect: str) -> str:
-    """The code stream with fixed-format sequence fields blanked, offsets unchanged."""
+    """The code stream with fixed-format sequence fields blanked, offsets unchanged.
+
+    #4264: under COBOL a free-format line (detected per file, switched by >>SOURCE FORMAT) has no
+    sequence area or identification area -- its columns 1-6 and 73+ are program text, left alone."""
     lines = code_stream.split("\n")
+    formats = line_formats(code_stream) if dialect == "cobol" else None
     for idx, line in enumerate(lines):
+        if formats is not None and formats[idx] != FIXED:
+            continue
         body = line.rstrip("\r")
         if 72 < len(body.rstrip()) <= 80 and _TRAILING_SEQ.fullmatch(body[72:]):
             body = body[:72] + " " * (len(body) - 72)
@@ -232,7 +242,7 @@ def _qualified_name(text: str) -> str:
     return ".".join(_sql_name(m.group(0)) for m in _NAME_AT.finditer(text))
 
 
-def _column(element: str) -> Optional[dict[str, Any]]:
+def _column(element: str) -> dict[str, Any] | None:
     """One column definition -> {name, sql_type, length, scale, nullable, attributes}, or None."""
     lead = len(element) - len(element.lstrip())
     text = element[lead:]

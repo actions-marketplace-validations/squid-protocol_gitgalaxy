@@ -5,10 +5,12 @@ branding:
   color: 'purple'
 
 inputs:
+  # #12084: on main every tool is a subcommand of `gitgalaxy`, unreleased; there `tool` takes `scan`, `check secrets`, ... The names
+  # below are the pinned release's. When the pin moves to a release with the subcommands, change them and the default.
   tool:
     description: >
       The GitGalaxy command to execute. 
-      Options: galaxyscope, blast, vault-sentinel, supply-chain-firewall, xray-inspector, pii-leak-hunter, terabyte-log-scanner, api-network-map. (Note: SARIF and SBOM generation are now native to galaxyscope).
+      Options: galaxyscope, blast, vault-sentinel, supply-chain-firewall, xray-inspector, pii-leak-hunter, terabyte-log-scanner, api-network-map. These are the pinned release's (v2.11.0) command names; there supply-chain-firewall is the import policy gate and always passes (#8428). (Note: SARIF and SBOM generation are now native to galaxyscope).
     required: true
     default: 'galaxyscope'
   target:
@@ -16,15 +18,15 @@ inputs:
     required: true
     default: '.'
   args:
-    description: 'Additional CLI arguments to pass to the tool (e.g., --sarif-only, --sbom-only, --fail-on-secrets, --fail-on-malware, --max-systemic-threat 150.0).'
+    description: 'Additional CLI arguments to pass to the tool (e.g., --sarif-only, --sbom-only, --fail-on-secrets, --max-systemic-threat 150.0).'
     required: false
     default: ''
   version:
-    description: 'The version of GitGalaxy to install from PyPI. Defaults to latest.'
+    description: "GitGalaxy version to install. 'latest' (default) installs the hash-pinned release this action ships with (templates/requirements/ in the action checkout, --require-hashes); an explicit version is exact-pinned but not hash-verified."
     required: false
     default: 'latest'
   full_precision:
-    description: 'Opt-in to install the optional engines (tiktoken, xgboost/pandas/numpy) for token mass and ML Threat Inference. Graph metrics such as Blast Radius need none.'
+    description: 'Opt-in to install the optional engines (tiktoken) for exact token mass. No malware model ships (#8430). Graph metrics such as Blast Radius need none.'
     required: false
     default: 'false'
 
@@ -32,42 +34,57 @@ runs:
   using: "composite"
   steps:
     - name: Set up Python
-      uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 #
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #
       with:
-        python-version: '3.10'
+        python-version: '3.11'
 
+    # Inputs reach the scripts only through env vars (GitHub script-injection
+    # hardening): the runner never splices caller-controlled text into the
+    # shell source, and every variable below is expanded inside double quotes.
     - name: Install GitGalaxy
       shell: bash
       env:
-        GG_VERSION: ${{ inputs.version }}
-        GG_FULL_PRECISION: ${{ inputs.full_precision }}
+        GALAXY_ACT_VERSION: ${{ inputs.version }}
+        GALAXY_ACT_FULL_PRECISION: ${{ inputs.full_precision }}
       run: |
-        if [ "$GG_VERSION" = "local" ]; then
+        REQS="${GITHUB_ACTION_PATH}/templates/requirements"
+        if [ "$GALAXY_ACT_FULL_PRECISION" = "true" ]; then SET=full; else SET=yaml; fi
+        if [ "$GALAXY_ACT_VERSION" = "local" ]; then
           echo "Dogfooding local GitGalaxy source..."
-          pip install -e ".[yaml]"
-        elif [ "$GG_VERSION" = "latest" ]; then
-          echo "Installing latest GitGalaxy from PyPI..."
-          pip install "gitgalaxy[yaml]"
+          pip install --require-hashes -r "${GITHUB_ACTION_PATH}/ci/requirements/bootstrap.txt"
+          pip install --no-build-isolation -e ".[yaml]"
+        elif [ "$GALAXY_ACT_VERSION" = "latest" ]; then
+          echo "Installing the hash-pinned GitGalaxy release (--require-hashes)..."
+          pip install --require-hashes -r "${REQS}/${SET}.txt"
         else
-          echo "Installing GitGalaxy version ${GG_VERSION}..."
-          pip install "gitgalaxy[yaml]==${GG_VERSION}"
+          # NOTE: releases from before the `full` extra existed have no such extra, so pip warns and
+          # installs gitgalaxy WITHOUT tiktoken: an explicit old version silently
+          # runs in Zero-Dependency Mode even with full_precision=true.
+          echo "Installing GitGalaxy version ${GALAXY_ACT_VERSION} (exact pin, NOT hash-verified)..."
+          pip install "gitgalaxy[${SET}]==${GALAXY_ACT_VERSION}"
         fi
 
-        if [ "$GG_FULL_PRECISION" = "true" ]; then
-          echo "Unlocking Full Precision Mode..."
-          pip install tiktoken xgboost pandas numpy
-        else
+        if [ "$SET" = "yaml" ]; then
           echo "Running in ultra-fast Zero-Dependency Mode."
+        else
+          echo "Full Precision Mode: tiktoken installed."
         fi
 
     - name: Execute GitGalaxy Tool
       shell: bash
       env:
-        GG_TOOL: ${{ inputs.tool }}
-        GG_TARGET: ${{ inputs.target }}
-        GG_ARGS: ${{ inputs.args }}
         GITGALAXY_LICENSE_KEY: "COMMUNITY_FREE_TIER"
+        GALAXY_ACT_TOOL: ${{ inputs.tool }}
+        GALAXY_ACT_TARGET: ${{ inputs.target }}
+        GALAXY_ACT_ARGS: ${{ inputs.args }}
       run: |
-        echo "Running: ${GG_TOOL} ${GG_TARGET} ${GG_ARGS}"
-        set -- ${GG_TOOL} ${GG_TARGET} ${GG_ARGS}
-        "$@"
+        # Split GALAXY_ACT_ARGS on whitespace into an array. `read -a` does word
+        # splitting only: no eval, no command/variable substitution, no globbing.
+        read -r -a galaxy_act_args <<< "$GALAXY_ACT_ARGS"
+        # Older releases install one program per tool; from #12084 on each tool is a `gitgalaxy` subcommand.
+        read -r -a galaxy_act_tool <<< "$GALAXY_ACT_TOOL"
+        if [ "${#galaxy_act_tool[@]}" -ne 1 ] || ! command -v "${galaxy_act_tool[0]}" > /dev/null; then
+          galaxy_act_tool=(gitgalaxy "${galaxy_act_tool[@]}")
+        fi
+        echo "Running: ${galaxy_act_tool[*]} $GALAXY_ACT_TARGET ${galaxy_act_args[*]}"
+        "${galaxy_act_tool[@]}" "$GALAXY_ACT_TARGET" "${galaxy_act_args[@]}"

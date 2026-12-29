@@ -1,3 +1,7 @@
+---
+description: "Flags files where an AI coding agent is likely to break things: huge token mass, high blast radius, dynamic logic without docs, untested shared producers."
+title: "Dev Agent Firewall: Guardrails for AI Coding Agents"
+---
 # Dev Agent Firewall
 
 > **File Reference:** [`gitgalaxy/security/dev_agent_firewall.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/security/dev_agent_firewall.py)

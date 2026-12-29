@@ -15,7 +15,7 @@ import logging
 import math
 import struct
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 
 class TensorScanner:
@@ -25,7 +25,7 @@ class TensorScanner:
     and architecture families from binary headers.
     """
 
-    def __init__(self, parent_logger: Optional[logging.Logger] = None):
+    def __init__(self, parent_logger: logging.Logger | None = None):
         self.logger = parent_logger.getChild("tensor_scanner") if parent_logger else logging.getLogger("tensor_scanner")
 
     def audit_model(self, file_path: str) -> dict[str, Any]:
@@ -122,7 +122,9 @@ class TensorScanner:
             # This guarantees an O(1) time complexity and O(1) space complexity.
             # ==================================================================
             chunk = f.read(1024 * 1024)
-            chunk_str = chunk.decode("ascii", errors="ignore")
+            # Latin-1 maps every byte (#3813: no errors="ignore"), so the ASCII signatures read as
+            # they are and the binary bytes around them stay put rather than vanishing.
+            chunk_str = chunk.decode("latin-1")
 
             # Heuristic extraction from the binary string chunk
             arch = "Unknown GGUF"

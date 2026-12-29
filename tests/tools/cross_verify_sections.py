@@ -136,11 +136,25 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any
+from collections.abc import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mainframe_corpus as mc  # noqa: E402
-from cross_verify import FIXED_FORMAT_RULES, load_key, parse_answers  # noqa: E402
+from cross_verify import (  # noqa: E402
+    FIXED_FORMAT_RULES,
+    answer_method,
+    load_key,
+    mark_run,
+    method_mix,
+    model_id,
+    parse_answers,
+    rates_md,
+    review_record,
+    truth_path,
+    write_batch,
+)
+from key_text import read_key_text  # noqa: E402 -- #3869: independent of the engine's decoder
 
 REPO_ROOT = mc.REPO_ROOT
 COBOL_EXTS = (".cbl", ".cob", ".cobol", ".ccp", ".cpy", ".copy")
@@ -294,11 +308,17 @@ def reviewer_facts(answers: dict[str, Any], repo: Path) -> dict[str, dict[str, s
     return out
 
 
+def _generated(p: Path, repo: Path) -> bool:
+    """A path inside a dot-directory: `.git`, or `.expanded/` (the copybook-expanded copies a scan writes). It is not
+    a source the answer key keys, so no census asks about it."""
+    return any(part.startswith(".") for part in p.relative_to(repo).parts)
+
+
 def corpus_files(repo: Path) -> list[str]:
     return sorted(
         p.relative_to(repo).as_posix()
         for p in repo.rglob("*")
-        if p.is_file() and p.suffix.lower() in COBOL_EXTS and ".git" not in p.parts
+        if p.is_file() and p.suffix.lower() in COBOL_EXTS and not _generated(p, repo)
     )
 
 
@@ -575,7 +595,7 @@ def corpus_files_files(repo: Path) -> list[str]:
     return sorted(
         p.relative_to(repo).as_posix()
         for p in repo.rglob("*")
-        if p.is_file() and p.suffix.lower() in PROGRAM_EXTS + JCL_EXTS and ".git" not in p.parts
+        if p.is_file() and p.suffix.lower() in PROGRAM_EXTS + JCL_EXTS and not _generated(p, repo)
     )
 
 
@@ -930,7 +950,7 @@ def lineage_plan(key: dict[str, Any], repo: Path, budget: int, seed: int) -> lis
     dm = key.get("data_moves", {})
     lengths: dict[str, tuple[int, int]] = {}
     for rel in corpus_files(repo):
-        lines = (repo / rel).read_text(encoding="utf-8", errors="ignore").split("\n")
+        lines = read_key_text(repo / rel).split("\n")
         start = next((i + 1 for i, ln in enumerate(lines) if re.search(r"PROCEDURE\s+DIVISION", ln[6:72], re.I)), None)
         if start is not None or rel in dm:  # a data-only copybook can hold no statement
             lengths[rel] = (start or 1, len(lines))
@@ -1141,7 +1161,7 @@ def corpus_files_io(key: dict[str, Any], repo: Path) -> list[str]:
     SECTION or an ACCEPT (so a reviewer checks the ones the key says have none)."""
     out = set(key.get("io_moves", {}))
     for rel in corpus_files(repo):
-        text = (repo / rel).read_text(encoding="utf-8", errors="ignore").upper()
+        text = read_key_text(repo / rel).upper()
         if re.search(r"\bFILE\s+SECTION\b|\bACCEPT\s", text):
             out.add(rel)
     return sorted(out)
@@ -1238,7 +1258,7 @@ def corpus_files_dynamic(key: dict[str, Any], repo: Path) -> list[str]:
     for rel in corpus_files(repo):
         if not rel.lower().endswith((".cbl", ".cob", ".cobol", ".ccp")):
             continue
-        text = (repo / rel).read_text(encoding="utf-8", errors="ignore").upper()
+        text = read_key_text(repo / rel).upper()
         if re.search(r"\b(?:XCTL|LINK)\b|\bCALL\s", text):
             out.add(rel)
     return sorted(out)
@@ -1311,7 +1331,7 @@ def corpus_files_web(key: dict[str, Any], repo: Path) -> list[str]:
         | {
             p.relative_to(repo).as_posix()
             for p in repo.rglob("*")
-            if p.is_file() and p.suffix.lower() in (".jcl", ".prc", ".proc") and ".git" not in p.parts
+            if p.is_file() and p.suffix.lower() in (".jcl", ".prc", ".proc") and not _generated(p, repo)
         }
     )
 
@@ -1376,7 +1396,7 @@ def corpus_files_jcics(key: dict[str, Any], repo: Path) -> list[str]:
         | {
             p.relative_to(repo).as_posix()
             for p in repo.rglob("*.java")
-            if ".git" not in p.parts and "com.ibm.cics.server" in p.read_text(encoding="utf-8", errors="ignore")
+            if not _generated(p, repo) and "com.ibm.cics.server" in read_key_text(p)
         }
     )
 
@@ -1462,8 +1482,8 @@ def corpus_files_resources(key: dict[str, Any], repo: Path) -> list[str]:
     """Every COBOL / HLASM source that issues EXEC CICS (and any keyed file)."""
     found = set(key.get("cics_resources", {}))
     for p in repo.rglob("*"):
-        if p.is_file() and ".git" not in p.parts and p.suffix.lower() in COBOL_EXTS + HLASM_EXTS:
-            if re.search(r"EXEC\s+CICS", p.read_text(encoding="utf-8", errors="ignore"), re.I):
+        if p.is_file() and not _generated(p, repo) and p.suffix.lower() in COBOL_EXTS + HLASM_EXTS:
+            if re.search(r"EXEC\s+CICS", read_key_text(p), re.I):
                 found.add(p.relative_to(repo).as_posix())
     return sorted(found)
 
@@ -1842,8 +1862,8 @@ def corpus_files_csd(key: dict[str, Any], repo: Path) -> list[str]:
 
     found = set(key.get("csd_decks", {}))
     for p in repo.rglob("*"):
-        if p.is_file() and ".git" not in p.parts and p.suffix.lower() in (".csd", ".rdo", ".jcl", ".prc"):
-            if is_csd_deck(p, p.read_text(encoding="utf-8", errors="ignore")):
+        if p.is_file() and not _generated(p, repo) and p.suffix.lower() in (".csd", ".rdo", ".jcl", ".prc"):
+            if is_csd_deck(p, read_key_text(p)):
                 found.add(p.relative_to(repo).as_posix())
     return sorted(found)
 
@@ -2349,7 +2369,7 @@ def key_facts_db2cols(key: dict[str, Any], files: list[str]) -> dict[str, dict[s
 def reviewer_facts_db2cols(answers: dict[str, Any], repo: Path) -> dict[str, dict[str, set[str]]]:
     from cobol_answer_key import sql_column_key  # noqa: PLC0415
 
-    def num(v: Any) -> Optional[int]:
+    def num(v: Any) -> int | None:
         return int(v) if isinstance(v, int) or (isinstance(v, str) and v.strip().isdigit()) else None
 
     root = str(repo).rstrip("/") + "/"
@@ -2539,14 +2559,18 @@ def _pli_move_kind(fact: str) -> str:
     return "literal" if body[:1] in "'-+0123456789" else "item"
 
 
-def pli_moves_plan(key: dict[str, Any], repo: Path, seed: int) -> list[dict[str, Any]]:
+def pli_moves_plan(
+    key: dict[str, Any], repo: Path, seed: int, skip_files: frozenset[str] = frozenset()
+) -> list[dict[str, Any]]:
+    """The window sample. `skip_files` (an extension round, #9216) are files an earlier plan already drew windows
+    from: the new windows come only from the keyed files it never looked at."""
     rng = random.Random(seed)
-    pm = key.get("pli_moves", {})
+    pm = {rel: e for rel, e in key.get("pli_moves", {}).items() if rel not in skip_files}
     by_kind: dict[str, list[tuple[str, int]]] = {k: [] for k in PLI_MOVE_WINDOWS}
     for rel, entry in sorted(pm.items()):
         for fact in entry.get("moves", []):
             by_kind[_pli_move_kind(fact)].append((rel, _line_of(fact)))
-    lengths = {rel: len((repo / rel).read_text(encoding="utf-8", errors="ignore").split("\n")) for rel in pm}
+    lengths = {rel: len(read_key_text(repo / rel).split("\n")) for rel in pm}
     by_kind["random"] = [(rel, n) for rel, total in sorted(lengths.items()) for n in range(1, total + 1, WINDOW)]
     windows: list[dict[str, Any]] = []
     for kind, n in PLI_MOVE_WINDOWS.items():
@@ -2691,10 +2715,10 @@ def _layout_candidates(repo: Path, task: str) -> set[str]:
     a CICS source coding RIDFLD; a COBOL source with a `(...:...)` span."""
     out = set()
     for p in sorted(repo.rglob("*")):
-        if not p.is_file() or ".git" in p.parts:
+        if not p.is_file() or _generated(p, repo):
             continue
         rel, low = p.relative_to(repo).as_posix(), p.name.lower()
-        text = p.read_text(encoding="utf-8", errors="ignore")
+        text = read_key_text(p)
         code = "\n".join(ln[6:72] for ln in text.splitlines() if len(ln) > 6 and ln[6] not in "*/")
         if task == "cblayout" and low.endswith(_LAYOUT_COPYBOOK_EXTS):
             if re.search(r"\bPIC(?:TURE)?\b", code, re.I) and not re.search(r"^\s*COPY\s", code, re.I | re.M):
@@ -2712,7 +2736,7 @@ def _layout_strata(task: str, rel: str, units: list[str], repo: Path) -> set[str
     """What a sampled plan should cover at least once."""
     if task == "ridfld":
         return {u.split()[1] for u in units}  # each verb
-    text = (repo / rel).read_text(encoding="utf-8", errors="ignore").upper() if (repo / rel).is_file() else ""
+    text = read_key_text(repo / rel).upper() if (repo / rel).is_file() else ""
     return {s for s, pat in (("occurs", r"\bOCCURS\b"), ("packed", r"COMP(?:UTATIONAL)?-3|PACKED-DECIMAL"),
                               ("binary", r"\bCOMP(?:UTATIONAL)?(?:-[45])?\b|\bBINARY\b"), ("redefines", r"\bREDEFINES\b"))
             if re.search(pat, text)}  # fmt: skip
@@ -2744,7 +2768,7 @@ def layouts_plan(key: dict[str, Any], repo: Path, seed: int) -> dict[str, dict[s
                 chosen.append(rel)
         recall = sorted(cands)
         rng.shuffle(recall)
-        plan[task] = {"mode": "sample", "budget": LAYOUT_SAMPLE_ROWS,
+        plan[task] = {"mode": "sample", "seed": seed, "budget": LAYOUT_SAMPLE_ROWS,
                       "files": sorted(chosen + recall[:LAYOUT_RECALL])}  # fmt: skip
     return plan
 
@@ -2845,7 +2869,15 @@ list each ELEMENTARY item that has a PICTURE and a name (not FILLER): {{"root", 
     SEPARATE adds one. COMP / COMP-4 / COMP-5 / BINARY (and the COMPUTATIONAL spellings): 2 bytes for up to 4 digit
     positions, 4 up to 9, 8 up to 18. COMP-3 / COMPUTATIONAL-3 / PACKED-DECIMAL: digits / 2 + 1 (integer division).
     An item with no PICTURE but USAGE POINTER / FUNCTION-POINTER / INDEX / COMP-1 takes 4 bytes, PROCEDURE-POINTER /
-    COMP-2 8 bytes: it counts toward sizes but is not listed. Assume no slack bytes (ignore SYNCHRONIZED).
+    COMP-2 8 bytes: it counts toward sizes but is not listed.
+  - SYNCHRONIZED (SYNC, with or without LEFT / RIGHT) adds slack bytes, IBM Enterprise COBOL's rules: an elementary
+    item with SYNC starts on its boundary counted in bytes from the start of its 01/77 record (the record starts on
+    a doubleword): binary of up to 4 digit positions a halfword, of 5 to 18 a fullword (an 8-byte binary too),
+    COMP-1 / INDEX and the pointers a fullword, COMP-2 a doubleword. SYNC on a DISPLAY, packed or national item
+    adds nothing. The slack sits before the item and counts toward the size of the group that holds it
+    (the item's own bytes exclude it). A group with OCCURS that holds a SYNC item has its occurrence size rounded up
+    to a multiple of the largest boundary of any SYNC item inside it, the slack at the end of each occurrence, so
+    every occurrence begins the same way as the first. An item with no SYNC is never moved.
   - A group's size is the sum of its subordinate items. OCCURS n (or m TO n): the item takes n times one
     occurrence; items under an occurring group are listed ONCE, at their offset in the FIRST occurrence.
   - REDEFINES: an item that redefines another, with everything under it, is NOT laid out -- skip it entirely and do
@@ -2975,8 +3007,8 @@ def _pli_layout_candidates(repo: Path) -> set[str]:
     """PL/I sources declaring a structure (a level-2 item in a DCL): the recall pool."""
     out = set()
     for p in sorted(repo.rglob("*")):
-        if p.is_file() and p.suffix.lower() in PLI_EXTS and ".git" not in p.parts:
-            text = p.read_text(encoding="utf-8", errors="ignore")
+        if p.is_file() and p.suffix.lower() in PLI_EXTS and not _generated(p, repo):
+            text = read_key_text(p)
             if re.search(r"\b(?:DCL|DECLARE)[ \t\r\n]+1[ \t\r\n]", text, re.I):
                 out.add(p.relative_to(repo).as_posix())
     return out
@@ -2993,7 +3025,7 @@ def pli_layouts_plan(key: dict[str, Any], repo: Path, seed: int) -> dict[str, An
     rng.shuffle(order)
 
     def strata(rel: str) -> set[str]:
-        text = (repo / rel).read_text(encoding="utf-8", errors="ignore").upper() if (repo / rel).is_file() else ""
+        text = read_key_text(repo / rel).upper() if (repo / rel).is_file() else ""
         got = {s for s, pat in PLI_LAYOUT_STRATA.items() if pat and re.search(pat, text)}
         return got | ({"skipped"} if key["pli_layouts"][rel].get("skipped") else set())
 
@@ -3159,8 +3191,8 @@ _RUNNER_STEP = re.compile(r"\bPGM=(?:IKJEFT0?1|IKJEFT1[AB]|DFSRRC00)\b", re.I)
 def runners_plan(key: dict[str, Any], repo: Path) -> dict[str, Any]:
     cands = set()
     for p in sorted(repo.rglob("*")):
-        if p.is_file() and ".git" not in p.parts and p.suffix.lower() in (".jcl", ".prc"):
-            if _RUNNER_STEP.search(p.read_text(encoding="utf-8", errors="ignore")):
+        if p.is_file() and not _generated(p, repo) and p.suffix.lower() in (".jcl", ".prc"):
+            if _RUNNER_STEP.search(read_key_text(p)):
                 cands.add(p.relative_to(repo).as_posix())
     return {"mode": "full", "files": sorted(set(key.get("runner_steps", {})) | cands)}
 
@@ -3303,6 +3335,8 @@ def grade(truth: dict[str, Any], answers: dict[str, Any], repo: Path) -> dict[st
         else reviewer_facts(answers, repo)
     )
     out: dict[str, Any] = {"tasks": {}, "disagreements": []}
+    # #9240: the line-window suites (lineage, plimoves) ask only about statements that start inside a window.
+    bounds = {_wid(w): (w["from"], w["to"]) for w in truth.get("windows", [])}
     for task, per_file in truth["facts"].items():
         if task in CORPUS_WIDE and not truth.get("wide"):
             continue
@@ -3310,6 +3344,14 @@ def grade(truth: dict[str, Any], answers: dict[str, Any], repo: Path) -> dict[st
         agree = asked = 0
         for p in sorted(paths):
             want, have = set(per_file.get(p, [])), got[task].get(p, set())
+            if p in bounds:
+                # A reviewer-only row on a line outside the window was never asked. A key row is never set
+                # aside, nor is a row with no line (L0).
+                lo, hi = bounds[p]
+                outside = {i for i in have - want if _line_of(i) and not lo <= _line_of(i) <= hi}
+                have = have - outside
+                for item in sorted(outside):
+                    out.setdefault("out_of_window", []).append({"id": f"{task}:{p}::{item}", "task": task})
             for item in sorted(want | have):
                 asked += 1
                 if item in want and item in have:
@@ -3327,13 +3369,55 @@ def grade(truth: dict[str, Any], answers: dict[str, Any], repo: Path) -> dict[st
     return out
 
 
+# suite -> the `sample_census` section holding the plan its batches are cut from.
+SAMPLE_PLANS = {
+    "lineage": "data_moves",
+    "plicalls": "pli_calls",
+    "plimoves": "pli_moves",
+    "pliresources": "pli_resources",
+    "pliuow": "pli_uow",
+    "records": "records",
+    "bms": "bms",
+    "dsns": "dsns",
+    "layouts": "layouts",
+    "plilayouts": "pli_layouts",
+    "runners": "runners",
+}
+
+
+def _plan_params(plan: dict[str, Any]) -> dict[str, Any]:
+    """A stored plan without what it drew (the file and window lists stay in the plan itself)."""
+    return {
+        k: _plan_params(v) if isinstance(v, dict) else v
+        for k, v in plan.items()
+        if k not in ("files", "windows", "included")
+    }
+
+
+def sample_rule(key: dict[str, Any], truth: dict[str, Any]) -> dict[str, Any]:
+    """How this batch's questions were drawn: the suite's stored plan, else every file."""
+    suite = truth.get("suite", "channels")
+    rule: dict[str, Any] = {"suite": suite, "batch": truth["batch"], "of": truth.get("of")}
+    stored = key.get("sample_census", {}).get(SAMPLE_PLANS.get(suite, ""), {})
+    if stored.get("plan"):
+        rule["plan"] = _plan_params(stored["plan"])
+        if stored.get("extensions"):
+            rule["extensions"] = stored["extensions"]
+    elif suite in SAMPLE_PLANS:
+        rule["plan"] = "not stored in the key"
+    else:
+        rule["census"] = "every file"
+    return rule
+
+
 def sign(
     key: dict[str, Any],
     truth: dict[str, Any],
     g: dict[str, Any],
     rulings: dict[str, Any],
     by: str,
-    at: Optional[str] = None,
+    at: str | None = None,
+    review: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     unruled = [d["id"] for d in g["disagreements"] if d["id"] not in rulings]
     if unruled:
@@ -3407,6 +3491,7 @@ def sign(
             "suite": truth.get("suite", "channels"),
             "tasks": g["tasks"],
             "rulings": {i: rulings[i] for i in sorted(rulings)},
+            **({"review": review} if review else {}),
         }
     )
     if truth.get("windows"):
@@ -3500,6 +3585,9 @@ def main() -> int:
     c.add_argument("--corpus", required=True)
     c.add_argument("--out", type=Path, required=True)
     c.add_argument("--stage", type=Path, required=True)
+    c.add_argument(
+        "--truth-out", type=Path, help="truth.json goes to TRUTH_OUT/batch_NN/ (default: sibling batch_NN.truth, #9240)"
+    )
     c.add_argument("--max-items", type=int, default=70)
     c.add_argument(
         "--suite",
@@ -3563,8 +3651,12 @@ def main() -> int:
         s = sub.add_parser(name)
         s.add_argument("--corpus", required=True)
         s.add_argument("--dir", type=Path, required=True)
+        s.add_argument(
+            "--truth-dir", type=Path, help="directory holding truth.json (default: sibling .truth, else --dir)"
+        )
         if name == "sign":
             s.add_argument("--by", required=True)
+            s.add_argument("--model", required=True, type=model_id, help="the reviewer's model id (#9240)")
     args = ap.parse_args()
 
     (corpus,) = mc.select([args.corpus])
@@ -3618,7 +3710,7 @@ def main() -> int:
         staged = args.stage.resolve() / corpus["name"]
         if staged.exists():
             shutil.rmtree(staged)
-        shutil.copytree(repo, staged, ignore=shutil.ignore_patterns(".git"))
+        shutil.copytree(repo, staged, ignore=shutil.ignore_patterns(".git", ".expanded"))
         if suite == "plicalls":
             # #3491: fix the file sample (and the include-internal name set) in the key.
             pc = key.setdefault("sample_census", {}).setdefault("pli_calls", {})
@@ -3633,6 +3725,17 @@ def main() -> int:
                 sm["plan"] = {"seed": args.seed, "strata": PLI_MOVE_WINDOWS, "window": WINDOW,
                               "windows": pli_moves_plan(key, repo, args.seed)}  # fmt: skip
                 (REPO_ROOT / corpus["answer_key"]).write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8")
+            else:
+                # An extension round: the plan is fully signed but the key has since grown (a wider file sample).
+                # Draw a further window sample from the keyed files no earlier window looked at.
+                planned = sm["plan"]["windows"]
+                done_all = {w for b in sm["batches"] for w in b["windows"]}
+                seen = frozenset(w["file"] for w in planned)
+                if all(_wid(w) in done_all for w in planned) and set(key.get("pli_moves", {})) - seen:
+                    new_w = pli_moves_plan(key, repo, args.seed, seen)
+                    sm["plan"]["windows"] = sorted(planned + new_w, key=lambda w: (w["file"], w["from"]))
+                    sm.setdefault("extensions", []).append({"seed": args.seed, "windows": len(new_w)})
+                    (REPO_ROOT / corpus["answer_key"]).write_text(json.dumps(key, indent=2) + "\n", encoding="utf-8")
             done_w = {w for b in sm.get("batches", []) for w in b["windows"]}
             todo = [w for w in sm["plan"]["windows"] if _wid(w) not in done_w]
             groups = batches_plimoves(key, todo, args.max_items)
@@ -3640,8 +3743,8 @@ def main() -> int:
                 d = args.out / f"batch_{i:02d}"
                 d.mkdir(parents=True, exist_ok=True)
                 brief, truth = render_plimoves(key, staged, ws, i, len(groups))
-                (d / "brief.md").write_text(brief, encoding="utf-8")
-                (d / "truth.json").write_text(json.dumps(truth, indent=2) + "\n", encoding="utf-8")
+                truth["sample_rule"] = sample_rule(key, truth)  # as cut: a plan can be re-cut
+                write_batch(d, brief, truth, args.truth_out)
                 print(f"{d}: {len(ws)} windows, {sum(len(v) for v in truth['facts']['moves'].values())} key facts")
             return 0
         if suite == "pliresources":
@@ -3713,8 +3816,8 @@ def main() -> int:
                 d = args.out / f"batch_{i:02d}"
                 d.mkdir(parents=True, exist_ok=True)
                 brief, truth = render_lineage(key, staged, fs, ws, i, len(groups))
-                (d / "brief.md").write_text(brief, encoding="utf-8")
-                (d / "truth.json").write_text(json.dumps(truth, indent=2) + "\n", encoding="utf-8")
+                truth["sample_rule"] = sample_rule(key, truth)  # as cut: a plan can be re-cut
+                write_batch(d, brief, truth, args.truth_out)
                 n = sum(len(v) for t in truth["facts"].values() for v in t.values())
                 print(f"{d}: {len(fs)} IMS files, {len(ws)} windows, {n} key facts")
             return 0
@@ -3763,17 +3866,18 @@ def main() -> int:
                 "runners": render_runners,
             }.get(suite, render)
             brief, truth = make(key, staged, batch, i, len(packed))
-            (d / "brief.md").write_text(brief, encoding="utf-8")
-            (d / "truth.json").write_text(json.dumps(truth, indent=2) + "\n", encoding="utf-8")
+            truth["sample_rule"] = sample_rule(key, truth)  # as cut: a plan can be re-cut
+            write_batch(d, brief, truth, args.truth_out)
             n = sum(len(v) for t in truth["facts"].values() for v in t.values())
             print(f"{d}: {len(batch)} files, {n} key facts")
         return 0
 
-    truth = json.loads((args.dir / "truth.json").read_text(encoding="utf-8"))
+    truth = json.loads(truth_path(args.dir, args.truth_dir).read_text(encoding="utf-8"))
     root = Path(truth["root"])
     answers = parse_answers((args.dir / "answers.json").read_text(encoding="utf-8"))
+    answer_method(answers)
     if args.cmd == "grade":
-        g = grade(truth, answers, root)
+        g = mark_run(grade(truth, answers, root), truth)
         (args.dir / "grade.json").write_text(json.dumps(g, indent=2) + "\n", encoding="utf-8")
         lines = [
             f"# Section census: {corpus['name']} batch {truth['batch']}",
@@ -3784,7 +3888,10 @@ def main() -> int:
         lines += [f"| {t} | {v['agree']} | {v['asked']} |" for t, v in g["tasks"].items()]
         lines += ["", f"**{len(g['disagreements'])} disagreement(s)**:", ""]
         lines += [f"- `{d['id']}` -- key: {d['key']}, reviewer: {d['reviewer']}" for d in g["disagreements"]]
-        md = "\n".join(lines) + "\n"
+        if g.get("out_of_window"):
+            lines += ["", f"**{len(g['out_of_window'])} outside the window** (not asked, no ruling needed):", ""]
+            lines += [f"- `{d['id']}`" for d in g["out_of_window"]]
+        md = "\n".join(lines) + "\n" + rates_md(args.dir, g)
         (args.dir / "grade.md").write_text(md, encoding="utf-8")
         print(md)
         return 0 if not g["disagreements"] else 1
@@ -3834,9 +3941,11 @@ def main() -> int:
     g = grade(current, answers, root)
     rulings_path = args.dir / "rulings.json"
     rulings = json.loads(rulings_path.read_text(encoding="utf-8")) if rulings_path.is_file() else {}
-    signed = sign(key, truth, g, rulings, args.by)
+    review = review_record(args.dir, truth, answers, args.model, truth.get("sample_rule") or sample_rule(key, truth))
+    signed = sign(key, truth, g, rulings, args.by, review=review)
     (REPO_ROOT / corpus["answer_key"]).write_text(json.dumps(signed, indent=2) + "\n", encoding="utf-8")
     print(f"{corpus['answer_key']}: batch {truth['batch']} signed by {args.by} ({len(truth['files'])} files)")
+    print(f"how the signed reviews were made: {method_mix(signed['section_census'])}")
     return 0
 
 

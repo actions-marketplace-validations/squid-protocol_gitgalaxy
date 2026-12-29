@@ -24,7 +24,7 @@ is an offender when
 
   - one call over PROBE_CHARS or SMALL_CHARS characters takes over SLOW_S, or
   - it costs at least BUDGET_S at LARGE_CHARS (4x SMALL_CHARS) AND that 4x
-    input took at least QUADRATIC (8x) the time, confirmed on best-of-3 timings.
+    input took at least QUADRATIC (8x) the time, confirmed on best-of-5 timings.
     Linear grows ~4x, quadratic ~16x.
 
 An absolute budget alone cannot separate a mild quadratic from a bounded but
@@ -52,11 +52,13 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+# After the insert, so this checkout's gitgalaxy is the one measured (not an installed one).
+from gitgalaxy.standards.language_standards._lazy_re import is_pattern  # noqa: E402
 
 SUITES = (
     "gitgalaxy/tools/cobol_to_cobol",
@@ -138,7 +140,7 @@ def _module_name(path: Path) -> str:
     return ".".join(path.relative_to(REPO_ROOT).with_suffix("").parts)
 
 
-def _is_re_call(node: ast.AST) -> Optional[str]:
+def _is_re_call(node: ast.AST) -> str | None:
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
@@ -150,7 +152,7 @@ def _is_re_call(node: ast.AST) -> Optional[str]:
     return None
 
 
-def _call_arg(node: ast.Call, index: int, name: str) -> Optional[ast.expr]:
+def _call_arg(node: ast.Call, index: int, name: str) -> ast.expr | None:
     for kw in node.keywords:
         if kw.arg == name:
             return kw.value
@@ -167,7 +169,7 @@ def _pattern_globals(namespace: dict[str, Any]) -> dict[str, re.Pattern]:
     found: dict[str, re.Pattern] = {}
 
     def walk(name: str, obj: Any, depth: int) -> None:
-        if isinstance(obj, re.Pattern) and isinstance(obj.pattern, str):
+        if is_pattern(obj) and isinstance(obj.pattern, str):  # #3914: a registry rule may be lazy
             found.setdefault(name, obj)
         elif depth < 3 and isinstance(obj, dict):
             for k, v in obj.items():
@@ -201,7 +203,7 @@ def collect() -> tuple[list[Site], list[dict[str, Any]]]:
                 if name and name != "re":
                     used_by_name.setdefault(name, set()).add(node.func.attr)
 
-    def add(module: str, pattern: str, flags: int, line: Optional[int], method: Optional[str]) -> None:
+    def add(module: str, pattern: str, flags: int, line: int | None, method: str | None) -> None:
         site = sites.setdefault((module, pattern, flags), Site(module, pattern, flags))
         if line is not None and line not in site.lines:
             site.lines.append(line)
@@ -228,7 +230,7 @@ def collect() -> tuple[list[Site], list[dict[str, Any]]]:
             except Exception as exc:  # any evaluation failure means "not statically known"
                 skipped.append({"module": rel, "line": node.lineno, "call": f"re.{fn}", "why": type(exc).__name__})
                 continue
-            if isinstance(pattern, re.Pattern):
+            if is_pattern(pattern):
                 pattern, flags = pattern.pattern, pattern.flags & ~re.UNICODE
             if not isinstance(pattern, str):
                 skipped.append({"module": rel, "line": node.lineno, "call": f"re.{fn}", "why": "non-str pattern"})
@@ -282,18 +284,25 @@ def _fill(unit: str, n: int) -> str:
     return (unit * (n // len(unit) + 1))[:n]
 
 
+# Windows' thread clock ticks at ~15 ms, which quantizes the 2-100 ms samples this sweep compares into
+# fake 10x ratios (#4836); there the precise wall clock is used and the repeats (min of 5) filter the noise.
+_CLOCK = time.thread_time if time.get_clock_info("thread_time").resolution <= 1e-4 else time.perf_counter
+
+
 def _time_once(compiled: re.Pattern, method: str, text: str) -> float:
     call = {
         "sub": lambda: compiled.sub("", text),
         "subn": lambda: compiled.subn("", text),
         "finditer": lambda: list(compiled.finditer(text)),
     }.get(method) or (lambda: getattr(compiled, method)(text))
-    start = time.perf_counter()
+    # CPU time of this thread, not wall time (#4477): time spent descheduled on a loaded runner is not the
+    # pattern's cost, and counting it made linear patterns look quadratic in CI.
+    start = _CLOCK()
     call()
-    return time.perf_counter() - start
+    return _CLOCK() - start
 
 
-def _best_of(compiled: re.Pattern, method: str, text: str, first: float, runs: int = 2) -> float:
+def _best_of(compiled: re.Pattern, method: str, text: str, first: float, runs: int = 4) -> float:
     return min([first] + [_time_once(compiled, method, text) for _ in range(runs)])
 
 
@@ -306,6 +315,9 @@ def measure(pattern: str, flags: int, method: str) -> dict[str, Any]:
         small = _fill(unit, SMALL_CHARS)
         for chars, text in ((PROBE_CHARS, _fill(unit, PROBE_CHARS)), (SMALL_CHARS, small)):
             seconds = _time_once(compiled, method, text)
+            if seconds > SLOW_S:
+                # one slow sample is not a verdict: noise only adds time, so confirm on the best of three (#4477)
+                seconds = _best_of(compiled, method, text, seconds)
             if seconds > SLOW_S:
                 return {"offender": True, "reason": "slow", "seconds": round(seconds, 4), "unit": unit, "chars": chars}
         if seconds < FLOOR_S:
@@ -337,8 +349,24 @@ def _worker(jobs: "multiprocessing.Queue", results: "multiprocessing.Queue") -> 
         results.put(measure(*job))
 
 
-def sweep(sites: list[Site], timeout: float = JOB_TIMEOUT_S) -> list[dict[str, Any]]:
-    """Measures every site in a worker process, restarting the worker after a timeout."""
+def sweep(sites: list[Site], timeout: float = JOB_TIMEOUT_S, workers: int = 1) -> list[dict[str, Any]]:
+    """Measures every site in a worker process, restarting the worker after a timeout.
+
+    `workers` > 1 deals the sites round-robin to that many worker processes (#5166). Each site is
+    measured on its thread's CPU clock, so a busier box does not change a verdict; rows come back
+    in `sites` order, the same as the serial sweep."""
+    workers = max(1, min(workers, len(sites)))
+    if workers == 1:
+        return _sweep_serial(sites, timeout)
+    from concurrent.futures import ThreadPoolExecutor
+
+    shards = [sites[i::workers] for i in range(workers)]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        done = list(pool.map(lambda shard: _sweep_serial(shard, timeout), shards))
+    return [done[i % workers][i // workers] for i in range(len(sites))]
+
+
+def _sweep_serial(sites: list[Site], timeout: float) -> list[dict[str, Any]]:
     ctx = multiprocessing.get_context("spawn")
     rows = []
     proc = jobs = results = None

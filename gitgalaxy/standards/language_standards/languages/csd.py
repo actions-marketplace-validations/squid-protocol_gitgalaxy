@@ -8,8 +8,10 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
+
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import NATIONAL
 
 from .._shared_patterns import CALLS_OUT_UNSUPPORTED, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
@@ -43,7 +45,7 @@ from .._shared_patterns import CALLS_OUT_UNSUPPORTED, GLOBAL_FRAGILE_DEBT, GLOBA
 #
 # A CICS resource name is up to 8 chars (a transaction ID is capped at 4); the
 # permissive union is taken here -- an over-long name is DFHCSDUP's diagnostic.
-_NAME = r"[A-Za-z0-9@#$]{1,8}"
+_NAME = r"[A-Z" + NATIONAL + r"a-z0-9@#$]{1,8}"
 # A `DEFINE`/`DELETE`/`ALTER`/`ADD` command may start in column 1 (BANK.csd), after
 # one leading blank (CARDDEMO.CSD), or indented (inline JCL SYSIN); anchor on the
 # statement, tolerating leading whitespace, and fire on every line (re.M).
@@ -106,8 +108,11 @@ DEFINITION: dict[str, Any] = {
     # not inside `rules` -- see the language_lens.py string-compilation trap
     # (#2806) noted on jcl.py/cobol.py.
     "boundary_extraction": "csd",
+    "scarcity_bounds_dialect": "csd",
     # Resource names resolve to PDS members / CICS resources, case-insensitive.
     "case_insensitive_imports": True,
+    # IMP-CSD-006: DESCRIPTION(...) holds free prose that may spell PROGRAM(X).
+    "import_capture_blank": r"(?i)\bDESCRIPTION[ \t]*\((?:[^()]*|\([^()]*\))*\)",
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_UNSUPPORTED,
@@ -117,11 +122,13 @@ DEFINITION: dict[str, Any] = {
         # args (#2773 fallback family): a CSD record has no formal parameter list;
         # the construct that stands in for one is the KEYWORD(value) attribute --
         # the declared knobs of a resource (PROGRAM, PROFILE, TWASIZE, STATUS...).
+        # The capture group wraps the declared value so the detector counts it as one
+        # argument, not the `DEFINE TRANSACTION(` header split on spaces (#10245).
         # Deliberate dual with api/func_start: one record is both a resource and
         # its own attribute surface. Anchored to a DEFINE statement so a KEYWORD
         # in a DESCRIPTION('...') literal cannot match.
-        "args": re.compile(_STMT + r"DEFINE[ \t]+" + _RESOURCE + r"[ \t]*\(", re.M | re.I),
-        # structural_boundaries: DFHCSDUP's own structural vocabulary -- the
+        "args": re.compile(_STMT + r"DEFINE[ \t]+" + _RESOURCE + r"[ \t]*\(([^)\n]*)", re.M | re.I),
+        # structural_boundaries (Structural Keywords): DFHCSDUP's own structural vocabulary -- the
         # commands that open/close a group or list rather than define a resource
         # (ADD ... TO a LIST, DELETE/REMOVE a GROUP, the terminal LIST command).
         "structural_boundaries": re.compile(
@@ -172,6 +179,8 @@ DEFINITION: dict[str, Any] = {
         "generics": None,
         "comprehensions": None,
         "scientific": None,
+        # reflection_metaprogramming (Metaprogramming: macros, reflection, goto): none, CSD has no
+        # reflection construct.
         "reflection_metaprogramming": None,
         # import: a DEFINE TRANSACTION binds the PROGRAM it routes to (and a MAPSET
         # a program SENDs); the PROGRAM(...) attribute is the cross-resource edge.
@@ -184,8 +193,8 @@ DEFINITION: dict[str, Any] = {
         # ownership (#2882 C1): an author/maintainer tag on a `*` comment line.
         "ownership": re.compile(
             r"^[ \t]*\*+[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)"
-            r"[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*$"
-            r"|@author:?[ \t]+(\S[^\n]*?)[ \t]*$",
+            r"[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*$"
+            r"|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---

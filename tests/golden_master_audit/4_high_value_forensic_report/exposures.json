@@ -12,30 +12,30 @@
           "value": 100.0
         },
         {
-          "name": "HyperText.h",
-          "path": "objective-c/worldwideweb/HyperText.h",
+          "name": "types.ts",
+          "path": "typescript/typescript_compiler/types.ts",
           "value": 100.0
         },
         {
-          "name": "constants.zig",
-          "path": "zig/tigerbeetle/constants.zig",
-          "value": 91.6143
+          "name": "HyperText.h",
+          "path": "objective-c/worldwideweb/HyperText.h",
+          "value": 100.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "testrunner.tcl",
           "path": "tcl/sqlite/testrunner.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "tester.tcl",
-          "path": "tcl/sqlite/tester.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "speedtest.tcl",
-          "path": "tcl/sqlite/speedtest.tcl",
           "value": 0.0
         }
       ]
@@ -43,35 +43,35 @@
     "churn": {
       "highest": [
         {
-          "name": "zabapgit.prog.abap",
-          "path": "abap/abapGit/zabapgit.prog.abap",
+          "name": "src_not_cloud_zcl_excel_converter_alv.clas.locals_def.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_alv.clas.locals_def.abap",
           "value": 0.0
         },
         {
-          "name": "zcl_abapgit_ajson.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_ajson.clas.abap",
+          "name": "src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
           "value": 0.0
         },
         {
-          "name": "zcl_abapgit_git_porcelain.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_git_porcelain.clas.abap",
+          "name": "src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
           "value": 0.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "testrunner.tcl",
           "path": "tcl/sqlite/testrunner.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "tester.tcl",
-          "path": "tcl/sqlite/tester.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "speedtest.tcl",
-          "path": "tcl/sqlite/speedtest.tcl",
           "value": 0.0
         }
       ]
@@ -79,35 +79,35 @@
     "cognitive_load": {
       "highest": [
         {
-          "name": "library.tcl",
-          "path": "tcl/macports_port_api/library.tcl",
-          "value": 99.9997
+          "name": "tests_language_control_flow_collections_for_await_test.dart",
+          "path": "dart/dart_sdk_language_tests/tests_language_control_flow_collections_for_await_test.dart",
+          "value": 100.0
+        },
+        {
+          "name": "phys_module_firebrand_spotting_mpi.F",
+          "path": "fortran/wrf_physics/phys_module_firebrand_spotting_mpi.F",
+          "value": 100.0
         },
         {
           "name": "coroutine.lua",
           "path": "lua/cosmopolitan/coroutine.lua",
-          "value": 99.9963
-        },
-        {
-          "name": "events.lua",
-          "path": "lua/cosmopolitan/events.lua",
-          "value": 99.9624
+          "value": 100.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "entry.tcl",
           "path": "tcl/macports_registry/entry.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "depends.tcl",
-          "path": "tcl/macports_registry/depends.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "Package.swift",
-          "path": "swift/alamofire/Package.swift",
           "value": 0.0
         }
       ]
@@ -115,35 +115,35 @@
     "concurrency": {
       "highest": [
         {
-          "name": "concurrency.py",
-          "path": "python/fastapi/fastapi/concurrency.py",
+          "name": "test_dependency_contextmanager.py",
+          "path": "python/fastapi/tests/test_dependency_contextmanager.py",
           "value": 100.0
         },
         {
-          "name": "test_custom_middleware_exception.py",
-          "path": "python/fastapi/tests/test_custom_middleware_exception.py",
+          "name": "test_stream_cancellation.py",
+          "path": "python/fastapi/tests/test_stream_cancellation.py",
           "value": 100.0
         },
         {
-          "name": "test_datastructures.py",
-          "path": "python/fastapi/tests/test_datastructures.py",
+          "name": "test_ws_router.py",
+          "path": "python/fastapi/tests/test_ws_router.py",
           "value": 100.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "speedtest.tcl",
           "path": "tcl/sqlite/speedtest.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "malloc_common.tcl",
-          "path": "tcl/sqlite/malloc_common.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "registry_util.tcl",
-          "path": "tcl/macports_registry/registry_util.tcl",
           "value": 0.0
         }
       ]
@@ -151,35 +151,35 @@
     "dead_code": {
       "highest": [
         {
-          "name": "Chapter_02_movexamps.s",
-          "path": "assembly/hellosilicon_aarch64/Chapter_02_movexamps.s",
-          "value": 99.959
+          "name": "src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
+          "value": 100.0
         },
         {
-          "name": "tokio_named_pipe.rs",
-          "path": "rust/tokio/tokio_named_pipe.rs",
-          "value": 99.7975
+          "name": "src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
+          "value": 100.0
         },
         {
-          "name": "comments.hlasm",
-          "path": "hlasm/che4z_hlasm/comments.hlasm",
-          "value": 99.7527
+          "name": "src_zcl_excel_graph_line.clas.abap",
+          "path": "abap/abap2xlsx/src_zcl_excel_graph_line.clas.abap",
+          "value": 100.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "speedtest.tcl",
           "path": "tcl/sqlite/speedtest.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "entry.tcl",
-          "path": "tcl/macports_registry/entry.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "depends.tcl",
-          "path": "tcl/macports_registry/depends.tcl",
           "value": 0.0
         }
       ]
@@ -187,35 +187,35 @@
     "documentation": {
       "highest": [
         {
-          "name": "zcl_abapgit_ajson.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_ajson.clas.abap",
+          "name": "src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
           "value": 100.0
         },
         {
-          "name": "zcl_abapgit_git_porcelain.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_git_porcelain.clas.abap",
+          "name": "src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
           "value": 100.0
         },
         {
-          "name": "zcl_abapgit_http_client.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_http_client.clas.abap",
+          "name": "src_zcl_excel.clas.abap",
+          "path": "abap/abap2xlsx/src_zcl_excel.clas.abap",
           "value": 100.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "speedtest.tcl",
           "path": "tcl/sqlite/speedtest.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "Package.swift",
-          "path": "swift/alamofire/Package.swift",
-          "value": 0.0
-        },
-        {
-          "name": "AFError.swift",
-          "path": "swift/alamofire/AFError.swift",
           "value": 0.0
         }
       ]
@@ -223,35 +223,35 @@
     "safety_score": {
       "highest": [
         {
-          "name": "build-toolchain.sh",
-          "path": "shell/haiku/build-toolchain.sh",
-          "value": 100.0
-        },
-        {
           "name": "config3270.sh",
           "path": "shell/linux/config3270.sh",
-          "value": 100.0
+          "value": 99.6642
         },
         {
-          "name": "mach_install_mig.sh",
-          "path": "shell/darwin-xnu/mach_install_mig.sh",
-          "value": 99.9999
+          "name": "generate_ids_from_drivers.sh",
+          "path": "shell/haiku/generate_ids_from_drivers.sh",
+          "value": 99.3264
+        },
+        {
+          "name": "join_inplace.jl",
+          "path": "julia/dataframes_jl/join_inplace.jl",
+          "value": 99.1908
         }
       ],
       "lowest": [
         {
-          "name": "Package.swift",
-          "path": "swift/alamofire/Package.swift",
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
           "value": 0.0
         },
         {
-          "name": "wasm_001-sudoku.sql",
-          "path": "sqlite/sqlite_cli_scripts/wasm_001-sudoku.sql",
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
           "value": 0.0
         },
         {
-          "name": "wasm_000-mandelbrot.sql",
-          "path": "sqlite/sqlite_cli_scripts/wasm_000-mandelbrot.sql",
+          "name": "Sources_Vapor__Deprecations.swift",
+          "path": "swift/vapor_sources/Sources_Vapor__Deprecations.swift",
           "value": 0.0
         }
       ]
@@ -259,35 +259,35 @@
     "secrets_risk": {
       "highest": [
         {
-          "name": "lgacdb01.cbl",
-          "path": "cobol/cics-genapp/lgacdb01.cbl",
-          "value": 99.0093
+          "name": "create_secret_tls_test.go",
+          "path": "go/kubernetes_kubectl_tls/create_secret_tls_test.go",
+          "value": 100.0
         },
         {
-          "name": "transport.py",
-          "path": "python/twisted/transport.py",
-          "value": 24.5628
+          "name": "test-tls-use-after-free-regression.js",
+          "path": "javascript/node_tls_security_tests/test-tls-use-after-free-regression.js",
+          "value": 100.0
         },
         {
-          "name": "zabapgit.prog.abap",
-          "path": "abap/abapGit/zabapgit.prog.abap",
-          "value": 0.0
+          "name": "test-tls-cert-ext-encoding.js",
+          "path": "javascript/node_tls_security_tests/test-tls-cert-ext-encoding.js",
+          "value": 99.9999
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "testrunner.tcl",
           "path": "tcl/sqlite/testrunner.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "tester.tcl",
-          "path": "tcl/sqlite/tester.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "speedtest.tcl",
-          "path": "tcl/sqlite/speedtest.tcl",
           "value": 0.0
         }
       ]
@@ -295,35 +295,35 @@
     "spec_match": {
       "highest": [
         {
-          "name": "zabapgit.prog.abap",
-          "path": "abap/abapGit/zabapgit.prog.abap",
+          "name": "src_not_cloud_zcl_excel_converter_alv.clas.locals_def.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_alv.clas.locals_def.abap",
           "value": 0.0
         },
         {
-          "name": "zcl_abapgit_ajson.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_ajson.clas.abap",
+          "name": "src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
           "value": 0.0
         },
         {
-          "name": "zcl_abapgit_git_porcelain.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_git_porcelain.clas.abap",
+          "name": "src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
           "value": 0.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "testrunner.tcl",
           "path": "tcl/sqlite/testrunner.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "tester.tcl",
-          "path": "tcl/sqlite/tester.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "speedtest.tcl",
-          "path": "tcl/sqlite/speedtest.tcl",
           "value": 0.0
         }
       ]
@@ -331,35 +331,35 @@
     "stability": {
       "highest": [
         {
-          "name": "zabapgit.prog.abap",
-          "path": "abap/abapGit/zabapgit.prog.abap",
+          "name": "src_not_cloud_zcl_excel_converter_alv.clas.locals_def.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_alv.clas.locals_def.abap",
           "value": 50.0
         },
         {
-          "name": "zcl_abapgit_ajson.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_ajson.clas.abap",
+          "name": "src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
           "value": 50.0
         },
         {
-          "name": "zcl_abapgit_git_porcelain.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_git_porcelain.clas.abap",
+          "name": "src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_ole.clas.locals_imp.abap",
           "value": 50.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "testrunner.tcl",
           "path": "tcl/sqlite/testrunner.tcl",
-          "value": 50.0
-        },
-        {
-          "name": "tester.tcl",
-          "path": "tcl/sqlite/tester.tcl",
-          "value": 50.0
-        },
-        {
-          "name": "speedtest.tcl",
-          "path": "tcl/sqlite/speedtest.tcl",
           "value": 50.0
         }
       ]
@@ -367,35 +367,35 @@
     "state_flux": {
       "highest": [
         {
-          "name": "EXECUTIVE.agc",
-          "path": "agc_assembly/apollo-11/EXECUTIVE.agc",
+          "name": "src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
+          "path": "abap/abap2xlsx/src_not_cloud_zcl_excel_converter_result_wd.clas.abap",
           "value": 100.0
         },
         {
-          "name": "INTERPRETER.agc",
-          "path": "agc_assembly/apollo-11/INTERPRETER.agc",
+          "name": "src_zcl_excel_graph_line.clas.abap",
+          "path": "abap/abap2xlsx/src_zcl_excel_graph_line.clas.abap",
           "value": 100.0
         },
         {
-          "name": "loader.c",
-          "path": "assembly/cosmopolitan/loader.c",
+          "name": "src_zcl_excel_legacy_palette.clas.abap",
+          "path": "abap/abap2xlsx/src_zcl_excel_legacy_palette.clas.abap",
           "value": 100.0
         }
       ],
       "lowest": [
         {
-          "name": "portdepends.tcl",
-          "path": "tcl/macports_port_api/portdepends.tcl",
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
           "value": 0.0
         },
         {
-          "name": "Package.swift",
-          "path": "swift/alamofire/Package.swift",
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
           "value": 0.0
         },
         {
-          "name": "tests_data_sqlite.sql",
-          "path": "sqlite/yii2_sqlite_schema/tests_data_sqlite.sql",
+          "name": "common.tcl",
+          "path": "tcl/macports_registry/common.tcl",
           "value": 0.0
         }
       ]
@@ -403,35 +403,35 @@
     "tech_debt": {
       "highest": [
         {
-          "name": "Chapter_04_codesnippets.s",
-          "path": "assembly/hellosilicon_aarch64/Chapter_04_codesnippets.s",
+          "name": "functional-result.adb",
+          "path": "ada/functional/functional-result.adb",
           "value": 100.0
         },
         {
-          "name": "Chapter_05_codesnippets.s",
-          "path": "assembly/hellosilicon_aarch64/Chapter_05_codesnippets.s",
+          "name": "functional-try.ads",
+          "path": "ada/functional/functional-try.ads",
           "value": 100.0
         },
         {
-          "name": "IC1074.2.cbl",
-          "path": "cobol/che-che4z_nist_ccvs85/IC1074.2.cbl",
+          "name": "Chapter_02_codesnippets.s",
+          "path": "assembly/hellosilicon_aarch64/Chapter_02_codesnippets.s",
           "value": 100.0
         }
       ],
       "lowest": [
         {
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
+          "value": 0.0
+        },
+        {
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
+          "value": 0.0
+        },
+        {
           "name": "speedtest.tcl",
           "path": "tcl/sqlite/speedtest.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "registry_util.tcl",
-          "path": "tcl/macports_registry/registry_util.tcl",
-          "value": 0.0
-        },
-        {
-          "name": "registry.tcl",
-          "path": "tcl/macports_registry/registry.tcl",
           "value": 0.0
         }
       ]
@@ -439,35 +439,35 @@
     "verification": {
       "highest": [
         {
-          "name": "zcl_abapgit_ajson.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_ajson.clas.abap",
+          "name": "src_zcl_excel.clas.abap",
+          "path": "abap/abap2xlsx/src_zcl_excel.clas.abap",
           "value": 80.0
         },
         {
-          "name": "zcl_abapgit_git_porcelain.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_git_porcelain.clas.abap",
+          "name": "src_zcl_excel_graph_line.clas.abap",
+          "path": "abap/abap2xlsx/src_zcl_excel_graph_line.clas.abap",
           "value": 80.0
         },
         {
-          "name": "zcl_abapgit_objects.clas.abap",
-          "path": "abap/abapGit/zcl_abapgit_objects.clas.abap",
+          "name": "src_zcl_excel_reader_huge_file.clas.abap",
+          "path": "abap/abap2xlsx/src_zcl_excel_reader_huge_file.clas.abap",
           "value": 80.0
         }
       ],
       "lowest": [
         {
-          "name": "lib.rs",
-          "path": "rust/tokio/lib.rs",
+          "name": "python_compiler_mlir_multi_add.tflite",
+          "path": "python/tensorflow_model_fixtures/python_compiler_mlir_multi_add.tflite",
           "value": 0.0
         },
         {
-          "name": "Client.php",
-          "path": "php/guzzle/Client.php",
+          "name": "lite_testdata_multi_add.pb",
+          "path": "python/tensorflow_model_fixtures/lite_testdata_multi_add.pb",
           "value": 0.0
         },
         {
-          "name": "configure.sh",
-          "path": "shell/reactos/configure.sh",
+          "name": "platforms_documentation_docs_src_snippets_scala_compilerPlugin_groovy_src_main_scala_org_gradle_sample_Test.scala",
+          "path": "scala/gradle_scala/platforms_documentation_docs_src_snippets_scala_compilerPlugin_groovy_src_main_scala_org_gradle_sample_Test.scala",
           "value": 0.0
         }
       ]

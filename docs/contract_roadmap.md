@@ -1,3 +1,6 @@
+---
+description: "> Why the cross-language bias work stalled at 88%, what the remaining red cells actually are,"
+---
 # Contract Roadmap
 
 > Why the cross-language bias work stalled at 88%, what the remaining red cells actually are,
@@ -54,9 +57,9 @@ a filed defect. After that, a red dot is a defect by construction.
 
 | layer | question | fact today |
 |---|---|---|
-| **0 · stream** | what text a rule sees | comments stripped by lexical family (`prism.py`); string literals never masked, for any rule, any language (#2535). Uniform, correct, and written down nowhere a rule author would read it — the corpus discovered it by decoy migration (rosetta #17, #71, #73). |
+| **0 · stream** | what text a rule sees | comments stripped by lexical family (`prism.py`); string literals masked by default for every code-stream rule in the string-masked languages (2026-11-29; never masked before, #2535), still unmasked elsewhere. Written down nowhere a rule author would read it until the stream contract — the corpus discovered it by decoy migration (rosetta #17, #71, #73). |
 | **1 · count** | what one hit means | 2 of ~56 signals have a contract (`api`, `args`). Six proximity pairs in `spatial_correlation.py` add to `counts[...]` in place — recorded `state_mutation` is raw + 2 × cascading hits. A weighted count cannot be held equal by a corpus that plants two mutations; the ledger's `state-flux-branch-weighting` (11 cells) is this. |
-| **2 · score** | how counts combine | `_calc_state_flux` subtracts declarations from writes; `control_flow_ratio` divides by an unplanted vocabulary tally; `raw_arch_api` bands per-file against per-function. Five open issues (#2705, #2770, #2771, #2772, #2655's residue) are the same defect: no stated unit per input. |
+| **2 · score** | how counts combine | `_calc_state_flux` subtracts declarations from writes; `control_flow_ratio` divided by an unplanted vocabulary tally (coding lines since #2770 per file, #11125 per function); `raw_arch_api` bands per-file against per-function. Five open issues (#2705, #2770, #2771, #2772, #2655's residue) are the same defect: no stated unit per input. |
 
 The leak, concretely:
 
@@ -66,7 +69,7 @@ counts["state_mutation"] += cascading_flux * 2   # +2 on top of the raw hit = x3
 mitigations["amplified_cascading_flux"] = ... + cascading_flux
 
 # gitgalaxy/metrics/signal_processor.py:1786
-net_volatility = max(0.0, raw_flux - (freeze_hits * 0.5))   # writes minus declarations
+net_volatility = max(0.0, raw_flux - (freeze_hits * 0.5))   # writes minus declarations (freeze_hits = Immutability: const/readonly/final)
 ```
 
 #2631 documented the ×3 and made the raw count recoverable (`raw = recorded − 2 × amplified`),
@@ -103,8 +106,8 @@ precondition for #2765.
 **D2 · The per-language issues — close #2561–#2607 (40 open) and #2560; one handoff surface.**
 They were organised on the wrong axis. Every cell they listed is explained (gate 0) and tracked
 by cause in the ledger; #2669 had already declared them "not the work queue" and built
-`issue_status.py` plus a Batch F.6 reopen loop solely to keep them current. The E.3 capstone rule
-decouples: a capstone is written when the language reads clean by `language_deviations.py`,
+keyword-rosetta's `issue_status.py` plus a Batch F.6 reopen loop solely to keep them current. The E.3 capstone rule
+decouples: a capstone is written when the language reads clean by keyword-rosetta's `language_deviations.py`,
 whenever that happens.
 
 **D3 · Where the contract sheet lives — `gitgalaxy/standards/signal_contracts.py`,
@@ -116,7 +119,7 @@ fixed and the disagreeing rules filed but not edited -- the unplanted, ungated s
 corpus plants it. `how_to_add_a_language.md` keeps
 its one-liners — it is the LLM prompt for new languages — but a baseline-gated audit
 (`tests/signal_contract_audit.py`, the `dead_key_audit.py` pattern) fails when a registry key
-has no entry or a comment drifts from its sentence. The corpus's `_registry.py` can import the
+has no entry or a comment drifts from its sentence. The keyword-rosetta corpus's `_registry.py` can import the
 module the way it already imports `LANGUAGE_DEFINITIONS`. Full `docs/<rule>_rule_contract.md`
 files stay for rules that earn a 46-row audit.
 
@@ -150,7 +153,7 @@ units come from the sheet.
   count contract as module constants; one `SignalContract` per registry key, sentences
   transcribed from the schema comments as `draft`, `api`/`args` as `stated`.
   `tests/signal_contract_audit.py` (new, baseline-gated, its own workflow beside
-  `dead-key-audit.yml`). `docs/signal_contracts.md` rendered from the module.
+  `small-audits.yml`). `docs/signal_contracts.md` rendered from the module.
   `how_to_add_a_language.md`: the stream contract as CRITICAL ENGINE RULE 18, pointer above the
   schema. `.claude/skills/rule-contract-audit/SKILL.md`: the #2730/#2743 method as a repeatable
   workflow. `docs/ecosystem.md` skills table and the rosetta workflow row.
@@ -230,7 +233,7 @@ units come from the sheet.
 
 | issues | action | goes to |
 |---|---|---|
-| #2561–#2607 (40 open) | close, scripted comment | epic; live standing via `language_deviations.py <lang>` |
+| #2561–#2607 (40 open) | close, scripted comment | epic; live standing via keyword-rosetta's `language_deviations.py <lang>` |
 | #2560 | close as superseded | epic |
 | #2669 | final status; close | F.4 → Phase 3 families (`encapsulation` #2766, api census #2806); F.5 → the six STRUCTURE COUNTS issues; F.6 retired |
 | #2765 #2766 #2772 #2804 #2805 | keep | Phase 3, in that order |

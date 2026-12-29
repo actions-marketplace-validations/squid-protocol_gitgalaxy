@@ -57,7 +57,7 @@ import sys
 import tempfile
 from collections import defaultdict
 from dataclasses import dataclass, field
-from typing import Callable
+from collections.abc import Callable
 
 from gitgalaxy.metrics.signal_processor import SignalProcessor
 
@@ -118,6 +118,8 @@ def _repro_api_exposure(p: SignalProcessor, row: dict, popularity: int) -> float
             _signals(row, ADAPTERS["api_exposure"].signal_cols),
             max(int(row.get("total_loc") or row["coding_loc"] or 0), 1),
             popularity,
+            # #12095: function_data holds no synthetic slices, so these are the functions the score counted.
+            p._unmarked_hidden(row.get("recorded_language") or row["language"], row.get("functions") or []),
         )
     )
 
@@ -208,6 +210,7 @@ ADAPTERS: dict[str, Adapter] = {
         sens_label="score vs api (encapsulation 0, total_loc 15, popularity 0)",
         sens=lambda p, lang: [(api, float(p._calc_api_exposure({"api": api}, 15, 0))) for api in range(0, 8)],
         row_cols=("total_loc", "arch_api", "def_encapsulation"),
+        needs_functions=True,
     ),
     "tech_debt": Adapter(
         recorded_col="risk_tech_debt",
@@ -314,7 +317,9 @@ def read_db(db_path: pathlib.Path, adapter: Adapter, language_hint: str | None) 
         fhave = {r[1] for r in conn.execute("PRAGMA table_info(function_data)")}
         fneed = {"file_id", "is_public", "is_documented", "state_heat_triggers"}
         if not fneed <= fhave:
-            raise SystemExit(f"{db_path}: function_data lacks {sorted(fneed - fhave)} -- scan with a #2908-Phase-2 engine")
+            raise SystemExit(
+                f"{db_path}: function_data lacks {sorted(fneed - fhave)} -- scan with a #2908-Phase-2 engine"
+            )
         by_file: dict[int, list[dict]] = {}
         for fr in conn.execute(
             "SELECT file_id, func_name, is_public, is_documented, state_heat_triggers FROM function_data"
@@ -340,6 +345,7 @@ def read_db(db_path: pathlib.Path, adapter: Adapter, language_hint: str | None) 
         if r["file_name"] in IGNORED_BASENAMES:
             continue
         if language_hint:
+            r["recorded_language"] = r["language"]
             r["language"] = language_hint
         out.append(r)
     return out
@@ -347,7 +353,9 @@ def read_db(db_path: pathlib.Path, adapter: Adapter, language_hint: str | None) 
 
 def scan_folder(folder: pathlib.Path, out_dir: pathlib.Path) -> pathlib.Path:
     exe = os.environ.get("GALAXYSCOPE_BIN")
-    cmd = [exe] if exe else [sys.executable, "-c", "from gitgalaxy.galaxyscope import main; main()"]
+    # GALAXYSCOPE_BIN may be `gitgalaxy`, or the `galaxyscope` of a build from before #12084
+    program = [exe, "scan"] if exe and pathlib.Path(exe).stem == "gitgalaxy" else [exe]
+    cmd = program if exe else [sys.executable, "-c", "from gitgalaxy.galaxyscope import main; main()"]
     before = set(out_dir.rglob("*.db"))
     result = subprocess.run([*cmd, str(folder), "--db-only"], cwd=out_dir, capture_output=True, text=True, timeout=600)
     dbs = sorted(p for p in out_dir.rglob("*.db") if p not in before)
@@ -396,7 +404,9 @@ def run(metric: str, files: list[dict], *, epsilon: float, summary: bool) -> int
             residuals.append(f)
         tag = ("   <-- function-term" if metric == "verification" else "   <-- NOT REPRODUCED") if bad else ""
         vals = " ".join(f"{int(f.get(c) or 0):>5}" for c in a.row_cols)
-        print(f"{f['language']:16s} {f['file_name'][:20]:20s} {vals} | {recorded:>8.2f} {repro:>8.2f} {resid:>7.2f}{tag}")
+        print(
+            f"{f['language']:16s} {f['file_name'][:20]:20s} {vals} | {recorded:>8.2f} {repro:>8.2f} {resid:>7.2f}{tag}"
+        )
         by_key[a.cluster_key(f)].append(f)
 
     print(f"\n## CLUSTER: files by {a.cluster_label}")

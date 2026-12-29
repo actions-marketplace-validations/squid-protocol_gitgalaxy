@@ -49,7 +49,7 @@ import pytest
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _strict_harness import assert_redos_immune  # type: ignore
+from _strict_harness import assert_redos_immune_all  # type: ignore
 
 
 def _rule(lang, signal="immutability_locks"):
@@ -81,10 +81,21 @@ CASES = {
     ),
     "rust": (
         ["const MAX: u32 = 10;", "static NANOS_PER_SEC: u32 = 1_000_000_000;"],
-        ["name: &'static str,", "*const Entry", "const fn new() -> Self {"],
+        [
+            "name: &'static str,",
+            "*const Entry",
+            "const fn new() -> Self {",
+            "pub const unsafe fn get(&self) {",
+            'const extern "C" fn cb() {',
+            "struct Buf<const N: usize>;",
+            "impl<T, const N: usize> Buf<T, N> {",
+            "let v = const { None };",
+            "let p = &raw const value;",
+            "static mut COUNTER: u32 = 0;",
+        ],
     ),
     "go": (
-        ["const prefix = \"GODEBUG=\""],
+        ['const prefix = "GODEBUG="'],
         [],
     ),
     # --- C2: locks on non-data are not this signal --------------------------------
@@ -102,25 +113,158 @@ CASES = {
     ),
     # --- C3: a name is not a lock --------------------------------------------------
     "shell": (
-        ["readonly STDERR=$(mktemp)", "declare -r X=1", "x=1; readonly x"],
-        ["echo \"<input value='a' readonly='readonly'/>\""],
+        [
+            "readonly STDERR=$(mktemp)",
+            "readonly x",
+            "readonly -a LIST=()",
+            "declare -r X=1",
+            "typeset -r X=1",
+            'declare -r "X=$y"',
+            "local -r x=$1",
+            "local -ir n=1",
+            "local -i -r n=1",
+            "declare -r -x X=1",
+            "declare -rn ref=x",
+            "x=1; readonly x",
+            "true && local -r y=2",
+            "false || declare -r y=2",
+            "v=$(local -r z=1; echo $z)",
+            "    local -r indented=1",
+        ],
+        [
+            "echo \"<input value='a' readonly='readonly'/>\"",
+            "local x=1",
+            "local -a list",
+            "local -n ref=x",
+            "declare -i n=1",
+            "readonly -p",
+            "readonly -f my_func",
+            "declare -fr my_func",
+            "declare -pr",
+            "echo local -r x",
+            "echo $local_r",
+            "mylocal -r x",
+        ],
     ),
     "cobol": (
         ["01 C CONSTANT AS 5."],
         ["01 CONSTANT-VALUES.", "02 AN-CONSTANT PIC X(5).", 'MOVE "X" TO NUM-CONSTANT'],
     ),
+    "nim": (  # #11125: `let` is the ordinary binding (C1), `func` and the pragma lock behaviour (C2)
+        ["const Limit = 10", "  const", "const x*: int = 1"],
+        ["let x = 1", "func f(a: int): int = a", "proc g() {.noSideEffect.} = discard", "constructor(x)"],
+    ),
     "powershell": (
-        ["New-Variable -Name x -Value 1 -Option Constant", "Set-Variable y -Option ReadOnly"],
-        ["$s = 'public readonly struct Ctx'"],
+        [
+            "New-Variable -Name x -Value 1 -Option Constant",
+            "Set-Variable y -Option ReadOnly",
+            "nv x 1 -Option Constant",
+            "sv y 2 -Opt ReadOnly",
+            "New-Variable z -Option:Constant",
+            "New-Variable z -Option 'Constant'",
+            "New-Variable -Option AllScope, ReadOnly -Name q",
+        ],
+        [
+            "$s = 'public readonly struct Ctx'",
+            "$sv -Option ReadOnly",
+            "$o.nv -Option Constant",
+            "New-Variable q 1 -Option AllScope",
+            "Set-Variable y 1; Get-X -Option ReadOnly",
+        ],
     ),
     "scheme": (
         ["(string->immutable-string s)"],
         ["'()", "(quote (1 2 3))", "#'(if (string? x)"],
     ),
+    # --- C2 / C3 (#11125): hierarchy and function locks, and type names, are not sites ---
+    **{
+        lang: (
+            [
+                "x: Final[int] = 1",
+                "S = frozenset({1, 2})",
+                "cfg = mappingproxy({})",
+                "cfg = MappingProxyType(d)",
+                "@dataclass(frozen=True)",
+                "@dataclasses.dataclass(order=True, frozen = True)",
+                "@dataclass(\n    slots=True,\n    frozen=True,\n)",
+            ],
+            [
+                "def f(x: frozenset[str]) -> frozenset:",
+                "isinstance(x, frozenset)",
+                "seen: MappingProxyType = x",
+                "@dataclass",
+                "@dataclass(frozen=False)",
+            ],
+        )
+        for lang in ("python", "embedded_python")
+    },
+    "php": (
+        [
+            "const MAX = 3;",
+            "public readonly int $x;",
+            "final public const A = 1;",
+            "final protected string $name;",
+            "define('ROOT', __DIR__);",
+            "\\define ('X', 1);",
+            "final readonly class Money",
+        ],
+        [
+            "final class Foo {",
+            "abstract final class Foo {",
+            "final public function id(): int",
+            "public static final function make()",
+            "if (defined('ROOT')) {",
+            "$c->define('a', 1);",
+            "Gate::define('a', $fn);",
+            "function define($name)",
+            "$define('a');",
+        ],
+    ),
+    "groovy": (
+        [
+            "final String name = 'x'",
+            "final def total = sum()",
+            "final x = new Foo()",
+            "final def (a, b) = [1, 2]",
+            "private static final Map<String, List<Integer>> CACHE = [:]",
+            "def m(final int a)",
+            "@Immutable",
+        ],
+        [
+            "final class Foo {",
+            "public static final class Bar {",
+            "final def run() {",
+            "public final void stop(int code) {",
+            "final static <T> List<T> of(T t) {",
+            "final helper() {",
+        ],
+    ),
+    "cpp": (
+        ["const int n = 1;", "static constexpr auto k = 2;"],
+        [
+            "class A final : public B {",
+            "void f() override final;",
+            "consteval int sq(int n) {",
+            "constinit static int counter = 0;",
+            "int final = 1;",
+        ],
+    ),
     # --- unchanged opt-in forms stay ------------------------------------------------
     "java": (
-        ["private final Resources resourceProperties;"],
-        [],
+        [
+            "private final Resources resourceProperties;",
+            "for (final Map.Entry<K, V> e : m.entrySet()) {",
+            "final List<String> xs = new ArrayList<>();",
+            "private static final Logger LOG = make();",
+            "void m(final int a, final String[] b) {",
+        ],
+        [
+            "public final class Foo {",
+            "public final int hashCode() {",
+            "protected final ResourceLoader getResourceLoader() {",
+            "final static <T> List<T> of(T t) {",
+            "private final record Point(int x) {}",
+        ],
     ),
     "c": (
         ["const char *name = 0;", "static const int N = 3;"],
@@ -134,9 +278,82 @@ CASES = {
         ["INTEGER, PARAMETER :: LIMIT = 3", "INTEGER, INTENT(IN) :: ids"],
         [],
     ),
+    # julia: `const` is the added lock; a plain `struct` is the default (C4), `NamedTuple` a type name (C3).
+    "julia": (
+        [
+            "const limit = 8",
+            "    const limit = 8",
+            "global const limit = 8",
+            "const global limit = 8",
+            "@eval const $name = 1",
+            "    const id::Int",
+            "x = 1; const a, b = 1, 2",
+        ],
+        [
+            "struct Point",
+            "mutable struct Point",
+            "function f(nt::NamedTuple)",
+            "@NamedTuple{a::Int}",
+            "constant = 1",
+            "h = :const",
+            "@Const(A)",
+            "@const x",
+        ],
+    ),
     "lua": (
         ["local kNil <const> = nil"],
         ["local x = 1"],
+    ),
+    "r": (
+        [
+            'lockBinding("a", env)',
+            "base::lockEnvironment(e, bindings = TRUE)",
+            "rlang::env_lock(env)",
+            'env_binding_lock(env, "a")',
+        ],
+        [
+            'makeActiveBinding("x", function() 1, environment())',
+            'unlockBinding("a", env)',
+            'e$lockBinding("a")',
+            "env_binding_unlock(env)",
+            "env_is_locked(env)",
+        ],
+    ),
+    "tcl": (
+        [
+            "trace add variable x write cb",
+            "trace add variable x {write unset} cb",
+            "trace add variable x {unset write} cb",
+            'trace add variable x "write" cb',
+            "trace add variable x [list write] cb",
+            "trace add variable x [list read write] cb",
+            "::trace add variable ::ns::y(k) write cb",
+            "trace add variable ${ns}::x write cb",
+            "trace add variable $name write [list cb $x]",
+            "trace variable z w cb",
+            "trace variable z rwu cb",
+            "const limit 10",
+            '    const greeting "hello there"',
+            "set a 1; ::const table {a 1 b 2}",
+            "const now [clock seconds]",
+        ],
+        [
+            "trace add variable x read cb",
+            "trace add variable x {read unset} cb",
+            "trace add variable x unset write",
+            "trace add variable x read write_cb",
+            "trace remove variable x write cb",
+            "trace info variable x",
+            "trace add command x {rename delete} cb",
+            "trace variable z ru cb",
+            "const int x;",
+            "const char *name;",
+            "    const char *fmt)",
+            "    const size_t n,",
+            "const ns::x 1",
+            "const a(k) 1",
+            "set const 1",
+        ],
     ),
     "ruby": (
         ["value.freeze"],
@@ -155,8 +372,8 @@ def test_immutability_locks_contract_cases(lang):
         assert not rule.search(snippet), f"{lang}: unexpected lock hit in {snippet!r}"
 
 
-# C4: immutable-by-default languages record the stated absence.
-@pytest.mark.parametrize("lang", ["haskell", "swift", "zig"])
+# C4 (and no added lock form): these languages record the stated absence.
+@pytest.mark.parametrize("lang", ["crystal", "elixir", "erlang", "haskell", "ocaml", "swift", "zig"])
 def test_immutability_locks_stated_absence(lang):
     assert _rule(lang) is None, f"{lang}: expected None (contract-level absence)"
 
@@ -167,9 +384,29 @@ def test_immutability_locks_redos_sweep():
         "const" + " " * 50000,
         ";" * 200 + "readonly " + "b" * 50000,
         "New-Variable " + "x" * 50000,
+        "nv " * 20000,
+        "nv -op " * 10000,
+        "nv -Option " + "a," * 20000,
+        "nv -Option a" + " " * 50000,
+        "const " * 20000,
+        "const global " * 20000,
         "final " + "val" * 20000,
+        "final " + "static " * 20000,
+        "final " + "x<" * 20000,
+        "dataclass(" * 10000,
+        "trace add variable x {" + "write " * 20000,
+        'trace add variable x "' + "write " * 20000,
+        "trace add variable x [list " + "write " * 20000,
+        "trace add variable " + "${" * 20000,
+        "trace add variable x { " * 5000,
+        "trace variable x " + "r" * 50000,
+        "const a " + "b" * 50000 + " c",
+        ";const " * 20000,
+        "dataclass(" + "frozen=" * 20000,
+        "define" + " " * 50000,
+        "local " + "-i " * 20000,
+        "declare -" + "r" * 50000,
+        "readonly " + "-a " * 20000,
     ]
-    for lang in sorted(CASES):
-        rule = _rule(lang)
-        for payload in payloads:
-            assert_redos_immune(rule, payload, timeout_sec=3.0)
+    # #5166: one child process for the whole sweep, not one per (language, payload)
+    assert_redos_immune_all(((_rule(lang), payload) for lang in sorted(CASES) for payload in payloads), timeout_sec=3.0)

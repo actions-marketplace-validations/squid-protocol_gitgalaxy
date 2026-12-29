@@ -1,3 +1,6 @@
+---
+description: "You are operating within the laravel/laravel repository. It is critical to understand that this is the application scaffolding repository, not…"
+---
 # AGENTS.md: laravel Architectural Context & Engagement Rules
 
 ## 1. Information Flow & Purpose (The Executive Summary)
@@ -13,7 +16,7 @@ Because this is a scaffolding repository, the dependency graph is intentionally 
 * **Foundational Load-Bearers:** There are virtually no highly depended-upon files within the scaffolding itself. Files like `Controller.php` and `providers.php` exhibit 0 inbound connections within this specific repository scope, as they are meant to be extended by future user-written code.
 
 ## 3. Security & Vulnerabilities
-**Status: SECURE PERIMETER.** Structural XGBoost Threat Intelligence audits have flagged 0 malicious artifacts and 0 Agentic RCE funnels. 
+**Status: SECURE PERIMETER.** Structural audits have flagged 0 Agentic RCE funnels. No malware claim: the malware classifier never ran with a trained model and was removed (2026-11-19, research pending, #8430). 
 
 **CRITICAL WARNINGS:**
 1. **Hardcoded Payload Artifacts:** The `.npmrc` file triggered a 100% Exposure warning for hardcoded payloads. This is a common false-positive in scaffolding repositories where package manager configurations are pre-populated, but you MUST ensure no actual authentication tokens are inadvertently committed here during development.

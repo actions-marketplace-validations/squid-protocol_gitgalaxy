@@ -777,7 +777,7 @@
           "Line": 333,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         },
         {
@@ -785,7 +785,7 @@
           "Line": 354,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         },
         {
@@ -793,7 +793,7 @@
           "Line": 378,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         },
         {
@@ -801,7 +801,7 @@
           "Line": 383,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         },
         {
@@ -809,7 +809,7 @@
           "Line": 436,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         },
         {
@@ -817,7 +817,7 @@
           "Line": 444,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         },
         {
@@ -825,7 +825,7 @@
           "Line": 448,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         },
         {
@@ -833,7 +833,7 @@
           "Line": 461,
           "Operand": "IC115A",
           "Target": "IC115A",
-          "USING": "GROUP-LINKAGE-VARIABLES,IC1144",
+          "USING": "GROUP-LINKAGE-VARIABLES,FILE-REC-SQ-FS3",
           "Verb": "CALL"
         }
       ],
@@ -917,7 +917,7 @@
           "Line": 522,
           "Operand": "IC202A",
           "Target": "IC202A",
-          "USING": "DN1,DN2,DN3,DN4,IC2014",
+          "USING": "DN1,DN2,DN3,DN4",
           "Verb": "CALL"
         },
         {
@@ -925,7 +925,7 @@
           "Line": 537,
           "Operand": "IC202A",
           "Target": "IC202A",
-          "USING": "DN1,DN2,DN3,DN4,IC2014",
+          "USING": "DN1,DN2,DN3,DN4",
           "Verb": "CALL"
         },
         {
@@ -933,7 +933,7 @@
           "Line": 552,
           "Operand": "ID1",
           "Target": "IC202A",
-          "USING": "DN1,DN2,DN3,DN4,IC2014",
+          "USING": "DN1,DN2,DN3,DN4",
           "Verb": "CALL"
         },
         {
@@ -941,7 +941,7 @@
           "Line": 567,
           "Operand": "ID1",
           "Target": "IC202A",
-          "USING": "DN1,DN2,DN3,DN4,IC2014",
+          "USING": "DN1,DN2,DN3,DN4",
           "Verb": "CALL"
         }
       ],
@@ -1133,7 +1133,7 @@
           "Line": 341,
           "Operand": "IC224A-1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1141,7 +1141,7 @@
           "Line": 352,
           "Operand": "ID1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1149,7 +1149,7 @@
           "Line": 363,
           "Operand": "ID2",
           "Target": null,
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1157,7 +1157,7 @@
           "Line": 374,
           "Operand": "ID2",
           "Target": null,
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1165,7 +1165,7 @@
           "Line": 396,
           "Operand": "IC224A-1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN1,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN1,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1173,7 +1173,7 @@
           "Line": 412,
           "Operand": "IC224A-1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN2,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN2",
           "Verb": "CALL"
         },
         {
@@ -1181,7 +1181,7 @@
           "Line": 430,
           "Operand": "ID1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN1,CONTENT:DN2,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN1,CONTENT:DN2",
           "Verb": "CALL"
         },
         {
@@ -1189,7 +1189,7 @@
           "Line": 453,
           "Operand": "IC224A-1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1197,7 +1197,7 @@
           "Line": 472,
           "Operand": "IC224A-1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1205,7 +1205,7 @@
           "Line": 490,
           "Operand": "ID1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         },
         {
@@ -1213,7 +1213,7 @@
           "Line": 508,
           "Operand": "ID1",
           "Target": "IC224A-1",
-          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4,CONTENT:IC2244",
+          "USING": "CONTENT:DN1,CONTENT:DN2,CONTENT:DN3,CONTENT:DN4",
           "Verb": "CALL"
         }
       ],
@@ -4927,6 +4927,199 @@
         }
       ]
     },
+    "db2_sql/db2unit": {
+      "db2_sql/db2unit/06-AssertsNoMessage.sql": [
+        {
+          "Form": "literal",
+          "Line": 50,
+          "Operand": "FAIL",
+          "Target": "FAIL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 82,
+          "Operand": "ASSERT_STRING_EQUALS",
+          "Target": "ASSERT_STRING_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 108,
+          "Operand": "ASSERT_STRING_NULL",
+          "Target": "ASSERT_STRING_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 134,
+          "Operand": "ASSERT_STRING_NOT_NULL",
+          "Target": "ASSERT_STRING_NOT_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 165,
+          "Operand": "ASSERT_BOOLEAN_EQUALS",
+          "Target": "ASSERT_BOOLEAN_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 191,
+          "Operand": "ASSERT_BOOLEAN_TRUE",
+          "Target": "ASSERT_BOOLEAN_TRUE",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 217,
+          "Operand": "ASSERT_BOOLEAN_FALSE",
+          "Target": "ASSERT_BOOLEAN_FALSE",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 243,
+          "Operand": "ASSERT_BOOLEAN_NULL",
+          "Target": "ASSERT_BOOLEAN_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 269,
+          "Operand": "ASSERT_BOOLEAN_NOT_NULL",
+          "Target": "ASSERT_BOOLEAN_NOT_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 300,
+          "Operand": "ASSERT_INT_EQUALS",
+          "Target": "ASSERT_INT_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 326,
+          "Operand": "ASSERT_INT_NULL",
+          "Target": "ASSERT_INT_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 352,
+          "Operand": "ASSERT_INT_NOT_NULL",
+          "Target": "ASSERT_INT_NOT_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 383,
+          "Operand": "ASSERT_DEC_EQUALS",
+          "Target": "ASSERT_DEC_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 409,
+          "Operand": "ASSERT_DEC_NULL",
+          "Target": "ASSERT_DEC_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 435,
+          "Operand": "ASSERT_DEC_NOT_NULL",
+          "Target": "ASSERT_DEC_NOT_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 472,
+          "Operand": "ASSERT_TABLE_EQUALS",
+          "Target": "ASSERT_TABLE_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 502,
+          "Operand": "ASSERT_TABLE_EMPTY",
+          "Target": "ASSERT_TABLE_EMPTY",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 531,
+          "Operand": "ASSERT_TABLE_NON_EMPTY",
+          "Target": "ASSERT_TABLE_NON_EMPTY",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 562,
+          "Operand": "ASSERT_TIMESTAMP_EQUALS",
+          "Target": "ASSERT_TIMESTAMP_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 588,
+          "Operand": "ASSERT_TIMESTAMP_NULL",
+          "Target": "ASSERT_TIMESTAMP_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 614,
+          "Operand": "ASSERT_TIMESTAMP_NOT_NULL",
+          "Target": "ASSERT_TIMESTAMP_NOT_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 645,
+          "Operand": "ASSERT_DATE_EQUALS",
+          "Target": "ASSERT_DATE_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 671,
+          "Operand": "ASSERT_DATE_NULL",
+          "Target": "ASSERT_DATE_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 697,
+          "Operand": "ASSERT_DATE_NOT_NULL",
+          "Target": "ASSERT_DATE_NOT_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 728,
+          "Operand": "ASSERT_TIME_EQUALS",
+          "Target": "ASSERT_TIME_EQUALS",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 754,
+          "Operand": "ASSERT_TIME_NULL",
+          "Target": "ASSERT_TIME_NULL",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 780,
+          "Operand": "ASSERT_TIME_NOT_NULL",
+          "Target": "ASSERT_TIME_NOT_NULL",
+          "Verb": "CALL"
+        }
+      ]
+    },
     "hlasm/zecs": {
       "hlasm/zecs/ZECSNC.asm": [
         {
@@ -5802,10 +5995,24 @@
           "Verb": "EXEC PGM"
         },
         {
+          "Form": "symbolic",
+          "Line": 20,
+          "Operand": "&ASMBLR",
+          "Target": "ASMA90",
+          "Verb": "EXEC PGM"
+        },
+        {
           "Form": "literal",
           "Line": 33,
           "Operand": "IEWL",
           "Target": "IEWL",
+          "Verb": "EXEC PGM"
+        },
+        {
+          "Form": "symbolic",
+          "Line": 40,
+          "Operand": "&ASMBLR",
+          "Target": "ASMA90",
           "Verb": "EXEC PGM"
         }
       ],
@@ -7288,6 +7495,155 @@
           "Operand": "PROGRAM_ID",
           "Target": null,
           "Verb": "XCTL"
+        }
+      ]
+    },
+    "pli/dsf_pli_more": {
+      "pli/dsf_pli_more/src_A0010301.pli": [
+        {
+          "Form": "literal",
+          "Line": 176,
+          "Operand": "KONTROLL_ACF2",
+          "Target": "KONTROLL_ACF2",
+          "Verb": "CALL"
+        },
+        {
+          "COMMAREA": "KOM_OMR",
+          "Form": "literal",
+          "Line": 215,
+          "Operand": "R0010420",
+          "Target": "R0010420",
+          "Verb": "XCTL"
+        },
+        {
+          "COMMAREA": "KOM_OMR",
+          "Form": "literal",
+          "Line": 343,
+          "Operand": "R0010426",
+          "Target": "R0010426",
+          "Verb": "XCTL"
+        },
+        {
+          "COMMAREA": "KOM_OMR",
+          "Form": "identifier",
+          "Line": 464,
+          "Operand": "TRANSKODE",
+          "Target": null,
+          "Verb": "RETURN TRANSID"
+        }
+      ],
+      "pli/dsf_pli_more/src_GML_R0015314.pli": [
+        {
+          "Form": "literal",
+          "Line": 48,
+          "Operand": "P010_SKRIV_TRANHIST",
+          "Target": "P010_SKRIV_TRANHIST",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 85,
+          "Operand": "P020_SKRIV_BARN_AV_TRANHIST",
+          "Target": "P020_SKRIV_BARN_AV_TRANHIST",
+          "Verb": "CALL"
+        }
+      ],
+      "pli/dsf_pli_more/src_GML_R0019056.pli": [
+        {
+          "Form": "literal",
+          "Line": 28,
+          "Operand": "SKRIV_STØNADSBREV",
+          "Target": "SKRIV_STØNADSBREV",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 38,
+          "Operand": "SUBSTITUTE_TEKST",
+          "Target": "SUBSTITUTE_TEKST",
+          "Verb": "CALL"
+        }
+      ],
+      "pli/dsf_pli_more/src_GML_R001N522.pli": [
+        {
+          "Form": "literal",
+          "Line": 351,
+          "Operand": "RULL_FORVENTET",
+          "Target": "RULL_FORVENTET",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 357,
+          "Operand": "RULL_FAI",
+          "Target": "RULL_FAI",
+          "Verb": "CALL"
+        }
+      ],
+      "pli/dsf_pli_more/src_GML_R001U821.pli": [
+        {
+          "Form": "literal",
+          "Line": 267,
+          "Operand": "KONTROLL_AJOURFØR_AVDØD_YP_EE",
+          "Target": "KONTROLL_AJOURFØR_AVDØD_YP_EE",
+          "Verb": "CALL"
+        }
+      ],
+      "pli/dsf_pli_more/src_R0011203.pli": [
+        {
+          "COMMAREA": "FNR_REG",
+          "Form": "literal",
+          "Line": 90,
+          "Operand": "R0019906",
+          "Target": "R0019906",
+          "Verb": "LINK"
+        },
+        {
+          "Form": "literal",
+          "Line": 118,
+          "Operand": "ATK_TILGANG_KONTROLL",
+          "Target": "ATK_TILGANG_KONTROLL",
+          "Verb": "CALL"
+        },
+        {
+          "COMMAREA": "FNR_REG",
+          "Form": "literal",
+          "Line": 172,
+          "Operand": "R0019906",
+          "Target": "R0019906",
+          "Verb": "LINK"
+        }
+      ],
+      "pli/dsf_pli_more/src_R0014153.pli": [
+        {
+          "Form": "literal",
+          "Line": 146,
+          "Operand": "PLUKK_UT_BESTE_POENG",
+          "Target": "PLUKK_UT_BESTE_POENG",
+          "Verb": "CALL"
+        }
+      ],
+      "pli/dsf_pli_more/src_R0015308.pli": [
+        {
+          "Form": "literal",
+          "Line": 44,
+          "Operand": "P010_SKRIV_TRANHIST",
+          "Target": "P010_SKRIV_TRANHIST",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 116,
+          "Operand": "P020_SKRIV_BARN_AV_TRANHIST",
+          "Target": "P020_SKRIV_BARN_AV_TRANHIST",
+          "Verb": "CALL"
+        },
+        {
+          "Form": "literal",
+          "Line": 139,
+          "Operand": "P020_SKRIV_BARN_AV_TRANHIST",
+          "Target": "P020_SKRIV_BARN_AV_TRANHIST",
+          "Verb": "CALL"
         }
       ]
     },

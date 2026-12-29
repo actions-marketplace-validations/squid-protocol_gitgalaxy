@@ -21,6 +21,7 @@ if _LANGUAGES_DIR not in sys.path:
     sys.path.insert(0, _LANGUAGES_DIR)
 
 from _strict_harness import assert_redos_immune  # noqa: E402 # type: ignore
+from _timing import assert_cpu_below  # noqa: E402
 
 
 # ==============================================================================
@@ -217,7 +218,8 @@ _CSHARP_SIMPLE_CASES = [
 _CSHARP_SIMPLE_CASES = _CSHARP_SIMPLE_CASES[:-1] + [
     # --- DEEP ADVERSARIAL CASES ---
     # branch:
-    ("branch", "x is not null", "not_a_branch"),
+    # #8862: `not` is a negation, not a runtime choice (branch contract); `and`/`or` patterns are short_circuit
+    ("short_circuit", "x is a and b", "not_a_branch"),
     ("branch", "yield\nreturn 1;", "yields"),
     ("branch", "if(true)", "iffy"),
     ("branch", "foreach (var x in xs) {", "catch   (Exception)"),  # 2822 corollary 1
@@ -709,6 +711,8 @@ def test_csharp_api_contract_2730():
 # #3182: Branch C's "opens a block" lookahead, before and after the linear rewrite.
 _BRANCH_C_LOOKAHEAD_OLD = r"(?=[ \t\n]*(?:[^)]|\([^)]*\))*[ \t\n]*\)[ \t\n]*(?:\{|=>))"
 _BRANCH_C_LOOKAHEAD_NEW = r"(?=(?:[^()]*\([^)]*\))*[^)]*\)[ \t\n]*(?:\{|=>))"
+# #5685: the live lookahead also bars `;`, braces and a bare `(` in the parameter text.
+_BRANCH_C_LOOKAHEAD_LIVE = r"(?=(?:[^();{}]*\([^);{}]*\))*[^();{}]*\)[ \t\n]*(?:\{|=>))"
 
 
 def test_csharp_func_start_blanked_verbatim_string_redos_3182():
@@ -721,7 +725,7 @@ def test_csharp_func_start_blanked_verbatim_string_redos_3182():
     the old regex ~2.4s; the rewrite handles it in about a millisecond.
     """
     func_start = CSHARP_RULES["func_start"]
-    assert _BRANCH_C_LOOKAHEAD_NEW in func_start.pattern
+    assert _BRANCH_C_LOOKAHEAD_LIVE in func_start.pattern
 
     blanked_verbatim = (" " * 60 + "\n") * 100
     payload = "            verifier.VerifyIL(" + " " * 80 + ",\n" + blanked_verbatim + ");\n"
@@ -749,3 +753,180 @@ def test_csharp_func_start_branch_c_lookahead_equivalence_3182():
         for chars in itertools.product(alphabet, repeat=n):
             s = "".join(chars)
             assert bool(old.match(s)) == bool(new.match(s)), repr(s)
+
+
+# ==============================================================================
+# #3320: adjacent `[...]` runs at a line start (second func_start backtracking trigger)
+# A `[...]` run had three derivations (the attribute shield, single `[`/`]` chars in the
+# return-type token class, and the `\[...\]` token), so k adjacent brackets parsed 3^k ways
+# whenever no identifier + `(` followed. Roslyn's UserDefinedCompoundAssignmentOperatorsTests.cs
+# (stacked `[GetA][Get0][G1][operator]1True` expected-output lines) ran past the 60s worker
+# fuse and shipped with 0 functions.
+# ==============================================================================
+def _csharp_func_names(source: str) -> list[str]:
+    func_start = LANGUAGE_DEFINITIONS["csharp"]["rules"]["func_start"]
+    return [next(g for g in m.groups() if g) for m in func_start.finditer(source)]
+
+
+def test_csharp_func_start_stacked_inlinedata_redos_3320():
+    """Stacked xunit `[InlineData(...)]` lines cost ~2x per extra line before the fix."""
+    func_start = LANGUAGE_DEFINITIONS["csharp"]["rules"]["func_start"]
+    payload = "        [InlineData(1, 2)]\n" * 400 + "        public void Real(int a, int b) { }\n"
+    assert_redos_immune(func_start, payload, timeout_sec=1.0)
+    assert _csharp_func_names(payload) == ["Real"]
+
+
+def test_csharp_func_start_adjacent_bracket_tokens_redos_3320():
+    """The roslyn expected-output shape: ~16x per extra line before the fix (12s at six lines)."""
+    func_start = LANGUAGE_DEFINITIONS["csharp"]["rules"]["func_start"]
+    payload = "".join(f"[GetA][Get0][G1][operator]{i}True\n" for i in range(400))
+    assert_redos_immune(func_start, payload, timeout_sec=1.0)
+    assert not func_start.search(payload)
+    # same run on a single line, and indented (the runtime/roslyn text-in-a-string shapes)
+    assert_redos_immune(func_start, "    " + "[a][b][c][d][e][f][g][h][i][j][k][l][m][n] 1\n" * 50, timeout_sec=1.0)
+    assert_redos_immune(func_start, "[a]" * 3000 + " x\n", timeout_sec=1.0)
+    # empty rank specifiers (the one bracket shape a token may start with) stay linear too
+    assert_redos_immune(func_start, "[] " * 300 + "x\n", timeout_sec=1.0)
+    assert_redos_immune(func_start, "int [] [,] [] [,,] " * 100 + "x\n", timeout_sec=1.0)
+
+
+def test_csharp_func_start_compound_assignment_file_shape_under_fuse_3320():
+    """A synthetic UserDefinedCompoundAssignmentOperatorsTests.cs: real methods around a 20k-line
+    verbatim expected-output blob of adjacent-bracket lines. It must extract every method well inside
+    the 60s worker fuse (it used to exceed it, so the file shipped with 0 functions)."""
+    func_start = LANGUAGE_DEFINITIONS["csharp"]["rules"]["func_start"]
+    blob = "".join(
+        f"[GetA][Get0][G1][operator]{i}True\n[GetA][Get0][G1][operator checked]{i + 1}True\n" for i in range(0, 4000, 2)
+    )
+    source = (
+        "public class C\n{\n"
+        "    [Fact]\n    public void Test1(bool fromMetadata)\n    {\n"
+        '        const string expectedOutput = @"\n' + blob + '";\n    }\n\n'
+        "    [Theory]\n    [InlineData(1, 2)]\n    [InlineData(3, 4)]\n    public static int Test2(int a, int b) => a + b;\n"
+        "}\n"
+    )
+    assert _csharp_func_names(source) == ["Test1", "Test2"]
+    assert_cpu_below(lambda: _csharp_func_names(source), 5.0, what="func_start sweep")
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        # a method whose attribute has bracketed arguments (an array initialiser, a collection expression)
+        ("    [Array(new int[] { })] void M1(int x) { }\n", ["M1"]),
+        ("    [A([B])] void Goo(int x) { }\n", ["Goo"]),
+        ("    [A(new[] { 1, 2 })]\n    public void Goo(int x) { }\n", ["Goo"]),
+        # attribute stacks up to the shield's cap of five, on one line and across lines
+        ("[A][B][C][D][E] public void M(int x) { }\n", ["M"]),
+        ("    [A]\n    [B]\n    [C]\n    public async Task<int> M(int x) { }\n", ["M"]),
+        # return types that carry their own brackets still reach the name through the token alternative
+        ("    public int[] Get(int x) { }\n", ["Get"]),
+        ("    public T[,] Grid<T>(int x) { }\n", ["Grid"]),
+        ("    public int[][] Jagged(int x) { }\n", ["Jagged"]),
+        ("    public List<int[]>[] Nest(int x) { }\n", ["Nest"]),
+        ("    public (int, string)[] Pairs(int x) { }\n", ["Pairs"]),
+        ("    static string[]? Maybe(int x) { }\n", ["Maybe"]),
+        # a rank specifier set off by a space (Mono / older corpora style)
+        ("    public override byte [] Invoke (int bla) { }\n", ["Invoke"]),
+        ("    public static T [,] method<S> () { }\n", ["method"]),
+        # a call whose receiver is indexed must not become a phantom function
+        ("            _dictionary[new WeakReference(x)] = y;\n", []),
+        ("                [.. items.Select(x => x)];\n", []),
+        ("        item[await GetOffsetAsync(GetOffset(ref item))] += 1;\n", []),
+        ("        [\n            Edit(SemanticEditKind.Update, c => c),\n        ];\n", []),
+    ],
+)
+def test_csharp_func_start_bracket_ownership_parity_3320(source, expected):
+    """Brackets now have one owner each (the line-start shield, or a token's `[...]` suffix); every
+    legitimate declaration shape that used to match through the redundant derivations still does."""
+    assert _csharp_func_names(source) == expected
+
+
+def test_csharp_func_start_nested_generic_chain_redos_3320():
+    """Same mechanism on `<...>`: `.C0<int>.C1<int>...` (runtime's NestedGenericClasses.cs, 260 levels)
+    had `<` as a char and as a group start, so it parsed 2^k ways and timed out the file."""
+    func_start = LANGUAGE_DEFINITIONS["csharp"]["rules"]["func_start"]
+    chain = "".join(f".MyClass{i}<int>" for i in range(260))
+    payload = f"      MyClass{chain}\n\n      Console.WriteLine(1);\n"
+    assert_redos_immune(func_start, payload, timeout_sec=1.0)
+    assert "M" in _csharp_func_names("public class A\n{\n    static int M(int x) { }\n}\n" + payload)
+    # deep (3+ level) nesting still reaches the name through the `<` char alternative
+    assert _csharp_func_names("    public List<Foo<Bar<Baz>>> Deep(int x) { }\n") == ["Deep"]
+
+
+def test_csharp_func_start_nested_generic_types_mix_redos_3321():
+    """runtime's NestedGenericTypesMix.cs (alternating `MyStructN<int>.MyClassN+1<int>` chains up to 500 levels,
+    34 KB) once hung func_start on both streams (#3321). #3320's one-owner-per-`<` fix cleared it; this pins the
+    shapes: one long chain line, many short chain lines, and deep non-chained nesting."""
+    func_start = LANGUAGE_DEFINITIONS["csharp"]["rules"]["func_start"]
+
+    def chain(levels):
+        return "".join(f"{'MyStruct' if i % 2 == 0 else 'MyClass'}{i}<int>." for i in range(levels))
+
+    method = "public class A\n{\n    static int M(int x) { }\n}\n"
+    payloads = [f"      {chain(levels)}Run();\n\n      Console.WriteLine(1);\n" for levels in (60, 260, 500)]
+    payloads.append("".join(f"      {chain(30)}Q\n" for _ in range(40)))
+    payloads.append("    public " + "A<" * 40 + "int" + ">" * 40 + " y;\n")
+    payloads.append("    public " + "A<B<C<" * 20 + "int" + ">>" * 20 + " y;\n")
+    for payload in payloads:
+        assert_redos_immune(func_start, payload, timeout_sec=1.0)
+        assert "M" in _csharp_func_names(method + payload)
+
+
+def test_csharp_mode_b_slicer_compound_assignment_file_shape_3320():
+    """The same synthetic file through the real Mode B slicer (`_slice_by_braces`), not just the regex:
+    both methods come back with bounded bodies in seconds. Profiling 135 of roslyn's / runtime's largest
+    C# files (80 MB) showed the slicer linear in file size (0.07 s/file self time), so the residual
+    `Cartography_Mode_B_Braces` cost of #3320 is match volume, not a super-linear scan."""
+
+    from gitgalaxy.core.detector import StructuralExtractor
+
+    blob = "".join(
+        f"[GetA][Get0][G1][operator]{i}True\n[GetA][Get0][G1][operator checked]{i + 1}True\n" for i in range(0, 4000, 2)
+    )
+    source = (
+        "public class C\n{\n"
+        "    [Fact]\n    public void Test1(bool fromMetadata)\n    {\n"
+        '        const string expectedOutput = @"\n' + blob + '";\n    }\n\n'
+        "    [Theory]\n    [InlineData(1, 2)]\n    public static int Test2(int a, int b)\n    {\n        return a + b;\n    }\n"
+        "}\n"
+    )
+    splicer = StructuralExtractor("csharp", LANGUAGE_DEFINITIONS)
+    rules = LANGUAGE_DEFINITIONS["csharp"]["rules"]
+    blocks, _ = splicer._slice_by_braces(source, "csharp", rules, 0, {})
+    assert len(blocks) == 2
+    assert_cpu_below(lambda: splicer._slice_by_braces(source, "csharp", rules, 0, {}), 5.0, what="Mode B slicer")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "bodyLineCount += 1;",
+        "context.PositionTicks += Math.Max(a, b);",
+        "_currentIndex += 1;",
+        "currentIndex += attributeNodeCount;",
+        "offset += wd.offset;",
+        "folderSize += (ulong)file.Length;",
+        'name += "x";',
+        "CreateMatcher(PinyinMode.On)",
+    ],
+)
+def test_csharp_listeners_ignores_arithmetic_and_enum_on_10752(line):
+    """#10752: arithmetic/string `+=` and an enum member `.On` are not handler registrations."""
+    assert not CSHARP_RULES["listeners"].search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "button.Click += OnClick;",
+        "x.PropertyChanged += (s, e) => Refresh();",
+        "MyEvent += Handler;",
+        "a.B += new FooEventHandler(Bar);",
+        "x.Y += delegate { Go(); };",
+        'hub.On<string>("Msg", h);',
+        "obs.Subscribe(x => f(x));",
+    ],
+)
+def test_csharp_listeners_keeps_real_registrations_10752(line):
+    assert CSHARP_RULES["listeners"].search(line)

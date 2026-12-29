@@ -1,0 +1,84 @@
+{
+  "kind": "cics",
+  "corpus": "cics-crucible",
+  "program": "HCCWRP",
+  "program_source": "cases/condition-handling/hc-counter-increment-wrap/src/HCCWRP.cbl",
+  "copy_dirs": [],
+  "transid": "HC73",
+  "clock": "2026/10/01 10:30:15.00",
+  "datasets": {},
+  "commarea": null,
+  "screens": {},
+  "notes": "cics-crucible condition-handling / hc-counter-increment-wrap (Apache-2.0 corpus, owner OK 2026-10-31 for the ladder, #6072): DCOUNTER with INCREMENT, GET WRAP at the default doubleword maximum (rewinds to the minimum), and a GET without WRAP at the limit. Scenarios restate the crucible's terminal steps; the oracle is GnuCOBOL plus the stub, not the crucible's hand-written logs. Scenarios W and L walk the counter to the default doubleword maximum (X'FF..FF') and past it: #7589 keeps the counter-at-limit condition as a flag beside the value (not MAXIMUM + 1, which overflows), so GET without WRAP at the limit is SUPPRESSED RESP2 101 with the counter unchanged and GET WRAP rewinds it to the minimum (IBM, DEFINE COUNTER / GET COUNTER).",
+  "scenarios": [
+    {
+      "name": "incr",
+      "commarea": null,
+      "terminal": "HC73 I",
+      "why": "DEFINE VALUE(10), GET INCREMENT(5) twice, QUERY, GET with the default increment, QUERY"
+    },
+    {
+      "name": "wrap",
+      "commarea": null,
+      "terminal": "HC73 W",
+      "why": "DEFINE at max-2, GETs up to the default maximum, GET WRAP rewinds to the minimum, QUERY, GET"
+    },
+    {
+      "name": "limit",
+      "commarea": null,
+      "terminal": "HC73 L",
+      "why": "DEFINE at max-1, GETs up to the maximum, then GET (with and without INCREMENT) without WRAP at the limit: SUPPRESSED RESP2 101, then GET WRAP and GET"
+    },
+    {
+      "name": "unmatched-mode",
+      "commarea": null,
+      "terminal": "HC73 Z",
+      "why": "a mode no WHEN names: the EVALUATE falls through"
+    },
+    {
+      "name": "send-text-invreq",
+      "commarea": null,
+      "terminal": "HC73 I",
+      "faults": [
+        {
+          "cmd": "SEND-TEXT",
+          "nth": 1,
+          "resp": "INVREQ",
+          "resp2": 200
+        }
+      ],
+      "targets": [
+        "378be55b44"
+      ],
+      "why": "the first SEND TEXT fails INVREQ: the abend names the command"
+    },
+    {
+      "name": "lu2-eoc-receive",
+      "commarea": null,
+      "terminal": "HC73 I",
+      "device": "LUTYPE2",
+      "targets": [
+        "400de7d763"
+      ],
+      "why": "an LU2 terminal: RECEIVE raises EOC, which is ignored by default, and the mode is read from the empty input"
+    },
+    {
+      "name": "log-write-expired",
+      "commarea": null,
+      "terminal": "HC73 I",
+      "faults": [
+        {
+          "cmd": "WRITEQ-TS",
+          "nth": 1,
+          "file": "HCLOG",
+          "resp": "EXPIRED"
+        }
+      ],
+      "targets": [
+        "067f6c3f8e",
+        "a0cd59df31"
+      ],
+      "why": "the first log WRITEQ TS fails EXPIRED, which is ignored by default"
+    }
+  ]
+}

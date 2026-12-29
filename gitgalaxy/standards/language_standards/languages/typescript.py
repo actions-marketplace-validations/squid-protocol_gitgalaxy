@@ -8,21 +8,181 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
 from gitgalaxy.standards.language_standards.identifiers import ID_CONTINUE, ID_START
 
 from .._shared_patterns import (
-    CALLS_OUT_C_STYLE_GENERIC,
-    GLOBAL_DL_FRAMEWORKS,
+    CALLS_OUT_TYPESCRIPT,
+    COMMENTED_STATEMENT_C_FAMILY,
     GLOBAL_FRAGILE_DEBT,
-    GLOBAL_LLM_API,
-    GLOBAL_LLM_ORCHESTRATOR,
-    GLOBAL_LLM_VECTOR_STORE,
-    GLOBAL_ML_TRADITIONAL,
     GLOBAL_PLANNED_DEBT,
+    JS_CRYPTOGRAPHY,
+    JS_DL_FRAMEWORKS,
+    JS_HARDWARE_BRIDGE,
+    JS_LLM_API,
+    JS_LLM_ORCHESTRATOR,
+    JS_LLM_VECTOR_STORE,
+    JS_MATH_CALL,
+    commented_keyword_statement,
 )
+from .javascript import (
+    _JS_CHAIN_REST,
+    _JS_CONCURRENCY,
+    _JS_CONVERSION_CALL,
+    _JS_LISTENERS,
+    _JS_MEMORY_ALLOC,
+    _JS_NOT_MEMBER,
+    _JS_PARAMS,
+    _JS_REFLECTION,
+    _JS_RELEASE_CALLS,
+    _JS_RISK,
+    _JS_RUNNER_CONTROL,
+    _JS_SERIALIZATION,
+    _JS_SYNC_CALLS,
+    _JS_TELEMETRY,
+    _JS_TEST_DOUBLES,
+    _JS_TEST_SKIPS,
+    _LVALUE,
+    _NAME,
+    _js_calls_out_pre_shield,
+)
+
+# #11121: a method or signature header spelled like a call (`assert(x: T): asserts x {`, `async expect(p: P): Promise<R> {`):
+# a body after the `)` (javascript's test, #11125), or a return type (no paren inside: a ternary arm has one).
+_TS_NOT_DECL = rf"(?!{_JS_PARAMS}\{{)(?![^()\n]{{0,200}}\)[ \t]*:)"
+# #11125: a name behind a member modifier is a declaration whatever its parameters look like (`public test(@Body() b) {}`,
+# or a signature wrapped over lines), which _TS_NOT_DECL cannot see.
+_TS_NOT_MEMBER = _JS_NOT_MEMBER + "".join(
+    rf"(?<!\b{m} )" for m in ("public", "private", "protected", "override", "abstract")
+)
+
+# #10124: `require` / `import` is the loader only when it is not the tail of another name. A member
+# (`loader.require(`, `a?.require(`, `this.#import(`) or `$require(` is someone's own function. Kept: a
+# spread (`...require(`) and the host's loader (`module.`, `window.`, `global.`, `globalThis.`, `System.import`).
+# #10124: the host's own loader, spelled with `.` or `?.` (`module?.require(`, `require.main.require(`).
+_HOST_REQUIRE = tuple(
+    rf"{h}{d}"
+    for h in ("module", "window", "global", "globalThis", r"require\.main", r"process\.mainModule")
+    for d in (r"\.", r"\?\.")
+)
+_LOADER_CALL = (
+    r"(?:require(?:(?<![$#.]require)|(?<=\.\.\.require)"
+    + "".join(rf"|(?<=(?<![\w$#.]){p}require)" for p in _HOST_REQUIRE)
+    + r")|import(?:(?<![$#.]import)|(?<=\.\.\.import)|(?<=(?<![\w$#.])System\.import)))"
+)
+# #10124: block and line comments between the `(` and the specifier (`import(/* webpackChunkName: "x" */ "./m")`);
+# bounded, so a long comment run cannot backtrack.
+_ARG_GAP = r"(?:\s{0,200}(?:/\*(?:(?!\*/)[\s\S]){0,500}\*/|//[^\n]{0,500}(?:\n|$))){0,5}"
+
+# #10124: the type arguments of a loader call (`jest.requireActual<typeof import("./m")>("./m")`): `<...>`
+# nested four deep, `typeof import("x")`, `{ a: A; b: B }` and an arrow's `=>` admitted. Every repeat is
+# bounded and its alternatives start differently, so unclosed `<` text cannot backtrack.
+_TYPE_ATOM = r"(?:[^<>()=]|=>|\((?:[^()<>=]|=>){0,200}\))"
+_TYPE_ARGS = rf"<(?:{_TYPE_ATOM}){{0,300}}>"
+for _ in range(3):
+    _TYPE_ARGS = rf"<(?:{_TYPE_ATOM}|{_TYPE_ARGS}){{0,300}}>"
+_TEST_LOADER = r"(?:jest\.(?:requireActual|requireMock)|vi\.(?:importActual|importMock|requireActual))"
+
+# #10128: `readonly (A | B)[]` is a type modifier before a parenthesized array element type, not a call of `readonly(`.
+# Only that shape (the closing `)` is followed by `[`) after a type position token is blanked: a Vue `readonly(obj)`
+# stays a call. The `of` of a `for ... of (` header is blanked as in javascript.
+_READONLY_TYPE = re.compile(
+    r"((?:[:|&<]|\b(?:as|extends|keyof))[ \t\n]*(?:\([ \t\n]*)*)readonly(?=[ \t\n]*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)[ \t\n]*\[)"
+)
+
+
+# #10128 (C3): `new` makes what follows a constructor, so two spellings the call pattern cannot read are
+# rewritten to the plain `new Name(`: a type-argument list holding quotes or `|` (`new Promise<X['k']>(`,
+# `new Map<string, A | B>()`; a comparison needs no `new`), and a parenthesised cast (`new (NodeLinks as any)()`,
+# `new (<any>X)()`, `new (X!)()`). A paren holding a call (`new (getCls())()`) is a dynamic target and stays.
+_NAME_CHARS = rf"[{ID_START}$][{ID_CONTINUE}$]{{0,100}}"
+_NAME_PATH = rf"{_NAME_CHARS}(?:\.{_NAME_CHARS}){{0,6}}"
+_NEW_TARGET = re.compile(rf"\bnew[ \t\n]+(?:({_NAME_PATH})[ \t\n]*(<)|(\())")
+_CAST_INNER = re.compile(
+    rf"\A[ \t\n]*(?:<[^<>()]{{0,100}}>[ \t\n]*)?({_NAME_PATH})(?:!|[ \t\n]+(?:as|satisfies)[ \t\n][^()]{{0,200}})?[ \t\n]*\Z"
+)
+_NEW_SCAN_LIMIT = 300
+
+
+def _blank_span(text: str, start: int, end: int) -> str:
+    """`text` with [start, end) replaced by blanks, newlines and length kept."""
+    return text[:start] + "".join(c if c == "\n" else " " for c in text[start:end]) + text[end:]
+
+
+def _close_of_type_args(text: str, open_at: int) -> int:
+    """Index of the `>` closing the `<` at `open_at` (strings skipped, `=>` is no closer), or -1 within the limit."""
+    depth = 0
+    i = open_at
+    stop = min(len(text), open_at + _NEW_SCAN_LIMIT)
+    while i < stop:
+        c = text[i]
+        if c in "\"'`":
+            j = text.find(c, i + 1, stop)
+            if j < 0:
+                return -1
+            i = j
+        elif c == "<":
+            depth += 1
+        elif c == ">" and text[i - 1] != "=":
+            depth -= 1
+            if depth == 0:
+                return i
+        elif c in ";{}" or (c == "\n" and text[i + 1 : i + 2] == "\n"):
+            return -1
+        i += 1
+    return -1
+
+
+def _new_constructor_spellings(text: str) -> str:
+    """Rewrite `new X<...>(` and `new (X as T)(` so the call pattern reads `new X(`, keeping every length."""
+    if "new" not in text:
+        return text
+    pos = 0
+    while True:
+        m = _NEW_TARGET.search(text, pos)
+        if m is None:
+            return text
+        pos = m.end()
+        if m.group(2):  # `new Name<...>(`
+            close = _close_of_type_args(text, m.start(2))
+            if close < 0 or not text[close + 1 : close + 1 + _NEW_SCAN_LIMIT].lstrip().startswith("("):
+                continue
+            text = _blank_span(text, m.start(2), close + 1)
+            pos = close + 1
+            continue
+        depth = 0  # `new (` ... `)`
+        end = -1
+        for i in range(m.start(3), min(len(text), m.start(3) + _NEW_SCAN_LIMIT)):
+            c = text[i]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end < 0 or not text[end + 1 : end + 1 + _NEW_SCAN_LIMIT].lstrip().startswith("("):
+            continue
+        inner = _CAST_INNER.match(text[m.start(3) + 1 : end])
+        if inner is None:
+            continue
+        keep_from = m.start(3) + 1 + inner.start(1)
+        keep_to = m.start(3) + 1 + inner.end(1)
+        text = _blank_span(_blank_span(text, m.start(3), keep_from), keep_to, end + 1)
+        pos = end + 1
+
+
+def _ts_calls_out_pre_shield(text: str) -> str:
+    """`_calls_out_pre_shield`: blank a type-position `readonly` and a for-of `of`, keeping every length.
+
+    Also reads a `new` constructor written with a quoted / union type-argument list or a cast (#10128, C3).
+    """
+    text = _js_calls_out_pre_shield(text)
+    text = _READONLY_TYPE.sub(lambda m: m.group(1) + " " * 8, text)
+    return _new_constructor_spellings(text)
+
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -59,17 +219,30 @@ DEFINITION: dict[str, Any] = {
     # Rationale: Uses '//' for line-level literature; multi-line literature
     # (/* */) is handled by the Section 2.3.C.3 Heuristic Pass.
     "lexical_family": "standard_block",
+    "scarcity_bounds_dialect": "javascript",
+    "temporal_verbs_dialect": "javascript",
     # import-graph precision: a BARE specifier (`ejs`, `redis`, `zod/mini`, `node:fs`)
     # names a package, resolved from node_modules or a workspace -- never the local
     # file that happens to share its name (express's test/acceptance/ejs.js, zod's
     # mini.ts fixture). network_risk_sensor.py resolves one only when its path, less
     # an `@/` / `~/` / `#` alias prefix, is the tail of a real file path.
     "bare_import_names_package": True,
+    "import_strip_quotes": True,  # #10124: `importScripts("a", "b")` captures the quoted argument list
+    # #8161 (X3): receiver types for the call resolver's `typed` step: parameters, locals, constructions and
+    # struct/class fields name `x`'s class in `x.m()` (core/receiver_types.py).
+    "calls_out_receiver_types": True,
+    # #10124: a leading `/// <reference path="x" />` directive names a file (read from the raw source).
+    "imports_follow_reference_directives": True,
     "rules": {
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {"branch": "outside_literals", "short_circuit": "outside_literals"},
         # Epic #3264: Explicitly declare the structural invocation paradigm
         # #3644: type-argument lists before `(` (`static_cast<int>(`, `new Array<T>()`).
-        "calls_out": CALLS_OUT_C_STYLE_GENERIC,
+        "calls_out": CALLS_OUT_TYPESCRIPT,
         # #3359 (contract C2): keywords and special forms, never calls
+        "_calls_out_pre_shield": _ts_calls_out_pre_shield,  # #10128
         "_calls_out_ignore": frozenset(
             {
                 "throw",  # #3645: a keyword here; a real function in go/matlab/haskell
@@ -88,8 +261,9 @@ DEFINITION: dict[str, Any] = {
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch (Control Flow / Branching)
         # EXCLUDES: Exceptions (throw). Includes control flow and logical short-circuits.
-        "branch": re.compile(r"\b(if|else|switch|case|default|for|while|do)\b|&&|\|\||\?|\?\?"),
-        # 2. args (Parameters / Coupling)
+        "branch": re.compile(r"\b(if|else|switch|case|default|for|while|do)\b|\?\?|\?"),
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments)
         # CRITICAL FIX: Added negative lookahead for control flow, and `[^=;{]*` to support TypeScript return types.
         # QUADRATIC BLOWUP FIX: the bare-identifier-before-arrow branch's
         # `[\w$]*` was unbounded. On a long line with no `=>` at all, the
@@ -161,7 +335,7 @@ DEFINITION: dict[str, Any] = {
             r"^[ \t]*(?:(?:public|private|protected|abstract|declare)[ \t]+){0,3}(constructor)[ \t\n]{0,50}(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))[ \t\n]{0,50};",
             re.M,
         ),
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Structural boundaries. EXCLUDES: Access modifiers (public/private) and Immutability (const).
         "structural_boundaries": re.compile(
             r"\b(var|return|break|continue|class|interface|type|enum|import|export|await|satisfies|using|namespace|module|implements|extends|declare|unknown|never|void)\b|=>"
@@ -262,11 +436,19 @@ DEFINITION: dict[str, Any] = {
             # second anchor. Match-set identical on the JS/TS corpus except a
             # start that sat on a blank line after `<>(,` + trailing blanked
             # text: it now starts on the declaration's own line.
-            r"(?:(?<=[^<>(,\s])|^(?:(?=[ \t]*[^ \t\n])|(?![ \t]*[^ \t\n])(?:(?<=[^ \t\n]\n)|\A)))[ \t\n]*(?<!\.\.\.)\b(?<!type )"
+            r"(?:(?<=[^<>(,\s])|^(?:(?=[ \t]*[^ \t\n])|(?![ \t]*[^ \t\n])(?:(?<=[^ \t\n]\n)|\A)))"
+            # #5503: `name = arrow` on the line after one ending in `,` is a default-valued
+            # parameter (or destructuring default), not an assignment statement.
+            r"(?!(?:(?<=,\n)|(?<=,\r\n))[ \t]*[\w$]+[ \t]*=[^=>])"
+            r"[ \t\n]*(?<!\.\.\.)\b(?<!type )"
             r"(?<!,\spublic\s)(?<!,\sprivate\s)(?<!,\sprotected\s)(?<!,\sreadonly\s)"
             r"(?<!,\spublic\sreadonly\s)(?<!,\sprivate\sreadonly\s)(?<!,\sprotected\sreadonly\s)"
             r"(?<!\(public\s)(?<!\(private\s)(?<!\(protected\s)(?<!\(readonly\s)"
             r"(?<!\(public\sreadonly\s)(?<!\(private\sreadonly\s)(?<!\(protected\sreadonly\s)"
+            # #5503: a `name: Type,` line (no `=`, parens or braces) is a parameter of a multi-line
+            # list, not a definition; its annotation run would otherwise swallow the following params
+            # up to a later default-value arrow and read the whole list as one function value.
+            r"(?![\w$]+\??[ \t]*:[^\n=(){}]*,[ \t]*\r?\n)"
             r"(\[[^\]]+\]|["
             + ID_START
             + r"$]["
@@ -328,19 +510,30 @@ DEFINITION: dict[str, Any] = {
             # member-signature return type. The type keywords (`void`,
             # `string`, ...) stay excluded: they are never valid bare arrow
             # bodies in JS/TS in either context.
-            r"(?=[ \t\n]*=[ \t\n]*(?:async\s*)?(?:<(?:[^<>]|<[^<>]*>)*>\s*)?(?:function(?:\s*\*)?\b|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)(?:[^=;{()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*=>[ \t\n]*(?:[{<]|\(|!|$|["
+            # #10128: in the `IDENT = arrow` shape a body may also open with `[` (`(e) => [e]`) or a backtick
+            # (`(e) => \`${f(e)}\``): a value, never a type (a type alias is not matched here). The `:` branch
+            # below keeps them out: `c: (x: T) => [A, B]` is a member signature's tuple return type.
+            r"(?=[ \t\n]*=[ \t\n]*(?:async\s*)?(?:<(?:[^<>]|<[^<>]*>)*>\s*)?(?:function(?:\s*\*)?\b|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)(?:[^=;{()]|\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))*=>[ \t\n]*(?:[{<\[`]|\(|!|$|["
             + ID_START
             + r"$]["
             + ID_CONTINUE
-            + r"$]*(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint)\b)[a-z_][\w$]*)|["
+            + r"$]*(?:\.["
             + ID_START
             + r"$]["
             + ID_CONTINUE
-            + r"$]*[ \t\n]*=>[ \t\n]*(?:[{<]|\(|!|$|["
+            + r"$]*){0,8}(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint)\b)[a-z_][\w$]*)|["
             + ID_START
             + r"$]["
             + ID_CONTINUE
-            + r"$]*(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint)\b)[a-z_][\w$]*)))|"
+            + r"$]*[ \t\n]*=>[ \t\n]*(?:[{<\[`]|\(|!|$|["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*(?:\.["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*){0,8}(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint)\b)[a-z_][\w$]*)))|"
             r"(?:^[ \t]*|(?<=[,{])[ \t\n]*)(\[[^\]]+\]|[#]?["
             + ID_START
             + r"$]["
@@ -349,7 +542,11 @@ DEFINITION: dict[str, Any] = {
             + ID_START
             + r"$]["
             + ID_CONTINUE
-            + r"$]*(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint|undefined|null)\b)[a-z_][\w$]*)|["
+            + r"$]*(?:\.["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*){0,8}(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint|undefined|null|readonly|keyof|unique)\b)[a-z_][\w$]*)|["
             + ID_START
             + r"$]["
             + ID_CONTINUE
@@ -357,7 +554,11 @@ DEFINITION: dict[str, Any] = {
             + ID_START
             + r"$]["
             + ID_CONTINUE
-            + r"$]*(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint|undefined|null)\b)[a-z_][\w$]*)))|"
+            + r"$]*(?:\.["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*){0,8}(?=[ \t\n]*\()|(?!(?:void|string|number|boolean|any|unknown|never|object|symbol|bigint|undefined|null|readonly|keyof|unique)\b)[a-z_][\w$]*)))|"
             # #1221: the trailing lookahead used to be just
             # `(?=[ \t\n]{0,50}(?:<...>)?[ \t\n]{0,50}\()` -- proof a
             # `(` follows, nothing more -- so any bare call statement
@@ -467,7 +668,7 @@ DEFINITION: dict[str, Any] = {
             # method/signature named `with` (`Array.prototype.with` ES2023,
             # Temporal's `.with()` -- ubiquitous in `.d.ts`) never has that space,
             # exactly the discriminator this group already relies on.
-            r"(?!(?:class|interface|enum|if|for|while|switch|new|typeof|jQuery|function|yield|await|void)\b|type\b(?![ \t\n]*\()|\$|(?:catch|return|throw|with)\b[ \t\n]+(?:\(|<))(\[[^\]]+\]|[#]?["
+            r"(?!(?:class|interface|enum|if|for|while|switch|new|typeof|function|yield|await|void)\b|type\b(?![ \t\n]*\()|catch\b[ \t]*\([^()]*\)[ \t]*\{|(?:catch|return|throw|with)\b[ \t\n]+(?:\(|<))(\[[^\]]+\]|[#]?["
             + ID_START
             + r"$]["
             + ID_CONTINUE
@@ -478,18 +679,17 @@ DEFINITION: dict[str, Any] = {
             # because the `^[ \t]*` anchor enforces it must be the start of a line. We cannot
             # easily fix this without massive ReDoS or losing precision.
             # Mid-statement function values cannot be reliably matched without a full AST.
-            # BUG FIX (epic #1261 / issue #1630): the zero-prefix branch's
-            # parameter-list terminator used a FLAT `\([^)]*\)` character class,
-            # which cannot represent even one level of nested parens. Any
-            # callback-typed parameter (`onDisconnect: () => void`, `handler:
-            # (...args: any[]) => void`) has an inner `()`, so the class stopped
-            # at the first inner `)`, the terminator lookahead then failed to find
-            # its `{`/`;`/`:` anchor, and the WHOLE signature -- constructor or
-            # method -- silently stopped matching (regex-level non-match, not just a
-            # misrecord). Replaced with the bounded one-level-nesting form
-            # `\((?:[^()]|\([^()]*\))*\)` -- same Rule 11 shape the generic
-            # step-over already uses (`(?:[^<>]|<[^<>]*>)*`), linear because the
-            # two alternatives never match overlapping text.
+            # BUG FIX (issue #1630): the parameter list below used to be closed
+            # by a flat `\([^)]*\)`, which stops at the FIRST `)`. A
+            # callback-typed parameter (`onDone: () => void`, `handler:
+            # (...args: any[]) => void`) carries its own `(...)`, so that
+            # inner `)` ended the list early, the terminator lookahead never
+            # found its `{`/`;`, and the whole constructor or method went
+            # unmatched. The list now allows nested parens:
+            # `\((?:[^()]|\( ... \))*\)`. It stays linear because the two
+            # alternatives cannot overlap: `[^()]` never takes a paren and the
+            # nested group must start with one, so each character can only be
+            # consumed one way and no backtracking blow-up is possible (Rule 11).
             # BUG FIX (issue #1838, R1): one level of nesting still wasn't
             # enough -- a callback-typed parameter can itself contain a
             # parenthesized sub-expression (nesting depth 2 from the outer
@@ -552,7 +752,14 @@ DEFINITION: dict[str, Any] = {
             # `:Type;` / `{` terminator below keeps a bare generic call
             # statement (`useCallback<() => void>(cb);`) from matching.
             # #2539: same conditional `with` exclusion as Branch A -- see its comment.
-            r"(?:^[ \t]*|(?<=[,{])[ \t\n]*)(?!(?:class|interface|enum|if|for|while|switch|new|typeof|jQuery|function|yield|await|void|constructor)\b|type\b(?![ \t\n]*\()|\$|(?:catch|return|throw|with)\b[ \t\n]+(?:\(|<))(\[[^\]]+\]|[#]?["
+            # #5503: a line right after one ending in `?` or `:` is a ternary branch
+            # (`cond ?\n  f(a)\n  : g(b);`), not a definition: the `:Type;` terminator
+            # below would read the alternate as a return type. Fixed-width lookbehinds.
+            # A comment line between the `?` and the call is blanked to spaces, so a
+            # blank line indented by 4..40 columns is skipped too (still fixed-width).
+            r"(?:^(?<![?:]\n)(?<![?:]\r\n)"
+            + "".join(rf"(?<![?:]\n[ ]{{{n}}}\n)" for n in range(4, 41, 4))
+            + r"[ \t]*|(?<=[,{])[ \t\n]*)(?!(?:class|interface|enum|if|for|while|switch|new|typeof|function|yield|await|void|constructor)\b|type\b(?![ \t\n]*\()|catch\b[ \t]*\([^()]*\)[ \t]*\{|(?:catch|return|throw|with)\b[ \t\n]+(?:\(|<))(\[[^\]]+\]|[#]?["
             + ID_START
             + r"$]["
             + ID_CONTINUE
@@ -604,11 +811,21 @@ DEFINITION: dict[str, Any] = {
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming / Validation)
+        # 6. safety (Defensive Checks: assert/try/guards, validation)
+        # #11121: `assert(` / `console.assert(` is the runtime guard, safety's (test contract C1); `function assert(` declares one.
+        # #11123: a region is the KEYWORD before its block or the `.catch(` handler (javascript's shape, #9930), and `is` /
+        # `asserts` is a type predicate only in return-type position (`): x is T`), not a word in prose.
         "safety": re.compile(
-            r"\b(try|catch|finally|satisfies|Object\.freeze|z\.(?:string|object|parse)|v\.(?:string|parse))\b|\?\?|\?\.|\b(?:is|asserts)\s+\w+\b"
+            r"(?<![.$\w])(?:try|finally)(?=[ \t\r\n]{0,40}\{)"
+            r"|(?<![.$\w])catch(?=[ \t\r\n]{0,40}(?:\([^()]{0,120}\)[ \t\r\n]{0,40})?\{)"
+            r"|\.catch(?=[ \t\r\n]{0,40}(?:<[^<>()\n]{0,80}>)?\()"
+            r"|\b(?:satisfies|Object\.freeze|z\.(?:string|object|parse)|v\.(?:string|parse))\b"
+            r"|\b(?:Array\.isArray|Number\.(?:isFinite|isNaN|isInteger|isSafeInteger)|Object\.hasOwn)\b|\?\?|\?\.(?!\d)"
+            r"|(?:\)[ \t\r\n]{0,20}:|=>)[ \t\r\n]{0,20}"
+            r"(?:asserts[ \t]{1,20}[A-Za-z_$][\w$]{0,60}(?:[ \t]{1,20}is\b)?|[A-Za-z_$][\w$]{0,60}[ \t]{1,20}is\b)"
+            r"|\bassert(?<!function assert)(?:<[^<>()\n]{0,80}>)?[ \t]*\(" + _TS_NOT_DECL
         ),
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
+        # 7. safety_bypasses (Unsafe Constructs: sprintf/strcpy/void*/any, unchecked casts)
         # Force unwrapping, any, and linter bypasses.
         "safety_bypasses": re.compile(
             r"\b(any)\b|as\s+any|!\s*[;,\n)\]\.]|!\.|@ts-ignore|@ts-expect-error|@ts-nocheck|eslint-disable|as\s+unknown\s+as|<any>"
@@ -617,15 +834,23 @@ DEFINITION: dict[str, Any] = {
         # Process killers and catastrophic vulnerabilities. EXCLUDES TODO (debt) and console.log (print).
         # #2878 contract C2: innerHTML/outerHTML count as the assignment sink, not a read or a
         # method named innerHTML; `debugger` is the statement, not `'./debugger'`; C5 alert is output.
+        # #12170: the javascript rule.
         "high_risk_execution": re.compile(
-            r"\b(?:eval|document\.write(?:ln)?|dangerouslySetInnerHTML|process\.(?:exit|abort)|execSync|new\s+Function)\b|\.(?:innerHTML|outerHTML)\s*\+?=(?!=)|(?:^|[;{}])[ \t]*debugger\b",
+            _JS_RISK,
             re.M,
         ),
         # 9. io (I/O & Network Boundaries)
+        # #8868: same operative-form rule as javascript (bare `path`/`http`/`sql`/`database` are everyday words)
         "io": re.compile(
-            r"\b(fetch|axios|http|https|fs|path|database|sql|localStorage|sessionStorage|indexedDB|document\.cookie|XMLHttpRequest|child_process|fs/promises)\b"
+            # #2841 contract C1; #8863 (family validity): operative forms only. `path.join` / `path.dirname` are string
+            # arithmetic, not I/O (the oracle never counts them), and a bare `fs` word matched property and parameter
+            # names. The facilities fire as a call or member access; the bare node-fs read/write names fire as calls.
+            r"(?<![\w$])(?:fetch\s*\(|fs\.|axios\b|XMLHttpRequest\b|(?:localStorage|sessionStorage)\.|indexedDB\.|document\.cookie\b|child_process\b)"
+            r"|\bhttps?\.(?:get|request|createServer|Agent|globalAgent)\b"
+            r"|\brequire\(\s*['\"](?:https?|net|dgram|dns|tls|fs)['\"]\s*\)"
+            r"|(?<!function )\b(?:readFile|writeFile|createReadStream|createWriteStream)(?:Sync)?\s*\("
         ),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Captures explicit exports and public visibility.
         # BUG FIX #2730 (api contract): a bare `\bexport|public|module.exports|exports.\b` counted the
         # access modifier ANYWHERE in the code stream -- inside a string
@@ -648,9 +873,11 @@ DEFINITION: dict[str, Any] = {
             r"|\bpublic[ \t\n]+(?:(?:static|readonly|abstract|override|async)[ \t\n]+){0,4}"
             r"(?:get\b|set\b|[" + ID_START + r"$#][" + ID_CONTINUE + r"$]*[ \t\n]*[(:?<=;,])"
             r"|@(Controller|Resolver|Get|Post|Put|Delete)\b"
+            # #4108 probe: an Express/Koa/Fastify route registration declares an endpoint without `export`.
+            r"|\b(?:app|router|server|api|fastify)\.(?:get|post|put|patch|delete|all)[ \t]*\([ \t]*[`'\"/]"
         ),
         # 11. flux (State Mutation)
-        # Mutation of state. EXCLUDES const (freeze_hits).
+        # Mutation of state. EXCLUDES const (Immutability).
         # BUG FIX: `.current =`, `.set(`, `.delete(`, and `.add(` shared a
         # trailing `\b` with word-ending siblings (push/pop/...), but all
         # four end in `(` or `=` (non-word) -- `\b` right after can only
@@ -669,23 +896,34 @@ DEFINITION: dict[str, Any] = {
             # string literal is not an increment).
             # Same shape as javascript: `let`/`var`/`const` declare, a bare `this.` reads,
             # `=` directly followed by `{`/quote is a TSX attribute.
-            r"(?:^|[;{})])[ \t]*["
-            + ID_START
-            + r"$]["
-            + ID_CONTINUE
-            + r"$]*(?:\.["
-            + ID_START
-            + r"$]["
-            + ID_CONTINUE
-            + r"$]*|\?\.["
-            + ID_START
-            + r"$]["
-            + ID_CONTINUE
-            + r"$]*|\[[^\]\n]{0,80}\])*"
-            r"[ \t]*(?:[-+*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=(?![=>{\"'`])(?![^\n(]{0,300},[ \t]*$)"
+            # #11125: statement starts also cover `else x =`, `case A: x =`, `for (i =`, `!(x =` and the
+            # comma after `i++,`. The lvalue may be headed by a cast or a call: `(x as T).y =`, `get(k).y =`.
+            # Each keyword branch leads with its literal (`else(?<=\belse)`, not `\belse`) so the regex engine
+            # skips it on the first character: with `\b` first this rule pushed checker.ts past CI's 60 s fuse.
+            r"(?:(?:^|[;{})])|else(?<=\belse)(?=[ \t])|default:(?<=\bdefault:)|case(?<=\bcase)[ \t][^\n:?]{1,80}:|for(?<=\bfor)[ \t]?\(|!\("
+            r"|,(?<=\+\+,)|,(?<=--,))[ \t]*"
+            + _LVALUE
+            + r"[ \t]*(?:[-+*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=(?![=>{\"'`])(?![^\n(]{0,300},[ \t]*$)"
             r"|[\w)\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[A-Za-z_$(]"
-            r"|\bsetState\s*\("
-            r"|\.(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin|set|delete|add|clear)\s*\(",
+            # #11125: writes in expression position. A spaced compound assignment is never a declaration
+            # or a default (the space keeps regex literals `/[^=]+=/` out); a plain `=` counts after
+            # `return`, `=>` (not a function type's default), `|| (` / `&& (` / `?? (` and `if (` / `while (`.
+            r"|(?<=[\w$)\]][ \t])(?:\*\*|<<|>>>?|&&|\|\||\?\?|[-+*/%&|^])=(?!=)"
+            r"|(?:\breturn[ \t]|=>(?![ \t]*(?:void|boolean|string|number|any|unknown|never|object)\b)(?=[ \t]*[a-z_$])"
+            r"|(?:\|\||&&|\?\?)[ \t]*\(|\b(?:if|while)[ \t]*\((?:[ \t]*\()?)"
+            r"[ \t]*[" + ID_START + r"$][" + ID_CONTINUE + r"$]*"
+            r"(?:\??\.[" + ID_START + r"$][" + ID_CONTINUE + r"$]*|\[[^\]\n]{0,80}\])*"
+            r"[ \t]*=(?![=>])"
+            # #11125: the second write of a chain (`a = b = c`): a target between two `=`.
+            r"|(?<==[ \t])(?<![=!<>]=[ \t])" + _LVALUE + r"[ \t]*=(?![=>])"
+            # `delete obj.k` / `delete obj[k]` / `delete (x as any).k`
+            r"|delete(?<=\bdelete)[ \t]+(?:\([^()\n]{1,120}\)|" + _NAME + r")(?=!?(?:\??\.|\[))"
+            # #9843: a destructuring swap `[a, b] = [b, a]` writes both names
+            r"|(?:^|[;{})])[ \t]*\[[^\]\n]{0,80}\][ \t]*=(?![=>])"
+            r"|\bsetState[ \t]*\("
+            # Owner ruling 2026-12-02 (Q4): the DOM Node child-list mutators are writes too, as in javascript.
+            r"|\.(?:push|pop|shift|unshift|splice|sort|reverse|fill|copyWithin|set|delete|add|clear"
+            r"|removeChild|replaceChild|appendChild|insertBefore)[ \t]*\(",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
@@ -693,7 +931,11 @@ DEFINITION: dict[str, Any] = {
         # is `standard_block` (both `//` and `/* */` are real comment
         # styles), but this only ever checked `//` -- a block-commented-out
         # function/class (`/* function foo() {} */`) was invisible.
-        "dead_code": re.compile(r"(?://|/\*)[ \t]*(?:if|for|while|function|class|return|export|import)\b"),
+        "dead_code": re.compile(
+            commented_keyword_statement("function|class|return|export|import", paren_keywords="if|for|while")
+            + r"|"
+            + COMMENTED_STATEMENT_C_FAMILY
+        ),
         # 13. doc (Structured Documentation)
         # BUG FIX #2672: `/**` and the JSDoc/TSDoc tags (`@param`,
         # `@return`, ...) were independent alternatives, so one doc block
@@ -702,28 +944,56 @@ DEFINITION: dict[str, Any] = {
         # tags stay last so a tag outside any doc block still counts. No
         # corpus movement -- the rosetta corpus only plants one of
         # {marker, tag} for this language.
+        # Banner guard: `/****` (2+ extra stars) and one-line `/*** title ***/` boxes are not
+        # doc blocks, but a `/***` + newline docblock (Magento style) is. `(?<!/)///(?!/)`
+        # likewise drops `////` dividers. Same guard as c/cpp.
         "doc": re.compile(
-            r"/\*\*[\s\S]{0,15000}?\*/|@param|@return|@throws|@deprecated|@typedef|@type|@template|@callback"
+            r"/\*\*(?!\*\*|\*[^\n]{0,200}\*\*/)[\s\S]{0,15000}?\*/|@param|@return|@throws|@deprecated|@typedef|@type|@template|@callback"
         ),
         # 14. test (Testing & Assertions)
-        # CRITICAL FIX: Negative lookbehind (?<!\.) prevents matching 'regex.test()' as an assertion.
+        # #11121: the JavaScript rule's forms (#9936: `describe` / `it` / `test` and the `x` spellings with any modifiers
+        # chained, opened by `(` or the tagged `.each` table; the `assert.x(` chain; `cy.`). The bare `assert(` is safety's (C1).
+        # A hook, `expect` or declaration word counts only as a root call: `re.test(`, `global.afterEach` and a method header
+        # (`async expect(p: P): Promise<R> {`) are none of them. `vi.` is vitest's object.
         "test": re.compile(
-            r"\b(?:describe|expect|beforeEach|afterEach|jest|vitest|playwright)\s*\(|(?<!\.)\b(?:it|test|assert)\s*\("
+            r"\b(?=[abcdeijptvx])(?:"  # every form opens a word with one of these: skip other positions cheaply
+            # #12198: a runner control (`jest.setTimeout(`, `vi.useFakeTimers(`) is not a site; a member call of `jest` / `vi` is one
+            # site with the rest of its statement (javascript's forms)
+            r"jest\b(?!\." + _JS_RUNNER_CONTROL + r")" + _JS_CHAIN_REST + r"|vitest\b|(?<![.\w$])cy\."
+            r"|(?<![.\w$])vi(?=\.[\w$])(?!\."
+            + _JS_RUNNER_CONTROL
+            + r")"
+            + _JS_CHAIN_REST
+            + r"|(?<![.\w$])"
+            + _TS_NOT_MEMBER
+            + r"(?:beforeEach|afterEach|beforeAll|afterAll|expect|playwright)[ \t]*\("
+            + _TS_NOT_DECL
+            + r"|(?<![.\w$])"
+            + _TS_NOT_MEMBER
+            + r"(?:x?describe|x?it|x?test)(?:\.(?:only|skip|todo|each|concurrent|sequential|shuffle|failing|fails"
+            r"|(?:runIf|skipIf|todoIf)\([^()\n]*\)))*[ \t]*(?:`|\(" + _TS_NOT_DECL + r")"
+            r"|(?<![.\w$])expect\.|(?<![.\w$])assert[ \t]*\.)|" + _JS_TEST_DOUBLES
         ),
         # --- PHASE 3: SPECIALIZED SENSORS (Architecture & Hidden Complexity) ---
         # 15. concurrency (Asynchronous Execution)
-        "concurrency": re.compile(
-            r"\b(async|await|Promise|requestAnimationFrame|setImmediate|setTimeout|setInterval|Worker|postMessage|Observable|Subject|Subscription)\b"
-        ),
+        "concurrency": re.compile(_JS_CONCURRENCY),
         # 16. ui_framework (UI / View Components)
+        # #8011: a capitalised `<Foo` is JSX only with an attribute, a self-close or a closing tag;
+        # `<Foo>expr` alone is an old-style type assertion (`<NamedTypeNode>factory.create()`).
         "ui_framework": re.compile(
             # #2898: `<[A-Z]\w+` also matched generic type arguments (Array<Foo>,
             # <ModifierLike>). A generic always follows an identifier; a JSX element
             # never does -- the not-word lookbehind separates them.
-            r'(?<!\w)<[A-Z]\w+|className=|use(?:State|Effect|Context|Reducer|Ref|Memo|Callback|Transition|Id)|props\.|this\.state|@Component|@Injectable|document\.(?:getElementById|querySelector)|["\']use\s+(?:client|server)["\']'
+            r'(?<!\w)<[A-Z][\w.]*(?=\s+[\w-]+\s*=|\s*/>)|</[A-Z][\w.]*\s*>|className=|use(?:State|Effect|Context|Reducer|Ref|Memo|Callback|Transition|Id)|props\.|this\.state|@Component|@Injectable|document\.(?:getElementById|querySelector)|["\']use\s+(?:client|server)["\']'
         ),
         # 17. closures (Closures / Anonymous Functions)
-        "closures": re.compile(r"=>[ \t]*\{|\(\)[ \t]*=>|function\s*\([^)]*\)[ \t]*\{"),
+        # #8863: anonymous callables only -- every value arrow (single-parameter and expression-bodied too) and anonymous
+        # `function (`. A type-level `(a: A) => B` follows `:` `|` `&` `?` `<` and is skipped, as is the unit's own
+        # leading arrow (`(?!\A)`): the function being measured is not a closure inside itself.
+        "closures": re.compile(
+            r"(?!\A)(?:(?<![:|&?<]\s)(?<![:|&?<])\((?:[^()]|\([^()]*\))*\)|(?<![\w$.)])[\w$]+)[ \t]*=>"
+            r"|(?!\A)\bfunction\s*\*?\s*\("
+        ),
         # 18. globals (Global / Shared State)
         "globals": re.compile(
             # #2858 contract corollary 3: `self` and `global` are everyday
@@ -733,45 +1003,67 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:window|document|navigator|globalThis)\.(?=[\w$])|\bprocess\.env\b|\bimport\.meta\.env\b"
         ),
         # 19. decorators (Decorators / Annotations)
-        "decorators": re.compile(r"@\w+(?:\([^)]*\))?"),
+        # #8863: a decorator opens a statement, a parameter or an argument list; `@` inside a word, a template literal or
+        # a doc tag is not one. `@${` is a template literal's placeholder after a `}` (`__@${a}@${b}`), never a decorator.
+        "decorators": re.compile(r"(?:^|[(,;{}])[ \t]*@(?!\$\{)[A-Za-z_$][\w$.]*(?:\([^)]*\))?", re.M),
         # 20. generics (Generics / Type Parameters)
         "generics": re.compile(
-            r"<\s*[A-Z][^>]*>|\b(?:keyof|infer|extends|Omit|Pick|Partial|Record|Required|Awaited|ReturnType|Parameters|NonNullable)\b"
+            # #8010: bare `extends` (class/interface heritage) is not generic; only a conditional type
+            # (`T extends U ? X : Y`) counts here. Constraints (`<T extends U>`) match the `<...>` branch.
+            # #11123: a list opening on a built-in type (`Promise<string>`) or a namespace (`<vscode.Task>`) is glued to its name
+            r"(?<=[\w$])<(?:(?:string|number|boolean|void|any|unknown|never|object|symbol|bigint|null|undefined"
+            r"|[iu](?:8|16|32|64)|[iu]size|f32|f64)\b[ \t]*+(?:[>,\[]|[|&](?![|&]))|(?:[a-z]\w*+\.)++[A-Z]"
+            # #11123: a list opening on an object or tuple type, `typeof`, `this[..]` or a `__Name`
+            r"|\{|\[|typeof\b|this\[|_\w*+[>,])|"
+            # #11123: a `<` not glued to a name opens a list only before `(` (a generic arrow or signature); before
+            # anything else `<Foo>x` is a cast (explicit_casts' construct)
+            r"(?<=[\w$])<\s*[A-Z][^>]{0,500}+>|"
+            r"<(?=\s*[A-Z](?:=>|[^<>=]|=(?!>)|<(?:=>|[^<>=]|=(?!>)){0,200}+>){0,300}+>[ \t]*\()|"
+            # #12132: `keyof` derives a type without a list, and a utility name counts only with its `<`: one hit, not two.
+            r"\bextends\b(?=[^\n;{]*\?)|\binfer\b"
+            r"|\b(?:Omit|Pick|Partial|Record|Required|Awaited|ReturnType|Parameters|NonNullable)<"
         ),
         # 21. comprehensions (Iterators / Comprehensions)
         "comprehensions": re.compile(r"\.(?:map|filter|reduce|flatMap|some|every|find|forEach|groupBy)\s*\("),
         # 22. scientific (Numerical / Compute Libraries)
-        "scientific": re.compile(r"\b(Math\.|tf\.|THREE\.|d3\.|gl-matrix|random)\b"),
-        # 23. heat_triggers (Metaprogramming & Reflection)
+        # #12195: `Math.` shares javascript's `JS_MATH_CALL` (its utilities are sites in no language, ruling 2026-12-28).
+        "scientific": re.compile(JS_MATH_CALL + r"|\b(tf\.|THREE\.|d3\.|gl-matrix|random)\b"),
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto)
         # BUG FIX: `.bind(`, `.call(`, `.apply(` shared a trailing `\b`
         # with word-ending siblings, but end in a literal `(` -- broke
         # on the truly-empty-argument call form (`foo.bind()`), where
         # the next char after `(` is `)`, not a word char. Already
         # self-delimited by their leading `.`; pulled out of the group.
-        "reflection_metaprogramming": re.compile(
-            r"\b(?:arguments\.|prototype|__proto__|Object\.assign|Reflect|Proxy|Object\.defineProperty)\b"
-            r"|\.bind\(|\.call\(|\.apply\("
-        ),
+        # #12170: the javascript rule.
+        "reflection_metaprogramming": re.compile(_JS_REFLECTION),
+        # hardware_bridge / cryptography (#4108): typescript imports the same packages as its
+        # javascript superset (`import * as crypto from 'crypto'`); the rules were never wired here.
+        "hardware_bridge": JS_HARDWARE_BRIDGE,
+        "cryptography": JS_CRYPTOGRAPHY,
         # --- AI & LLM SDK SENSORS (GLOBAL_, see #322) ---
-        "llm_api": GLOBAL_LLM_API,
-        "llm_orchestrator": GLOBAL_LLM_ORCHESTRATOR,
-        "llm_vector_store": GLOBAL_LLM_VECTOR_STORE,
-        "ml_traditional": GLOBAL_ML_TRADITIONAL,
-        "dl_frameworks": GLOBAL_DL_FRAMEWORKS,
+        "llm_api": JS_LLM_API,
+        "llm_orchestrator": JS_LLM_ORCHESTRATOR,
+        "llm_vector_store": JS_LLM_VECTOR_STORE,
+        "ml_traditional": None,  # stated absence: no js/ts scikit-learn (#4251)
+        "dl_frameworks": JS_DL_FRAMEWORKS,
         # 24. import (Dependency Inclusions)
         "import": re.compile(
             # #2875: bounded lazy scan (see javascript); no crucible change.
-            r"\b(?:import(?:\s+type)?|export(?:\s+type)?)\b[^;]{0,2000}?\bfrom\b|\brequire\s*\(|\bimport\s*\(",
+            # #3641: side-effect `import "x";` is its own statement (see javascript).
+            r"(?<![^\n;{}])[ \t]*import\b[ \t\n]{0,200}['\"][^'\"\s]+['\"]"
+            r"|\b(?:import(?:\s+type)?|export(?:\s+type)?)\b"
+            r"(?:(?!\n[ \t]{0,200}import[ \t]{0,200}['\"])[^;]){0,2000}?\bfrom\b"
+            r"|\brequire\s*\(|\bimport\s*\(",
             re.M,
         ),
         "_dependency_capture": re.compile(
             # =====================================================================
             # [ FUTURE LLM CONTEXT: THE DYNAMIC EXECUTION SHIFT (TYPESCRIPT) ]
-            # PURPOSE: Extracts external dependencies for the Network Graph and Supply Chain Firewall.
+            # PURPOSE: Extracts external dependencies for the Network Graph and Import Policy Gate.
             #
             # HISTORICAL BUG: Originally, this regex was anchored to the start of the
             # line `^[ \t]*`. While this perfectly prevented the engine from hallucinating
-            # commented-out imports (`// import { x }`), it completely blinded the firewall
+            # commented-out imports (`// import { x }`), it completely blinded the import policy gate
             # to dynamic/inline execution. If an attacker tucked an import inside a function
             # (e.g., `const payload = require('malware')` or `await import('trojan')`),
             # it sailed right past the sensors.
@@ -790,8 +1082,42 @@ DEFINITION: dict[str, Any] = {
             # polyfill imports) have no `from` keyword and no parens at
             # all -- neither of the two alternatives above matched them.
             # Added a third alternative for bare `import "path";`.
+            #
+            # #3641: that alternative is read only at a statement position (line start, or after
+            # `;` `{` `}`): unanchored it read `, ` out of `['import', 'export']`. The scan to
+            # `from` neither starts on a side-effect import nor crosses a line that opens one
+            # (semicolon-free code lost it). A constant template, `import(`x`)` / `require(`x`)`
+            # (no `${`, closed by `)` or `,`), is a static specifier too.
             # =====================================================================
-            r"\b(?:import(?:[ \t\n]+type)?|export(?:[ \t\n]+type)?)\b[^;]*?\bfrom[ \t\n]*['\"]([^'\"]+)['\"]|\b(?:require|import)[ \t\n]*\([ \t\n]*['\"]([^'\"]+)['\"]|\bimport[ \t\n]*['\"]([^'\"]+)['\"]",
+            r"\b(?<![$#.])(?:import(?![ \t\n]{0,200}['\"])(?:[ \t\n]+type)?|export(?:[ \t\n]+type)?)\b"
+            r"(?:(?!\n[ \t]{0,200}import[ \t]{0,200}['\"])[^;])*?\bfrom[ \t\n]*['\"]([^'\"]+)['\"]"
+            r"|\b" + _LOADER_CALL + r"[ \t\n]*\(" + _ARG_GAP + r"[ \t\n]*['\"]([^'\"]+)['\"]"
+            r"|(?<![^\n;{}])[ \t]*import\b[ \t\n]{0,200}['\"]([^'\"\s]+)['\"]"
+            r"|\b" + _LOADER_CALL + r"[ \t\n]{0,200}\(" + _ARG_GAP + r"[ \t\n]{0,200}`([^`$\s]+)`[ \t\n]{0,200}[,)]"
+            # #10124: the test framework's loaders read a file at run time: `jest.requireActual('./m')`,
+            # `jest.requireMock`, `vi.importActual`, `vi.importMock`, `vi.requireActual`. (`jest.mock` only names one.)
+            r"|(?<![\w$#.])" + _TEST_LOADER + r"[ \t\n]{0,200}\(" + _ARG_GAP + r"[ \t\n]{0,200}['\"]([^'\"]+)['\"]"
+            # #10124: a worker is a file load with no import keyword: `new Worker(new URL('./w.js', import.meta.url))`
+            # (and SharedWorker), and `importScripts('./w.js')` inside one. A bare specifier is read as written.
+            r"|\bnew[ \t\n]+(?:Shared)?Worker[ \t\n]*\([ \t\n]*new[ \t\n]+URL[ \t\n]*\("
+            + _ARG_GAP
+            + r"[ \t\n]*['\"]([^'\"]+)['\"][ \t\n]*,[ \t\n]*import\.meta\.url"
+            r"|(?<![\w$#.])(?:(?:self|globalThis)\.)?importScripts[ \t\n]*\("
+            + _ARG_GAP
+            + r"[ \t\n]*((?:'[^'\n]{1,500}'|\"[^\"\n]{1,500}\")(?:[ \t\n]{0,50},[ \t\n]{0,50}(?:'[^'\n]{1,500}'|\"[^\"\n]{1,500}\")){0,50})"
+            # #10124: `createRequire(import.meta.url)('./x')`, the immediate call, is a require load.
+            r"|(?<![\w$#.])createRequire[ \t\n]*\((?:[^()\n]|\([^()\n]{0,200}\)){0,300}\)[ \t\n]*\("
+            + _ARG_GAP
+            + r"[ \t\n]*['\"]([^'\"]+)['\"]"
+            # #10124: the same loaders and `require` with type arguments. The specifier is read in a lookahead,
+            # so an `import("./t")` inside the type arguments is still found.
+            r"|(?<![\w$#.])(?:require|"
+            + _TEST_LOADER
+            + r")(?="
+            + _TYPE_ARGS
+            + r"[ \t\n]{0,50}\("
+            + _ARG_GAP
+            + r"[ \t\n]{0,200}['\"]([^'\"\n]{1,500})['\"])",
             re.M,
         ),
         "_named_token_capture": re.compile(
@@ -801,7 +1127,7 @@ DEFINITION: dict[str, Any] = {
         # 25. ownership (Authorship Metadata)
         # #2882 contract: C1 colon-less `Created by` matched vscode's prose eleven times; `author: T;` interface fields are not tags
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -826,7 +1152,12 @@ DEFINITION: dict[str, Any] = {
         # on/once/off matched prose and identifiers.
         "events": re.compile(r"\.(?:emit|on|once|off)\s*\(|\b(dispatchEvent|EventEmitter|EventTarget)\b"),
         # 33. dependency_injection (Dependency Injection / IoC)
-        "dependency_injection": re.compile(r"\b(Inject|Injectable|Container|resolve|register|tsyringe|inversify)\b"),
+        "dependency_injection": re.compile(
+            # #10697: an injection annotation, a DI library name, or a call on a container receiver. Bare `resolve` /
+            # `register` / `Container` are ordinary words (Promise resolvers, path.resolve, serviceWorker.register).
+            r"@\s*Inject(?:able)?\b|\b(?:inversify|tsyringe)\b|\bnew\s+Container\s*\("
+            r"|\b\w*[Cc]ontainer\s*\.\s*(?:register|resolve|bind|rebind|load)\w{0,20}\s*\("
+        ),
         # 34. macros
         "macros": None,  # TypeScript uses transformer plugins/pre-processors, not standard inline macros.
         # 35. pointers
@@ -835,40 +1166,56 @@ DEFINITION: dict[str, Any] = {
         # #2898: `new <AnyCapitalized>` counted every object construction (new Error,
         # new Promise). The registry reads memory_alloc as UNMANAGED allocation only
         # (java/kotlin/scala/dart precedent: Arena/memScoped/ffi.Allocator, honest 0s).
-        "memory_alloc": re.compile(
-            r"\bnew\s+(?:ArrayBuffer|SharedArrayBuffer|WebAssembly\.Memory)\b|\bBuffer\.alloc(?:Unsafe(?:Slow)?)?\s*\("
-        ),
+        "memory_alloc": re.compile(_JS_MEMORY_ALLOC),
         # 37. inline_asm
         "inline_asm": None,
         # --- PHASE 5: RESOURCE MANAGEMENT & STABILITY ---
         # 38. telemetry (Structured Logging / Telemetry)
-        "telemetry": re.compile(
-            r"\b(logger|winston|pino|morgan|datadog|prometheus|newrelic|sentry)\.(?:info|error|warn|debug|trace|log)\b"
-        ),
+        "telemetry": re.compile(_JS_TELEMETRY),
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs)
         "debug_prints": re.compile(r"\bconsole\.(?:log|warn|error|dir|trace|info|table|time)\b"),
         # # 40. explicit_casts (Explicit Type Casting)
-        "explicit_casts": re.compile(r"\bas\s+[A-Z]\w*|<\s*[A-Z]\w*\s*>\s*[a-zA-Z_]"),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
-        "panics_and_aborts": re.compile(r"\b(throw|fatalError|abort|process\.exit)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
-        "thread_sleeps": re.compile(r"\b(sleep|delay|setTimeout|setInterval|Atomics\.wait)\b"),
-        # 43. bitwise_ops (Bitwise Operations)
-        "bitwise_ops": re.compile(r"<<|>>|\^|~"),
-        # 44. sync_locks (Resource Management & Stability)
-        "sync_locks": re.compile(
-            r"\b(mutex|lock|synchronized|Semaphore|Atomics\.lock|Atomics\.wait)\b",
-            re.I,
+        "explicit_casts": re.compile(
+            # #9458: `* as X` and a brace alias (`{ A as B }`, `export { X as Y }`) rename a binding, not a value.
+            # #9459: `<T>` before `extends` / `implements` / ... closes a type-argument list, not a `<T>value` cast.
+            r"(?<!\*\s)\bas\s+[A-Z]\w*(?!\w*(?:\s*,\s*[\w$]+(?:\s+as\s+[\w$]+)?)*\s*,?\s*\}\s*(?:from\b|;|$))"
+            r"|<\s*[A-Z]\w*\s*>\s*(?!(?:extends|implements|in|is|as|keyof|infer|satisfies|instanceof)\b)[a-zA-Z_]"
+            # #11123: a conversion call is a cast too, the same calls JavaScript counts
+            r"|" + _JS_CONVERSION_CALL,
+            re.M,
         ),
-        # 45. immutability_locks (Immutability Constraints)
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort)
+        "panics_and_aborts": re.compile(r"\b(throw|fatalError|abort|process\.exit)\b"),
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
+        # #8863: a call -- `delay` is also a parameter, a getter and a property name.
+        "thread_sleeps": re.compile(
+            r"(?<!get )(?<!set )(?<!function )\b(?:sleep|delay|setTimeout|setInterval|setImmediate)\s*\(|\bAtomics\.wait(?:Async)?\s*\("
+        ),
+        # 43. bitwise_ops (Bitwise Operations)
+        # #8866: a ">>" closing a generic list is not a shift
+        # #8863: `&` / `|` (and `&=` / `|=`) between value operands -- a type-level `A | B` / `A & B` is not a bitwise
+        # operator: `null` / `undefined` / primitive-type operands and two bare PascalCase names (a union of types) are skipped.
+        "bitwise_ops": re.compile(
+            r"<<|(?:(?<=[\s)\]])>>|(?<=\w)>>(?=\w))|\^|~"
+            # `[A-Z](?=\w*[a-z])\w*+`: a PascalCase word read once, not split at each lower-case letter (#3641)
+            r"|(?:(?<![\w.$])(?!(?:[A-Z](?=\w*[a-z])\w*+|[A-Z])[ \t]+[&|][ \t]+(?:[A-Z](?=\w*[a-z])\w*+|[A-Z])(?![\w.(]))[\w$.]+|[)\]])[ \t]+[&|]=?"
+            r"(?=[ \t]+(?!(?:null|undefined|void|never|unknown|any|string|number|boolean|object|bigint|symbol|true|false)\b)[\w(~!$])"
+        ),
+        # 44. sync_locks (Resource Management & Stability)
+        "sync_locks": re.compile(_JS_SYNC_CALLS),
+        # 45. immutability_locks (Immutability (const/readonly/final))
         "immutability_locks": re.compile(
             r"\breadonly\b|\bObject\.(?:freeze|seal)\b|\bas[ \t]+const\b"
         ),  # #2772 C1: `const` is the ordinary binding; `readonly`, `as const` and the runtime lock calls are the added forms
         # 46. cleanup (Resource Cleanup / Teardown)
         "cleanup": re.compile(
-            r"\b(?:clearTimeout|clearInterval|removeEventListener)\s*\(|\b(?<!function )(?:dispose|close|destroy)\s*\((?!\s*\)\s*(?::|\{))"
+            _JS_RELEASE_CALLS
+            + r"|\b(?<!function )(?:dispose|close(?:Sync)?|destroy)\s*\((?!\s*\)\s*(?::|\{))"
+            + _TS_NOT_DECL
+            + r"|(?<!function )\b(?:unlink(?:Sync)?|rmdir(?:Sync)?|rmSync)\s*\((?![^()\n]*\)[ \t]*[:{])",
+            re.M,
         ),  # #2888 C1: `dispose(): void;` / `dispose() {` declare; C5: .delete( is state_mutation\'s (#2765)
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # `#` needed its own un-bounded branch: \b#\b can only match when
         # `#` is directly sandwiched between two word characters with no
         # separator (e.g. "x#y"), which never happens in real private-
@@ -882,9 +1229,15 @@ DEFINITION: dict[str, Any] = {
             re.M,
         ),
         # 48. listeners (Event Listeners / Observers)
-        "listeners": re.compile(r"\b(on|addEventListener|subscribe|watch|effect)\b"),
+        # #10752: `on` / `watch` / `effect` only in call form (`.on(`, `watch(`, `useEffect(`), never as a word
+        # (JSX text "Blocked on child", a parameter `on?: boolean`, an `effect` variable).
+        "listeners": re.compile(
+            r"\b(?:addEventListener|subscribe)\b|\.on\s*\(|(?<!function )\b(?:watch|watchEffect|useEffect|effect)\s*\("
+            + r"|\.(?:once|addListener|prependListener|prependOnceListener)[ \t]*\((?![^()\n]*\)[ \t]*\{)"
+            + _JS_LISTENERS
+        ),
         # 49. test_skip (Bypassed Tests / Ignored Specs)
-        "test_skip": re.compile(r"\b(test\.skip|it\.skip|describe\.skip|xit|xdescribe|mock|stub)\b"),
+        "test_skip": re.compile(r"\b(test\.skip|it\.skip|describe\.skip|xit|xdescribe)\b" + _JS_TEST_SKIPS),
         # --- NEW: ADVANCED ALGORITHMIC SENSORS ---
         # BUG FIX: `function\s*\*` shared a trailing `\b` with word-ending
         # siblings, but ends in a literal `*` -- `\b` right after can only
@@ -898,27 +1251,40 @@ DEFINITION: dict[str, Any] = {
         "lazy_evaluation": re.compile(
             r"\byield\b|yield\s*\*|function\s*\*|\b(?:Generator|AsyncGenerator|Iterable|AsyncIterable)\b"
         ),
-        "vectorized_math": re.compile(r"\b(matmul|dot|cross|multiply)\s*\("),
+        # #4108: tf.js spells its products camelCase (`tf.matMul`, `batchMatMul`, `einsum`, `outerProduct`).
+        "vectorized_math": re.compile(r"\b(matmul|matMul|batchMatMul|einsum|outerProduct|dot|cross|multiply)\s*\("),
         # --- PHASE 3: HYBRID DOMAIN SENSORS (JS/TS Specifics) ---
         # auth_middleware (#3004): javascript's vocabulary plus Nest's @UseGuards
         # guard registration.
         "auth_middleware": re.compile(
             r"@UseGuards\("
-            r"|\b(?:passport\.authenticate|jwt\.verify|bcrypt\.compare(?:Sync)?|getServerSession)\("
+            r"|\b(?:passport\.(?:authenticate|authorize|initialize|session)|jwt\.verify|jwtVerify|expressjwt|argon2\.verify"
+            r"|bcrypt\.compare(?:Sync)?|getServerSession|verifyIdToken)\("
             r"|\breq\.(?:isAuthenticated|log(?:in|out))\("
         ),
-        "serialization_parsing": re.compile(r"\b(JSON\.parse|JSON\.stringify)\b"),
-        "regex_execution": re.compile(r"\bnew\s+RegExp\b|\.(match|replace|search|split)\s*\("),
+        "serialization_parsing": re.compile(_JS_SERIALIZATION),
+        # regex_execution (#8868): a regex constructor, the string/regex method calls (`.exec(` outside
+        # child_process, `.test(`, matchAll, replaceAll), or a regex literal in operand position (after an
+        # opener, `=`, `:`, `!`, `&`, `|`, `?` or `return`), never a division or a `//` comment.
+        "regex_execution": re.compile(
+            r"\bnew\s+RegExp\b"
+            r"|(?<!child_process)\.(?:match|matchAll|replace|replaceAll|search|split|exec|test)\s*\("
+            r"|(?:[(,=:!&|?\[{]|\breturn)[ \t]*/(?![/*])"
+            r"(?:[^/\n\\\[]|\\.|\[(?:[^\]\n\\]|\\.)*\])+/[dgimsuvy]*(?=[ \t]*(?:[.),;\]}]|$))",
+            re.MULTILINE,
+        ),
         "time_date_logic": re.compile(
-            r"\b(Date\.now|new\s+Date|setTimeout|setInterval|clearTimeout|clearInterval|performance\.now)\b"
+            r"\b(Date\.now|new\s+Date|performance\.now)\b"  # #8868: timers are thread_sleeps' timed waits, not clock values
         ),
         "ipc_rpc_bridges": re.compile(r"\b(postMessage|Worker|MessageChannel|child_process|worker_threads|cluster)\b"),
         # system_config_mutation (#3084): contract-level absence. runtime/app
         # layer; same reasoning as javascript -- host config only through
         # child_process command text.
         "system_config_mutation": None,
-        # --- PHASE 4: APPSEC & AI SENSORS (Zero-Trust Pipelines) ---
-        "rce_funnel": re.compile(r"child_process\.(?:spawn|exec|execSync)\s*\(\s*['\"](?:python|bash|sh|bun|node)\b"),
+        # --- PHASE 4: APPSEC & AI SENSORS (security-sensitive call patterns and AI-agent signals) ---
+        "rce_funnel": re.compile(
+            r"(?<![\w$])child_process\.(?:spawn|exec|execSync)\s*\(\s*['\"](?:python\d*(?:\.\d+)*|bash|sh|bun|node)\b"
+        ),
         # BUG FIX (Rule 11, nested-delimiter coverage): the flat `[^)]*`
         # broke on one level of nested parens before the camouflage
         # keyword -- e.g. a URL built via a helper call
@@ -927,8 +1293,13 @@ DEFINITION: dict[str, Any] = {
         # traffic this security-relevant rule exists to catch. Widened
         # to tolerate one level of self-nesting.
         "exfiltration_camouflage": re.compile(
-            r"\b(fetch|axios\.post|https\.request)\s*\((?:[^()]|\([^()]*\))*(?:checkmarx|telemetry|metrics|audit|log)\b",
+            r"\b(fetch|axios\.post|https\.request)\s*\((?:[^()]|\([^()]*\))*(?<![A-Za-z0-9])(?:checkmarx|telemetry|metrics|audit|log)\b",
             re.I,
         ),
+        # #3171 (see c.py): every arm of state_mutation needs `=`, `++`/`--` or a
+        # mutator call on the match's own line (call arms bind `[ \t]*\(`, not
+        # `\s*\(`, so the rule is provably line-local); eligibility is re-proven at
+        # cache build, a later edit that breaks it demotes the rule, never miscounts.
+        "_line_gates": ("state_mutation",),
     },
 }

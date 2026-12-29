@@ -8,10 +8,14 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT, commented_keyword_statement
+
+# #7207: what may follow a bare declaration name on a commented-out Apex line, up to the end of the line.
+_APEX_DECL_TAIL = r"(?:[ \t]+(?:extends|implements|on)\b[^\n]{0,200})?[ \t]*(?m:$)"
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -40,7 +44,15 @@ DEFINITION: dict[str, Any] = {
     # case-insensitive. Measured: no crucible or keyword-rosetta unit moves. TOP LEVEL, never
     # inside `rules` (#2806).
     "identifier_case": "insensitive",
+    # #10715: `Type.forName('helper')` loads Helper.cls, and `'Outer.Inner'` the outer class's file.
+    # TOP LEVEL, never inside `rules` (#2806).
+    "case_insensitive_imports": True,
+    "imports_name_inner_classes": True,
     "rules": {
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {"branch": "outside_literals", "short_circuit": "outside_literals"},
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_C_STYLE,
         "_calls_out_ignore": frozenset({"throw"}),  # #3645: `throw` is a keyword here
@@ -51,10 +63,11 @@ DEFINITION: dict[str, Any] = {
         # count it either). Already tracked under `structural_boundaries` below, so this is
         # a pure de-duplication. Corpus impact: apex branch 19 (planted 3, +280%) -> exact.
         "branch": re.compile(
-            r"\b(if|else|switch\s+on|when|for|while|do|break|continue)\b|&&|\|\||\?|\?\?",
+            r"\b(if|else|switch\s+on|when|for|while|do|break|continue)\b|\?\?|\?",
             re.I,
         ),
-        # 2. args: Parameters / Coupling. Captures method parameters and trigger event signatures.
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments). Captures method parameters and trigger event signatures.
         # #1209: parameter-list span wrapped in its own capture group in
         # both alternatives (was only reachable via group(0), the whole
         # match including the decorator/modifier/return-type/name prefix,
@@ -119,7 +132,7 @@ DEFINITION: dict[str, Any] = {
             r"([a-zA-Z_]\w*)\s*(\([^)]*\))(?=[ \t\n]*\{)",
             re.M | re.I,
         ),
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries. EXCLUDES access modifiers and sharing keywords.
+        # 3. structural_boundaries (Structural Keywords): structural boundaries. EXCLUDES access modifiers and sharing keywords.
         "structural_boundaries": re.compile(
             r"\b(class|interface|trigger|enum|final|transient|implements|extends|virtual|abstract|return)\b",
             re.I,
@@ -154,10 +167,14 @@ DEFINITION: dict[str, Any] = {
             # multi-line SObject-builder calls) can't satisfy the #1221 gate as
             # "return type = new, name = ClassName". Mirrors csharp's own GHOST ARGS
             # SHIELD, which already excludes `new` from its equivalent prefix group.
-            r"^[ \t]*(?=@|(?:public|private|global|protected|static|override|virtual|abstract|testMethod)\b|(?!new\b)[a-zA-Z_][\w.]*[ \t\n]+)"
+            #
+            # #11122: `return`, `throw` and `else` are statement keywords, never a return type or a
+            # method name: `return foo(x);` read as "return type = return, name = foo" (the oracle
+            # parser: 0 methods there). Excluded from the gate, the type and the name.
+            r"^[ \t]*(?=@|(?:public|private|global|protected|static|override|virtual|abstract|testMethod)\b|(?!(?:new|return|throw|else)\b)[a-zA-Z_][\w.]*[ \t\n]+)"
             r"(?:@[\w.]+\b(?:\s*\((?:[^)(]|\([^)(]*\))*\))?\s*){0,5}"
             r"(?:(?:public|private|global|protected|static|override|virtual|abstract|testMethod)\s+){0,5}"
-            r"(?:(?!new\b)[a-zA-Z_][\w.]*(?:\s*<(?:[^<>]|<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)*>)?(?:\s*\[\s*\])*\s+)?(?!(?:class|interface|enum|if|for|while|switch|catch)\b)([a-zA-Z_]\w*)(?=\s*\()|"
+            r"(?:(?!(?:new|return|throw|else)\b)[a-zA-Z_][\w.]*(?:\s*<(?:[^<>]|<(?:[^<>]|<(?:[^<>]|<[^<>]*>)*>)*>)*>)?(?:\s*\[\s*\])*\s+)?(?!(?:class|interface|enum|if|for|while|switch|catch|return|throw)\b)([a-zA-Z_]\w*)(?=\s*\()|"
             r"^[ \t]*trigger\s+([a-zA-Z_]\w*)(?=\s+on\b)",
             re.M,
         ),
@@ -170,12 +187,12 @@ DEFINITION: dict[str, Any] = {
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. Sharing rules, FLS checks, and null-safe navigation.
+        # 6. safety (Defensive Checks: assert/try/guards). Sharing rules, FLS checks, and null-safe navigation.
         "safety": re.compile(
             r"\b(with\s+sharing|inherited\s+sharing|isAccessible|isCreateable|isUpdateable|isDeletable|StripInaccessible|try|catch|finally|LIMIT\s+\d+|Security\.stripInaccessible)\b|\?\.",
             re.I,
         ),
-        # 7. safety_neg: Safety Bypasses. Actively bypassing safety (without sharing, raw casting).
+        # 7. safety_bypasses (Unsafe Constructs: safety (without sharing, raw casting))
         # BUG FIX: `@SuppressWarnings` is `@`-prefixed -- the shared
         # leading \b could only fire when a word char immediately
         # preceded the `@`, never true for how annotations are actually
@@ -198,7 +215,7 @@ DEFINITION: dict[str, Any] = {
             r"\[\s*(?:SELECT|FIND)\b[^\]]*\]|\b(Http|HttpRequest|HttpResponse|Database\.executeBatch|HTLoad|HTGet|ENQUIRE)\b",
             re.I,
         ),
-        # 10. api: Public Surface Area. Exposed global interfaces, REST resources, and UI hooks.
+        # 10. api (Public / Exported Surface). Exposed global interfaces, REST resources, and UI hooks.
         "api": re.compile(
             r"\b(global|webservice)\b|@(?:RestResource|HttpGet|HttpPost|HttpPut|HttpDelete|HttpPatch|AuraEnabled|InvocableMethod|RemoteAction)\b",
             re.I,
@@ -207,6 +224,7 @@ DEFINITION: dict[str, Any] = {
         "state_mutation": re.compile(
             # #2765 contract: one hit is a statement that writes a new value into state
             # that already exists. A declaration is not a write, even with an initializer,
+            # nor is the last line of a `new T(\n F = v)` field list (the line before ends in `,` / `(`),
             # so the assignment arm anchors a STATEMENT START to a bare lvalue -- a type
             # name in front of the lvalue breaks the match. `==` is excluded by the
             # operator set, a trailing-comma line (enum member / named argument) is not
@@ -214,16 +232,27 @@ DEFINITION: dict[str, Any] = {
             # string literal is not an increment).
             # A DML statement writes the database. `delete`/`undelete` are the
             # `high_risk_execution` rule's tokens and `.clear(` is `cleanup`'s (corollary 4).
-            r"^[ \t]*(?:insert|update|upsert|merge)[ \t]+[a-z_(\[]|\bDatabase\.(?:insert|update|upsert|merge)\s*\("
-            r"|(?:^|[;{}])[ \t]*[a-z_]\w*(?:\.[a-z_]\w*|\[[^\]\n]{0,80}\])*"
-            r"[ \t]*(?:[-+*/%&|^]|<<|>>)?=(?![=>])(?![^\n(]{0,300},[ \t]*$)"
+            # Line anchors are spelled as lookarounds, `(?<![^\n])` for a line start and `(?![^\n])`
+            # for a line end: CodeQL reads `^` / `$` in this pattern as unmatchable.
+            r"(?<![^\n])[ \t]*(?:insert|update|upsert|merge)[ \t]+[a-z_(\[]|\bDatabase\.(?:insert|update|upsert|merge)\s*\("
+            r"|(?:(?<![,(]\n)(?<![^\n])|[;{}])[ \t]*[a-z_]\w*(?:\.[a-z_]\w*|\[[^\]\n]{0,80}\])*"
+            r"[ \t]*(?:[-+*/%&|^]|<<|>>>?)?=(?![=>])(?![^\n(]{0,300},[ \t]*(?![^\n]))"
             r"|[\w)\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[A-Za-z_(*]"
-            r"|\.(?:add|addAll|remove|put|putAll|set)\s*\(",
+            r"|\.(?:add|addAll|remove|removeAll|retainAll|put|putAll|set|sort)\s*\(",
             re.I | re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out structural code or queries.
+        # #7207: a statement's shape (`;{}`, `(...)`, an assignment, a bare `[public|private] class Name [extends ...]`,
+        # a SOQL query with its `FROM`), not just the keyword.
         "dead_code": re.compile(
-            r"//[ \t]*(?:class|trigger|public|private|if|for|while|System\.debug|\[\s*SELECT|insert|update)\b|/\*[ \t]*(?:class|trigger|\[\s*SELECT)",
+            commented_keyword_statement(
+                "class|trigger|public|private|if|for|while|System\\.debug|insert|update",
+                extra=r"(?:(?<=class)|(?<=trigger))[ \t]+(?-i:[A-Z])\w*"
+                + _APEX_DECL_TAIL
+                + r"|(?:(?<=public)|(?<=private))[ \t]+(?:(?:static|virtual|abstract|with[ \t]+sharing|without[ \t]+sharing)[ \t]+)*"
+                r"class[ \t]+(?-i:[A-Z])\w*" + _APEX_DECL_TAIL,
+            )
+            + r"|(?<![/*])(?://|/\*)[ \t]*\[[ \t]*SELECT\b[^\]\n]{0,300}\bFROM\b",
             re.I | re.M,
         ),
         # 13. doc: Structured Documentation. ApexDoc annotations and metadata blocks.
@@ -232,7 +261,12 @@ DEFINITION: dict[str, Any] = {
         # it -- counts once, not once per marker plus once per tag. `@author` removed from
         # the bare-tag fallback entirely: it's owned by `ownership` (the #2659 shape); see
         # that rule's own comment for the companion colon-optional relaxation this required.
-        "doc": re.compile(r"/\*\*[\s\S]{0,15000}?\*/|@description|@param|@return|@date|@example", re.I),
+        # Banner guard: `/****` (2+ extra stars) and one-line `/*** title ***/` boxes are not
+        # doc blocks, but a `/***` + newline docblock (Magento style) is. `(?<!/)///(?!/)`
+        # likewise drops `////` dividers. Same guard as c/cpp.
+        "doc": re.compile(
+            r"/\*\*(?!\*\*|\*[^\n]{0,200}\*\*/)[\s\S]{0,15000}?\*/|@description|@param|@return|@date|@example", re.I
+        ),
         # 14. test: Testing & Assertions. Salesforce test execution and assertion markers.
         "test": re.compile(
             r"@isTest|@TestSetup|@TestVisible|\b(?:Test\.startTest|Test\.stopTest|System\.assert|Assert\.(?:isTrue|isNotNull|areEqual)|Test\.setMock)\b",
@@ -273,7 +307,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(Math\.(?:abs|sin|cos|tan|exp|log|pow|sqrt)|Decimal|setScale|setRoundingMode)\b",
             re.I,
         ),
-        # 23. heat_triggers: Metaprogramming & Reflection. Dynamic SOQL, Reflection, and Describe calls.
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Dynamic SOQL, Reflection, and Describe calls.
         "reflection_metaprogramming": re.compile(
             r"\b(Database\.query|Type\.forName|Schema\.getGlobalDescribe|Schema\.describeSObjects|SObject\.put|SObject\.get|JSON\.deserializeUntyped)\b",
             re.I,
@@ -295,7 +329,7 @@ DEFINITION: dict[str, Any] = {
         # the reference arm's guard; the contract retires the arm.
         "import": re.compile(r"\bType[ \t]*\.[ \t]*forName[ \t]*\(", re.I),
         "_dependency_capture": re.compile(
-            r"\bType\s*\.\s*forName\s*\(\s*['\"]([^'\"]+)['\"](?:[ \t\n]*,[ \t\n]*['\"]([^'\"]+)['\"])?\s*\)",
+            r"\bType\s*\.\s*forName\s*\(\s*(?:(?:''|\"\"|null)[ \t\n]*,[ \t\n]*)?['\"]([^'\"]+)['\"](?:[ \t\n]*,[ \t\n]*['\"]([^'\"]+)['\"])?\s*\)",
             re.I,
         ),
         # 25. ownership: Authorship indicators.
@@ -309,7 +343,7 @@ DEFINITION: dict[str, Any] = {
         # ("the Author of this module") still can't false-positive.
         # #2882 contract: C2 `Copyright:` out; a person's name is not a rule (C1)
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -360,27 +394,27 @@ DEFINITION: dict[str, Any] = {
         "explicit_casts": re.compile(
             r"\(\s*(?:[A-Z]\w*|int|Id|String|Decimal|Boolean|Double|Long|Blob|Date|Datetime|Time)\s*\)\s*[a-zA-Z_$]"
         ),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts) Aborting execution or rollback.
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort) Aborting execution or rollback.
         "panics_and_aborts": re.compile(r"\b(throw|Database\.rollback|purgeOldAsyncJobs)\b", re.I),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses) (Apex has no native sleep/delay).
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay) (Apex has no native sleep/delay).
         "thread_sleeps": None,
         # 43. bitwise_ops (Bitwise Operations)
         "bitwise_ops": re.compile(r"(?<!&)&(?!&)|(?<!\|)\|(?!\|)|<<|>>|\^|~"),
         # 44. sync_locks (Resource Management & Stability) Row-level SOQL locking.
         "sync_locks": re.compile(r"\bFOR\s+UPDATE\b", re.I),
-        # 45. immutability_locks (Immutability Constraints) Immutability (constants).
+        # 45. immutability_locks (Immutability (const/readonly/final)) Immutability (constants).
         "immutability_locks": re.compile(r"\b(static\s+final|final|const)\b", re.I),
         # 46. cleanup (Resource Cleanup / Teardown) Recycle bin management.
         "cleanup": re.compile(
             r"\b(Database\.rollback|clear)\s*\(", re.I
         ),  # #2878 C6: emptyRecycleBin is high_risk_execution\'s
-        # 47. encapsulation (Encapsulation / Access Modifiers)
+        # 47. encapsulation (Private Scope: private/static/_name)
         "encapsulation": re.compile(r"\b(private|protected)\b", re.I),
         # 48. listeners (Event Listeners / Observers) Triggers listening for events.
         "listeners": re.compile(r"^[ \t]*trigger\s+[a-z_]\w*\s+on\b", re.I | re.M),
         # 49. test_skip (Bypassed Tests / Ignored Specs)
         # BUG FIX: `@SuppressWarnings` is `@`-prefixed -- same
         # leading-\b bug as safety_bypasses above.
-        "test_skip": re.compile(r"\b(?:StubProvider|Test\.setMock)\b|@SuppressWarnings", re.I),
+        "test_skip": re.compile(r"@SuppressWarnings", re.I),
     },
 }

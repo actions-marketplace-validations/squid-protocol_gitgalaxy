@@ -1,3 +1,6 @@
+---
+description: "This is the complete, ordered procedure for moving GitGalaxy's pinned"
+---
 # Bumping the language-crucible pin: the full checklist
 
 This is the complete, ordered procedure for moving GitGalaxy's pinned
@@ -35,7 +38,7 @@ those are the *why*.
   `tree_sitter_accuracy_baseline_*.json` fix in the v1.1.0 bump PR for what
   that correction looked like.)
 - [ ] **That checkout is `git status`-clean** — no untracked or ignored
-  files. `galaxyscope` scans the filesystem broadly; a stray cache directory
+  files. `gitgalaxy scan` reads the filesystem broadly; a stray cache directory
   or `__pycache__` sitting in the corpus gets scanned and can silently bake
   into a fixture. (Real incident this pass — a `data/.gitgalaxy/` dependency-
   cache directory, confirmed harmless only by cleaning it and re-running to
@@ -46,12 +49,13 @@ those are the *why*.
 
 ## The steps, in order
 
-1. **Golden master fixtures** — `tests/tools/update_golden_master.py --yes`,
-   once per dependency mode (full-precision / zero-dependency; it only
-   updates whichever matches your current environment's installed
-   packages). Do this *before* touching the pin — `flag-golden-master-changes`
-   is non-blocking, but the pin's whole job is to make this fixture
-   reproducible, so get it right first.
+1. **Golden master fixtures** —
+   `tests/tools/box/golden-lock.sh python tests/tools/crucible_check.py --update --yes`,
+   which regenerates both dependency modes (full-precision and zero-dependency)
+   in their own CI-matched venvs (`.claude/rules/golden-master-guidelines.md`).
+   Never call `tests/tools/update_golden_master.py` from your default shell: it
+   only updates whichever mode matches the installed packages (#2547). The
+   pin's whole job is to make this fixture reproducible, so get it right first.
 2. **Tri-comparison chart + ledger** —
    `tests/tools/tri_comparison_chart.py --all --write` (always `--all`, per
    `.claude/rules/tri-comparison-chart.md` — a partial `--languages` list
@@ -87,18 +91,21 @@ those are the *why*.
      without going through `run_regenerate()`'s gate (see the v1.1.0 bump
      PR's baseline-fix commit for exactly what that looked like and how the
      reasoning was documented in the commit message).
-6. **Bump the two pin sources**, together, in the same PR:
-   ```bash
-   gh variable set LANGUAGE_CRUCIBLE_REF --body vX.Y.Z --repo squid-protocol/gitgalaxy
-   ```
-   and `tests/_crucible_pin.py`'s `PINNED_TAG = "vX.Y.Z"`.
+6. **Bump the pin**, in the same PR: `python tests/tools/crucible_pins.py bump language vX.Y.Z`
+   (it edits `tests/crucible_pins.toml`, the only source; the `LANGUAGE_CRUCIBLE_REF` repository variable is no
+   longer read by any workflow, `crucible_pins.py check` warns if it lags). After the merge, move the shared
+   checkouts with `python tests/tools/crucible_pins.py sync`.
 7. **Grep for the old tag string** across the whole repo as a final check —
    `grep -rn "vOLD\.TAG" --include="*.py" --include="*.md" --include="*.yml" .`
    A workflow added since the last bump could have hardcoded a fresh literal
-   instead of reading `LANGUAGE_CRUCIBLE_REF`.
+   instead of `crucible_pins.py get language`.
 8. **Push, then watch CI actually pass** before merging —
    `crucible-audit` (both modes), `tri-comparison-audit`,
-   `tree-sitter-accuracy-audit`, `flag-golden-master-changes`. A local
+   `tree-sitter-accuracy-audit`, and
+   `crucible-path-independence` (#4248: scans the new corpus from a neutral parent
+   and from `tmp/docs/vendor/src/`, fails naming the leaves if they differ; run it
+   by hand with `python tests/tools/crucible_path_check.py` since it only
+   triggers on engine changes). A local
    `--ci` run is a fast pre-check but isn't a substitute: a differently-named
    local checkout makes the `corpus_path` field look like it drifted even
    when nothing about the corpus changed.
@@ -155,3 +162,29 @@ review, same as everything else in this codebase's "never silently
 overwrite" philosophy) rather than requiring a maintainer to hand-write a
 one-off bypass script each time — would close this properly. Not implemented
 here; flagged for a follow-up issue.
+
+## The CICS crucible pin (`[cics]` in `tests/crucible_pins.toml`): re-prove the committed ports (#4308)
+
+The CICS crucible (squid-protocol/cics-crucible) has its own pin and its own bump, described in
+`tests/crucible_pins.toml` and `docs/ecosystem.md` ("CICS crucible release -> pin bump"). It is one PR:
+
+1. Check the crucible out at the new tag (`CICS_CRUCIBLE_PATH`, or `../cics-crucible`), and move the pin with `python tests/tools/crucible_pins.py bump cics <tag>`.
+2. `python tests/tools/cics_crucible.py --update-baseline`, then commit `tests/cics_crucible/baseline.json`,
+   `tests/cics_crucible/coverage.json` and `docs/language_status/cics_crucible.md`. Explain every cell that moved.
+3. **Re-prove the committed ports and re-stamp their provenance.** Every
+   `tests/cics_crucible/ports/<case>/<PROGRAM>/provenance.json` names the crucible version its proof ran at, and
+   `tests/cics_crucible/test_port_provenance.py` fails until each one is at the new pin. Run
+   `python tests/tools/crucible_port_provenance.py reprove` (Docker, a JDK 17 and Maven). It runs
+   `cics_crucible.py --cases C --program P --sides java-ported java-facade --report-dir ...` for each port at the pinned checkout
+   and writes the outcome into the record:
+   - proven: a `proof.reproven` entry is **appended** (the crucible ref, the per-scenario summary, the port tree's
+     sha256, the harness commit). The loop's own `proof.crucible_ref` and `history` are never rewritten: they say
+     how and where the port was first proven.
+   - not proven: `proof.stale` = `{against: <new pin>, reason, needs}`. The test accepts it, because the record now
+     says it is stale. Say in the PR which ports went stale and why; fixing a port is a `port_runner prove` loop of
+     its own, not part of the bump.
+   Never write a `reproven` entry by hand: only `reprove`, which runs the proof, writes one.
+   `python tests/tools/crucible_port_provenance.py check` lists the records that are still behind.
+
+The evidence record (#4048) recomputes staleness from fingerprints instead of storing it. The `crucible` input it
+records is this pin, so a bump makes every crucible port's evidence stale until it is re-proven here.

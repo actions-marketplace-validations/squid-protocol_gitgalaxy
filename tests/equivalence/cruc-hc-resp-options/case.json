@@ -1,0 +1,158 @@
+{
+  "kind": "cics",
+  "corpus": "cics-crucible",
+  "program": "HCOPT",
+  "program_source": "cases/condition-handling/hc-resp-options/src/HCOPT.cbl",
+  "copy_dirs": [
+    "cases/condition-handling/hc-resp-options/copy"
+  ],
+  "transid": "HC51",
+  "clock": "2026/10/01 10:30:15.00",
+  "datasets": {},
+  "commarea": null,
+  "screens": {
+    "HCM1": {
+      "copybook": "cases/condition-handling/hc-resp-options/copy/HCSET1.cpy",
+      "input": "HCM1I",
+      "output": "HCM1O"
+    }
+  },
+  "notes": "cics-crucible condition-handling / hc-resp-options (Apache-2.0 corpus, owner OK 2026-10-31 for the ladder, #6072): RESP on FORMATTIME (INVREQ RESP2 1 for ABSTIME below zero), ASKTIME NOHANDLE with no ABSTIME, READQ TS LENGTH(LENGTH OF area) (LENGERR truncation), RECEIVE MAP ... ASIS keeps lower case. Scenarios restate the crucible's terminal steps; the oracle is GnuCOBOL plus the stub, not the crucible's hand-written logs.",
+  "scenarios": [
+    {
+      "name": "formattime",
+      "commarea": null,
+      "terminal": "HC51 F",
+      "why": "ASKTIME NOHANDLE (no ABSTIME) and ASKTIME ABSTIME; FORMATTIME with RESP / RESP2 on the clock's ABSTIME (NORMAL) and on an ABSTIME of -1 (INVREQ RESP2 1)"
+    },
+    {
+      "name": "readq-length",
+      "commarea": null,
+      "terminal": "HC51 Q",
+      "why": "READQ TS INTO(12 bytes) LENGTH(LENGTH OF it) of a 20-byte item (LENGERR, truncated) and of a 12-byte item (NORMAL)"
+    },
+    {
+      "name": "unmatched-mode",
+      "commarea": null,
+      "terminal": "HC51 Z",
+      "why": "takes the EVALUATE/IF arm no crucible scenario reaches: a mode no WHEN names (falls through)"
+    },
+    {
+      "name": "show-map",
+      "commarea": null,
+      "terminal": "HC51 A",
+      "why": "mode A: SEND MAP HCM1 (the crucible's asis scenario step 0) then RETURN TRANSID('HC52'); the second leg (RECEIVE MAP ASIS under HC52) is a separate task the harness cannot start under its own transid"
+    },
+    {
+      "name": "receive-asis",
+      "commarea": null,
+      "terminal": "HC52 R",
+      "why": "HC52 takes the ASIS paragraph (the transid is what routes, not the mode letter)",
+      "transid": "HC52"
+    },
+    {
+      "name": "recv-typed-name",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "terminal": "HC52 R",
+      "transid": "HC52",
+      "receive": {
+        "HCM1": {
+          "NAMEI": "ALICE"
+        }
+      },
+      "why": "survivor attack (#7955): RECEIVE MAP ASIS with typed NAME: MAP present, resp 0, NAME stored"
+    },
+    {
+      "name": "recv-invmpsz",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "terminal": "HC52 R",
+      "transid": "HC52",
+      "faults": [
+        {
+          "cmd": "RECEIVE-MAP",
+          "map": "HCM1",
+          "resp": "INVMPSZ"
+        }
+      ],
+      "why": "survivor attack (#7955): RECEIVE MAP answers INVMPSZ as planned"
+    },
+    {
+      "name": "recv-invreq",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "terminal": "HC52 R",
+      "transid": "HC52",
+      "faults": [
+        {
+          "cmd": "RECEIVE-MAP",
+          "map": "HCM1",
+          "resp": "INVREQ"
+        }
+      ],
+      "why": "survivor attack (#7955): RECEIVE MAP answers INVREQ as planned"
+    },
+    {
+      "name": "show-map-invreq",
+      "commarea": null,
+      "terminal": "HC51 A",
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "map": "HCM1",
+          "resp": "INVREQ",
+          "resp2": 200
+        }
+      ],
+      "why": "SEND MAP has no RESP, so INVREQ RESP2 200 abends with no RETURN TRANSID"
+    },
+    {
+      "name": "send-text-invreq",
+      "commarea": null,
+      "terminal": "HC51 Z",
+      "faults": [
+        {
+          "cmd": "SEND-TEXT",
+          "resp": "INVREQ",
+          "resp2": 200
+        }
+      ],
+      "why": "the closing SEND TEXT has no RESP, so INVREQ RESP2 200 abends"
+    },
+    {
+      "name": "readq-short-second",
+      "commarea": null,
+      "terminal": "HC51 Q",
+      "ts": {
+        "HCQ": [
+          "SEEDED-ITEM1",
+          "xy"
+        ]
+      },
+      "why": "HCQ already holds a full item and a 2-byte one: the second READQ leaves the rest of WS-SMALL as MOVE SPACES set it"
+    },
+    {
+      "name": "recv-eoc-lutype2",
+      "commarea": null,
+      "terminal": "HC51 F",
+      "device": "LUTYPE2",
+      "why": "LUTYPE2 RECEIVE raises EOC, ignored by default: the program goes on to the F branch"
+    },
+    {
+      "name": "recv-map-lutype2",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "terminal": "HC52 R",
+      "transid": "HC52",
+      "device": "LUTYPE2",
+      "receive": {
+        "HCM1": {
+          "NAMEI": "ALICE"
+        }
+      },
+      "why": "RECEIVE MAP on an LUTYPE2 terminal raises EOC, ignored by default: the input is mapped and NAME stored"
+    },
+    {"name": "readq-ioerr-second", "why": "READQ TS of item 2 fails IOERR: nothing is read, so Q2 logs the blanks moved just before it, not item 1's bytes", "commarea": null, "terminal": "HC51 Q", "faults": [{"cmd": "READQ-TS", "queue": "HCQ", "nth": 2, "resp": "IOERR"}]}
+  ]
+}

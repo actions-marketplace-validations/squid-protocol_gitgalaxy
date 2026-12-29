@@ -8,10 +8,18 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE_NO_ANNOTATION, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import CAPITAL, ID_CONTINUE, ID_START
+
+from .._shared_patterns import (
+    CALLS_OUT_DART,
+    COMMENTED_STATEMENT_C_FAMILY,
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    commented_keyword_statement,
+)
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -38,16 +46,26 @@ DEFINITION: dict[str, Any] = {
     # Rationale: (CORRECTION) Like Swift and Rust, Dart officially supports nested multi-line
     # comments (/* /* */ */). Standard C parsing would prematurely terminate here causing geometry failure.
     "lexical_family": "standard_block",
-    # #3597: `package:name/path.dart` is <the name package>/lib/path.dart. A package sits
-    # in a directory named after it by convention, so the resolver matches the path tail
-    # `name/lib/path.dart`; `dart:` is the SDK. Neither ever falls to a name search.
+    # #3597: `package:name/path.dart` is <the name package>/lib/path.dart; `dart:` is the
+    # SDK. Neither ever falls to a name search.
     "import_package_scheme": "package:",
+    # #10715: the package is the directory whose pubspec.yaml declares `name`; only an
+    # undeclared name falls back to the path tail `name/lib/path.dart`.
+    "imports_follow_pubspec_names": True,
     # A relative URI (`import 'src/client.dart'`) names a file beside the importer; the
     # same name repeats across a monorepo's packages.
     "imports_resolve_from_importer_dir": True,
+    # #10718: a URI with no scheme means that one location. One naming no scanned file (a
+    # generated `part 'x.g.dart'`, a file outside the repo) draws no edge, not a name search.
+    "relative_imports_are_exact": True,
+    "calls_out_receiver_types": True,  # #11127: core/receiver_types.py, DartIndex
     "rules": {
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {"branch": "outside_literals", "short_circuit": "outside_literals"},
         # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": CALLS_OUT_C_STYLE_NO_ANNOTATION,  # #3359: `@Name(` is an annotation (C1)
+        "calls_out": CALLS_OUT_DART,  # #3359 C1; #6454 `f<T>(x)`, `C<T?>()`
         # #3359 (contract C2): keywords and special forms, never calls
         "_calls_out_ignore": frozenset(
             {
@@ -65,11 +83,17 @@ DEFINITION: dict[str, Any] = {
         ),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch: decisions that split flow. Includes modern pattern guards (when) and null-coalescing.
+        # #6097: `break`/`continue` are unconditional transfers, so they sit in structural_boundaries beside
+        # `return` (branch_rule_contract.md, #2832), as in C.
         "branch": re.compile(
-            r"\b(if|else|switch|case|default|for|while|do|break|continue|when)\b|&&|\|\||\?|\?\?",
+            # #8906: a ternary's `?` (whitespace before it, as dart format writes it) and `??`
+            # count once. A nullable type `T?`, `?.`, `?..` and `?[` are not decisions. Known
+            # undercount: an unspaced `a?b:c`.
+            r"\b(if|else|switch|case|default|for|while|do|when)\b|\?\?|(?<=\s)\?(?![.\[?=])",
             re.I,
         ),
-        # 2. args (Parameters / Coupling)
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments)
         # Captures parameters in function, method, and lambda signatures.
         # #1209: parameter-list span wrapped in its own capture group in
         # both alternatives (was only reachable via group(0), the whole
@@ -98,12 +122,18 @@ DEFINITION: dict[str, Any] = {
         # which counts the real parameter list directly for this one shape
         # without loosening this shared regex's own contract.
         "args": re.compile(
-            r"(?!(?:if|for|while|switch|catch|case|when|return|throw|new)\b)\b([A-Za-z_$][\w$]*)(?:[ \t\n]*<[^>]*>)?[ \t\n]*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))(?=[ \t\n]*(?:\{|=>|:|async|sync))|(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))[ \t\n]*=>",
+            r"(?!(?:if|for|while|switch|catch|case|when|return|throw|new)\b)\b(?<!["
+            + ID_CONTINUE
+            + r"])(["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*)(?:[ \t\n]*<[^>]*>)?[ \t\n]*(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))(?=[ \t\n]*(?:\{|=>|:|async|sync))|(\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))[ \t\n]*=>",
             re.I | re.M,
         ),
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries. EXCLUDES access modifiers and const/final.
+        # 3. structural_boundaries (Structural Keywords): structural boundaries. EXCLUDES access modifiers and const/final.
         "structural_boundaries": re.compile(
-            r"\b(var|late|return|yield|await|class|mixin|extension|enum|typedef|import|export|part|library|base|sealed|interface|macro)\b|=>",
+            r"\b(var|late|return|break|continue|yield|await|class|mixin|extension|enum|typedef|import|export|part|library|base|sealed|interface|macro)\b|=>",
             re.I,
         ),
         # 4. func_start (Executable Logic Anchors)
@@ -143,13 +173,49 @@ DEFINITION: dict[str, Any] = {
         # This prevents the regex from crossing structural boundaries like `) {`.
         # =====================================================================
         "func_start": re.compile(
-            r"^[ \t]*(?!(?:implements|with|extends)\b)(?:@[a-zA-Z_$][\w$]*\b(?:\([^)]*\))?[ \t\n]*){0,5}"
+            r"^[ \t]*(?!(?:implements|with|extends)\b)(?:@["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*\b(?:\([^)]*\))?[ \t\n]*){0,5}"
             r"(?:"
             r"(?:(?:static|external|abstract|covariant|late)[ \t\n]+){1,5}"
-            r"(?!(?:(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
-            r"(?:(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,4}?(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+(?<!,)[ \t\n]+))?"
-            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
-            r"(?:(?:(?P<getA>get)|set|factory|const)[ \t\n]+)?((?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*|operator[ \t\n]+[^\s\w]+)"
+            r"(?!(?:(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
+            r"(?:(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,4}?(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+(?<!,)[ \t\n]+))?"
+            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
+            r"(?:(?:(?P<getA>get)|set|factory|const)[ \t\n]+)?((?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|operator[ \t\n]+[^\s"
+            + ID_CONTINUE
+            + r"]+)"
             # #2462: one level of generic-argument nesting in the method's
             # own type-parameter list (`foo<T extends State<StatefulWidget>>()`)
             # -- a bare `<[^>]*>` stops at the inner `>` and the whole
@@ -157,10 +223,44 @@ DEFINITION: dict[str, Any] = {
             r"(?=[ \t\n]*(?:<(?:[^<>]|<[^<>]*>)*>[ \t\n]*)?(?:\(|=>|\{|(?(getA);|(?!))))"
             r"|"
             r"(?:(?:static|external|abstract|covariant|late)[ \t\n]+){0,5}"
-            r"(?!(?:(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
-            r"(?:(?!\?[ \t\n]+(?:get|set|factory|[a-zA-Z_]))(?:(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,4}?(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+(?<!,)[ \t\n]+)))"
-            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
-            r"(?:(?:(?P<getB>get)|set|factory|const)[ \t\n]+)?((?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*|operator[ \t\n]+[^\s\w]+)"
+            r"(?!(?:(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
+            r"(?:(?!\?[ \t\n]+(?:get|set|factory|["
+            + ID_START
+            + r"]))(?:(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,4}?(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+(?<!,)[ \t\n]+)))"
+            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
+            r"(?:(?:(?P<getB>get)|set|factory|const)[ \t\n]+)?((?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|operator[ \t\n]+[^\s"
+            + ID_CONTINUE
+            + r"]+)"
             r"(?=[ \t\n]*(?:<(?:[^<>]|<[^<>]*>)*>[ \t\n]*)?(?:\(|=>|\{|(?(getB);|(?!))))"
             r"|"
             # #2308 item 1: `implements`/`with` added to every occurrence of this
@@ -202,14 +302,68 @@ DEFINITION: dict[str, Any] = {
             # rejects a parameter list that opens with `:` (only valid in Dart's
             # object-destructuring patterns, e.g. `StatefulElement(:final T
             # state) => state,` -- never a real parameter list).
-            r"(?!(?:(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
-            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
-            r"(?:(?:(?P<getC>get)|set|factory|const)[ \t\n]+)?((?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*|operator[ \t\n]+[^\s\w]+)"
+            r"(?!(?:(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
+            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
+            r"(?:(?:(?P<getC>get)|set|factory|const)[ \t\n]+)?((?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|operator[ \t\n]+[^\s"
+            + ID_CONTINUE
+            + r"]+)"
             r"(?=[ \t\n]*(?:<(?:[^<>]|<[^<>]*>)*>[ \t\n]*)?(?:\((?!\s*:)(?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)[ \t\n]*(?:async\*?|sync\*)?[ \t\n]*(?:=>|\{|:)|(?(getC)=>|(?!))|\{))"
             r"|"
-            r"(?!(?:(?:(?:[\w<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
-            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:[a-zA-Z_]\w*\.)?[a-zA-Z_]\w*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
-            r"(?:const[ \t\n]+)?(_?[A-Z]\w*(?:\.[a-zA-Z_]\w*)?)"
+            r"(?!(?:(?:(?:["
+            + ID_CONTINUE
+            + r"<>\[\],.?]|\((?:[^()]|\([^()]*\))*\))+[ \t\n]+){0,5}?)(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\())\b)"
+            r"(?!(?:class|mixin|enum|extension(?![ \t\n]*[(<])|typedef|implements|with|in|on|if|for|while|switch|catch|try|finally|case|when|assert|return|throw|new|var|final|const(?![ \t\n]+(?:["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\.)?["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*[ \t\n]*(?:<[^>]*>[ \t\n]*)?\()|Function)\b)"
+            r"(?:const[ \t\n]+)?(_?["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*(?:\.["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)?)"
             # #2308 item 2 / #2462: this alternative originally required
             # `this.`/`super.` inside the parens. A bodyless DEFAULT/named
             # constructor with an EMPTY parameter list (`ClassName();`,
@@ -239,13 +393,21 @@ DEFINITION: dict[str, Any] = {
         # group `(?:[ \t\n]+(?:extends|implements|with).*?)?` to handle inheritance paths.
         # =====================================================================
         "class_start": re.compile(
-            r"^[ \t]*(?:@[\w.]+\b(?:\([^)]*\))?[ \t\n]*){0,5}"
+            r"^[ \t]*(?:@[" + ID_CONTINUE + r".]+\b(?:\([^)]*\))?[ \t\n]*){0,5}"
             r"(?:(?:abstract|sealed|base|interface|final|macro|mixin)[ \t\n]+){0,5}"
-            r"(?:class|mixin|enum|extension(?:[ \t\n]+type(?:[ \t\n]+const)?)?|extension)[ \t\n]+(?:/\*.*?\*/[ \t\n]*)?([A-Z_]\w*)(?:[ \t\n]+(?:extends|implements|with)[ \t\n]+[A-Za-z_$][\w_<>, \t\n]*)?",
+            r"(?:class|mixin|enum|extension(?:[ \t\n]+type(?:[ \t\n]+const)?)?|extension)[ \t\n]+(?:/\*.*?\*/[ \t\n]*)?(["
+            + CAPITAL
+            + r"_]["
+            + ID_CONTINUE
+            + r"]*)(?:[ \t\n]+(?:extends|implements|with)[ \t\n]+["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"_<>, \t\n]*)?",
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. Null safety boundaries, type assertions, and required parameters.
+        # 6. safety (Defensive Checks: assert/try/guards): Null safety boundaries, type assertions, and required parameters.
         # BUG FIX: `@immutable` and `@mustCallSuper` both start with `@`
         # (non-word), so the shared leading \b could only fire when a
         # word char immediately preceded the `@` -- never true for how
@@ -255,12 +417,18 @@ DEFINITION: dict[str, Any] = {
         # the bare `is` alternative catching its own tail as a
         # substring, so it isn't a functional miss -- left as-is.)
         "safety": re.compile(
-            r"\b(?:try|catch|finally|on\s+[A-Z]\w*|assert|required|late|is|!is|SafeArea)\b"
+            r"\b(?:try|catch|finally|on\s+["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|assert|required|late|is|!is|SafeArea)\b"
             r"|@immutable|@mustCallSuper|\?\?|\?.",
             re.I,
         ),
-        # 7. safety_neg: Safety Bypasses. Actively bypassing sound null safety or static analysis.
-        "safety_bypasses": re.compile(r"!\s*[;,\n)\.\]]|\bdynamic\b|//\s*ignore(?:_for_file)?:\s*\w+"),
+        # 7. safety_bypasses (Unsafe Constructs: sound null safety or static analysis)
+        "safety_bypasses": re.compile(
+            r"!\s*[;,\n)\.\]]|\bdynamic\b|//\s*ignore(?:_for_file)?:\s*[" + ID_CONTINUE + r"]+"
+        ),
         # 8. danger: High-Risk Execution. Process killers and catastrophic exit commands.
         # #2878 contract C5: `exitCode` is a property that records a code; it ends nothing.
         "high_risk_execution": re.compile(r"\b(exit|Process\.killPid)\b", re.I),
@@ -270,7 +438,7 @@ DEFINITION: dict[str, Any] = {
             # made prose `file` a hit.
             r"\b(File|Directory|HttpClient|HttpServer|ServerSocket|WebSocket|Uri\.parse|HtmlDocument|HttpRequest|HttpResponse|HTRequest|Nexus|ENQUIRE)\b",
         ),
-        # 10. api: Public Surface Area. Exposed visibility (Lack of _ prefix) and routing decorators.
+        # 10. api (Public / Exported Surface). Exposed visibility (Lack of _ prefix) and routing decorators.
         # BUG FIX #2730 (api contract), two halves:
         #  * `@pragma` is a compiler hint (`@pragma('vm:prefer-inline')`),
         #    not a visibility marker -- 34 of the crucible corpus's 174
@@ -286,10 +454,10 @@ DEFINITION: dict[str, Any] = {
         #    `_`-prefixed private convention excluded.
         "api": re.compile(
             r"\b(export|part\s+of)\b|@(Route|Get|Post|Mapping|visibleForTesting)\b|"
-            r"^[ \t]*(?:class|mixin|enum|extension|typedef)\s+(?![_])[A-Za-z]\w*|"
+            r"^[ \t]*(?:class|mixin|enum|extension|typedef)\s+(?![_])(?!_)[" + ID_START + r"][" + ID_CONTINUE + r"]*|"
             r"^(?!(?:import|export|part|library|class|mixin|enum|extension|typedef|abstract|final|const|var|late|external|covariant|static|return|if|for|while|switch|do|try|catch|throw|new|assert|case|default|break|continue|yield|await|async|with|implements|extends|on|in|is|as|super|this|null|true|false)\b)"
-            r"(?:void|[A-Za-z_$][\w$]*(?:<(?:[^<>]|<[^<>]*>){0,100}>)?\??(?:\[\])?)[ \t]+"
-            r"(?:get[ \t]+|set[ \t]+)?[A-Za-z]\w*[ \t]*[(<]",
+            r"(?:void|[" + ID_START + r"$][" + ID_CONTINUE + r"$]*(?:<(?:[^<>]|<[^<>]*>){0,100}>)?\??(?:\[\])?)[ \t]+"
+            r"(?:get[ \t]+|set[ \t]+)?(?!_)[" + ID_START + r"][" + ID_CONTINUE + r"]*[ \t]*[(<]",
             re.I | re.M,
         ),
         # 11. flux: State Mutation. State mutation (setState and reactive collection mutators).
@@ -302,16 +470,46 @@ DEFINITION: dict[str, Any] = {
             # a statement, and `++`/`--` must touch an operand (a run of dashes inside a
             # string literal is not an increment).
             # `setState`/`notifyListeners`/`markNeedsBuild` are the framework's write sites.
-            r"(?:^|[;{}])[ \t]*[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*|\[[^\]\n]{0,80}\])*"
-            r"[ \t]*(?:[-+*/%&|^~]|<<|>>>?|\?\?)?=(?![=>])(?![^\n(]{0,300},[ \t]*$)"
-            r"|[\w)\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[A-Za-z_(*]"
-            r"|\b(?:setState|notifyListeners|markNeedsBuild)\s*\("
-            r"|\.(?:add|addAll|addEntries|remove|removeWhere|removeAt|insert|clear|update|sort|fillRange|setAll)\s*\(",
+            # A statement also starts after `=>`, `if (...)`, `else`, `return` and `case x:`.
+            r"(?:^|[;{}]|=>|\belse\b|\breturn\b|\bdefault:|\bcase\b[^\n:?;]{0,80}:"
+            r"|\b(?:if|while)[ \t]*\((?:[^\n()]|\([^\n()]{0,80}\)){0,200}\))[ \t]*"
+            # `({this.x = 0, ...})` is a default value, not a write.
+            r"(?!(?<=\{)this\.)"
+            r"[" + ID_START + r"$][" + ID_CONTINUE + r"$]*"
+            r"(?:!?\??\.[" + ID_START + r"$][" + ID_CONTINUE + r"$]*|[!?]{0,2}\[[^\]\n]{0,80}\])*"
+            r"[ \t]*(?:[-+*/%&|^]|~/|<<|>>>?|\?\?)?=(?![=>])"
+            # `x = name {` ends a constructor initializer list; a trailing comma is an
+            # initializer-list entry, enum member or named argument, not a statement.
+            r"(?![ \t]*(?!const\b)[" + ID_START + r"$][" + ID_CONTINUE + r"$]*[ \t]*\{[ \t]*$)"
+            r"(?!(?:[^\n()]|\([^\n()]{0,120}\)){0,300},[ \t]*$)"
+            # cascade writes `..x = v`, `..[i] = v`
+            r"|(?<!\.)\.\.(?!\.)(?:[" + ID_START + r"$][" + ID_CONTINUE + r"$]*|\[[^\]\n]{0,80}\])"
+            r"(?:!?\??\.[" + ID_START + r"$][" + ID_CONTINUE + r"$]*|[!?]{0,2}\[[^\]\n]{0,80}\])*"
+            r"[ \t]*(?:[-+*/%&|^]|~/|<<|>>>?|\?\?)?=(?![=>])"
+            # `??=` writes wherever it sits, including a declaration's initializer
+            r"|\?\?="
+            # pattern assignment `(a, b) = ...`
+            r"|^[ \t]*\([" + ID_CONTINUE + r"$., \t]{1,200}\)[ \t]*=(?![=>])"
+            r"|[" + ID_CONTINUE + r")\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[" + ID_START + r"(*]"
+            # a `void setState(` line declares the method, it does not call it
+            r"|(?<!void )\b(?:setState|notifyListeners|markNeedsBuild)\s*\("
+            # `x.add(Duration(...))` is DateTime arithmetic, which returns a new value
+            r"|\.(?!add\([ \t]*(?:const[ \t]+)?Duration\b)"
+            r"(?:add|addAll|addEntries|addFirst|addLast|insert|insertAll|remove|removeAll|removeAt"
+            r"|removeFirst|removeLast|removeWhere|removeRange|retainAll|retainWhere|setAll|setRange"
+            r"|fillRange|clear|update|updateAll|putIfAbsent|sort|shuffle)\s*\(",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out structural code or dead widgets.
         "dead_code": re.compile(
-            r"//[ \t]*(?:class|mixin|void|if|for|while|print|Widget|return)\b|/\*[ \t]*(?:class|mixin|void|Widget|if|for)"
+            # #7207: a statement's shape (`;{}`, `(...)`, an assignment, a bare `class|mixin Name [extends ...]`), not just
+            # the keyword.
+            commented_keyword_statement(
+                "class|mixin|void|if|for|while|print|Widget|return",
+                extra=r"(?:(?<=class)|(?<=mixin))[ \t]+(?-i:[A-Z])\w*(?:[ \t]+(?:extends|with|implements|on)\b[^\n]{0,200})?[ \t]*(?m:$)",
+            )
+            + r"|"
+            + COMMENTED_STATEMENT_C_FAMILY
         ),
         # 13. doc: Structured Documentation. dartdoc annotations and structured comments.
         # BUG FIX #2672: `/**`, `///` and the doc tags (`@param`, `@return`)
@@ -322,7 +520,10 @@ DEFINITION: dict[str, Any] = {
         # bare tags stay last so a tag outside any doc comment still
         # counts. No corpus movement -- the rosetta corpus only plants one
         # of {marker, tag} for this language.
-        "doc": re.compile(r"/\*\*[\s\S]{0,15000}?\*/|///[^\n]*|@param|@return"),
+        # Banner guard: `/****` (2+ extra stars) and one-line `/*** title ***/` boxes are not
+        # doc blocks, but a `/***` + newline docblock (Magento style) is. `(?<!/)///(?!/)`
+        # likewise drops `////` dividers. Same guard as c/cpp.
+        "doc": re.compile(r"/\*\*(?!\*\*|\*[^\n]{0,200}\*\*/)[\s\S]{0,15000}?\*/|(?<!/)///(?!/)[^\n]*|@param|@return"),
         # 14. test: Testing & Assertions. Flutter test frameworks and standard expect/verify markers.
         "test": re.compile(
             # #2852 contract C3: bare test/group matched ordinary identifiers (a predicate parameter, a loop
@@ -362,7 +563,11 @@ DEFINITION: dict[str, Any] = {
         # #2898: the paren-block arm matched `if (...) {` and every parameter list
         # (3282 crucible hits). An anonymous function's list sits in expression
         # position -- directly after `(`/`,`/`=`/`:`/`[` -- a statement keyword's never does.
-        "closures": re.compile(r"=>|(?:^|(?<=[,(=:\[]))\s*\(\s*[^)]{0,300}\)\s*(?:async\*?|sync\*?)?[ \t]*\{"),
+        # #8906: the `=>` of a declaration (named function, getter, operator, switch arm) is its
+        # own body, not an anonymous callable: `=>` counts only after an expression-position list.
+        "closures": re.compile(
+            r"(?:^|(?<=[,(=:\[?])|(?<=\breturn))\s*\(\s*[^)]{0,300}\)\s*(?:async\*?|sync\*?)?[ \t]*(?:\{|=>)"
+        ),
         # 18. globals: Global / Shared State. Static class fields and environmental bindings.
         # BUG FIX (#2651): Anchored to true column-0 (no indentation) to prevent
         # function-local var/const declarations from being incorrectly counted as globals.
@@ -371,11 +576,15 @@ DEFINITION: dict[str, Any] = {
         # binding -- both are program-scope declarations the #2858 rule did not yet
         # see. Added beside the existing `static final`/`static const` forms.
         "globals": re.compile(
-            r"\b(static\s+(?:final|const|var)|Platform\.environment|window\.|Zone\.current)\b|^(?![ \t])(?:final|const|var|late[ \t]+final)\s+[A-Za-z_$][\w$]*[ \t]*=",
+            r"\b(static\s+(?:final|const|var)|Platform\.environment|window\.|Zone\.current)\b|^(?![ \t])(?:final|const|var|late[ \t]+final)\s+["
+            + ID_START
+            + r"$]["
+            + ID_CONTINUE
+            + r"$]*[ \t]*=",
             re.I | re.M,
         ),
         # 19. decorators: Decorators / Annotations. Annotations applied to methods/classes.
-        "decorators": re.compile(r"@[A-Za-z_$][\w$]*(?:\([^)]*\))?"),
+        "decorators": re.compile(r"@[" + ID_START + r"$][" + ID_CONTINUE + r"$]*(?:\([^)]*\))?"),
         # 20. generics: Generics / Type Parameters. Parameterized collections and generic classes.
         "generics": re.compile(r"<\s*[A-Z][^>]*>"),
         # 21. comprehensions: Iterators / Comprehensions. Collection for/if and functional pipelines.
@@ -390,9 +599,10 @@ DEFINITION: dict[str, Any] = {
             r"\b(math\.sin|math\.cos|math\.sqrt|math\.pi|dart:math|Float64List|Float32List|Int32List|Uint8List|Vector2|Vector3|Matrix4)\b",
             re.I,
         ),
-        # 23. heat_triggers: Metaprogramming & Reflection. Reflection, Native Bridges, and code generation markers.
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Reflection, Native Bridges, and code generation markers.
+        # #8862: `reflect` counts only as a call (`reflect(x)`), not the word in a string or comment.
         "reflection_metaprogramming": re.compile(
-            r'\b(MethodChannel|EventChannel|dart:mirrors|reflect|reflectClass|noSuchMethod|dart:js_interop)\b|part\s+[\'"][^\'"]+\.(?:g|freezed)\.dart[\'"]',
+            r'\b(MethodChannel|EventChannel|dart:mirrors|reflectClass|noSuchMethod|dart:js_interop)\b|\breflect\s*\(|part\s+[\'"][^\'"]+\.(?:g|freezed)\.dart[\'"]',
             re.I,
         ),
         # 24. import: Dependency Inclusions. Dependency resolution and library partitions.
@@ -402,15 +612,17 @@ DEFINITION: dict[str, Any] = {
         # The third branch takes each `if (...) 'uri'` right after a closing quote
         # (the previous URI's); a collection-`if` in code (`['a', if (c) 'b']`)
         # always has a comma there, so it never matches. Bounded, one condition.
+        # #10718: only a URI names a file. The legacy `part of my_lib;` names a library by name, and
+        # the library's own `part 'x.dart';` already draws the edge.
         "_dependency_capture": re.compile(
-            r"(?:^|[ \t;{}])(?:import|export|part(?:[ \t\n]+of)?)\b[ \t\n]*(?:['\"]([^'\"]+)['\"]|([a-zA-Z_$][\w$]*)[ \t\n]*;)"
+            r"(?:^|[ \t;{}])(?:import|export|part(?:[ \t\n]+of)?)\b[ \t\n]*['\"]([^'\"]+)['\"]"
             r"|(?<=['\"])[ \t\n]{1,40}if[ \t\n]*\([^()\n]{1,120}\)[ \t\n]*['\"]([^'\"\n]+)['\"]",
             re.M,
         ),
         # 25. ownership: Authorship indicators.
         # #2882 contract: C2 `Copyright:` out; @author joins; the keyed line needs its marker or a capitalised tag (a `owner:` named argument is not one, C1)
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -451,16 +663,11 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:GetIt\.I|GetIt\.instance|Provider\.of|ConsumerWidget|ref\.watch|ref\.read|Injector)\b|@injectable",
             re.I,
         ),
-        # 34. macros: Preprocessor Hooks. Modern macros and JsonSerializable generators.
-        "macros": re.compile(
-            r"\bmacro\s+class\b|@(?!(?:override|deprecated|required|protected|visibleForTesting|pragma|immutable))[A-Z]\w*Macro\(\)|@JsonSerializable|@freezed",
-            re.I,
-        ),
+        # 34. macros
+        "macros": None,  # #12095: dart never shipped macros (https://dart.dev/go/macros); `@freezed` / `@JsonSerializable` are annotations, which `decorators` counts. Stated absence.
         # 35. pointers: Memory Map. dart:ffi bridging to native memory space.
-        "pointers": re.compile(
-            r"\b(dart:ffi|Pointer<|NativeFunction<|Opaque|ffi\.cast|IntPtr|ffi\.Pointer)\b",
-            re.I,
-        ),
+        # #11125: case-sensitive type names: the word "opaque" in a doc string or `opaque: false` is not a pointer.
+        "pointers": re.compile(r"\b(?:Pointer|NativeFunction|Opaque|IntPtr|UintPtr|nullptr|addressOf)\b"),
         # 36. memory_alloc: Manual Memory Management. Allocators bypassing the GC.
         "memory_alloc": re.compile(
             r"\b(ffi\.Allocator|malloc\.allocate|calloc\.allocate|malloc\.free|Arena|using\s*\(\s*\(Arena)\b",
@@ -477,16 +684,35 @@ DEFINITION: dict[str, Any] = {
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs): Standard output.
         "debug_prints": re.compile(r"\b(print|debugPrint)\s*\(", re.I),
         # 40. explicit_casts (Explicit Type Casting): "Trust Me" Tax. Explicit casting.
-        "explicit_casts": re.compile(r"\bas\s+[A-Z]\w*|\(\s*[A-Z]\w*\s*\)\s*[a-zA-Z_$]"),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts) Aborting context.
+        "explicit_casts": re.compile(
+            r"\bas\s+["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|\(\s*["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*\s*\)\s*["
+            + ID_START
+            + r"$]"
+        ),
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort) Aborting context.
         "panics_and_aborts": re.compile(r"\b(throw|rethrow|exit|exitCode|Process\.killPid)\b", re.I),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses) (Forced waits/delays).
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay) (Forced waits/delays).
         "thread_sleeps": re.compile(r"\b(sleep|delay|setTimeout|setInterval)\s*\(", re.I),
         # 43. bitwise_ops (Bitwise Operations)
-        "bitwise_ops": re.compile(r"(?<!&)&(?!&)|(?<!\|)\|(?!\|)|<<|>>|\^|~(?!=|/)"),
+        # #8866: a `>>` closing a generic list is not a shift.
+        "bitwise_ops": re.compile(
+            r"(?<!&)&(?!&)|(?<!\|)\|(?!\|)|<<|(?:(?<=[\s)\]])>>>?|(?<=\w)>>>?(?=\w))|\^|~(?!=|/)"
+        ),
         # 44. sync_locks (Resource Management & Stability) Coordinated threading.
-        "sync_locks": re.compile(r"\b(Mutex|Lock|synchronized|Semaphore|Completer)\b", re.I),
-        # 45. immutability_locks (Immutability Constraints) Immutability.
+        # #12170: calls, not a lock's name, type or creation (owner ruling 2026-12-26). A `Completer` completes a future.
+        "sync_locks": re.compile(
+            r"\.[ \t]*(?:synchronized|protect|protectRead|protectWrite|acquireRead|acquireWrite|withResource)[ \t]*\("
+            r"|(?:[lL]ock|[mM]utex|[sS]em(?:aphore)?)\w{0,40}\.[ \t]*(?:acquire|release|lock|unlock|lockSync|unlockSync)[ \t]*\("
+        ),
+        # 45. immutability_locks (Immutability (const/readonly/final)) Immutability.
         # BUG FIX: `@immutable` starts with `@` (non-word), so the
         # shared leading \b could only fire when a word char
         # immediately preceded it -- never true for how annotations are
@@ -506,8 +732,12 @@ DEFINITION: dict[str, Any] = {
             # The var/final arm requires `= `/`;` right after the name so `final
             # _Type publicName` (a private-TYPE usage) doesn't count; the method arm
             # excludes statement keywords so `return _call(...)` doesn't.
-            r"@protected\b|\b(?:class|enum|mixin|extension|typedef)[ \t]+_[\w$]+"
-            r"|^[ \t]*(?!return\b|await\b|yield\b|throw\b|case\b)(?:static[ \t]+)?(?:[\w<>,\[\]$?]+[ \t]+){1,3}_[\w$]+[ \t]*[=;(]",
+            r"@protected\b|\b(?:class|enum|mixin|extension|typedef)[ \t]+_[" + ID_CONTINUE + r"$]+"
+            r"|^[ \t]*(?!return\b|await\b|yield\b|throw\b|case\b)(?:static[ \t]+)?(?:["
+            + ID_CONTINUE
+            + r"<>,\[\]$?]+[ \t]+){1,3}_["
+            + ID_CONTINUE
+            + r"$]+[ \t]*[=;(]",
             re.M,
         ),
         # 48. listeners (Event Listeners / Observers) Waiting for state broadcasts.
@@ -521,12 +751,12 @@ DEFINITION: dict[str, Any] = {
         # leading \b could only fire when a word char immediately
         # preceded it -- never true for how annotations are actually
         # written. Never matched at all.
-        "test_skip": re.compile(r"@Ignore|\b(?:test\.skip|t\.Skip|xit|mock)\b", re.I),
+        "test_skip": re.compile(r"@Ignore|\b(?:test\.skip|t\.Skip|xit)\b", re.I),
         # --- PHASE 3: HYBRID DOMAIN SENSORS (Dart Specifics) ---
         # auth_middleware (#3004): Firebase/Google sign-in (flutter's dominant
         # auth surface) and JWT verification, instance-anchored.
         "auth_middleware": re.compile(
-            r"\bFirebaseAuth\.instance\.(?:signIn|signOut|createUser)\w*\("
+            r"\bFirebaseAuth\.instance\.(?:signIn|signOut|createUser)[" + ID_CONTINUE + r"]*\("
             r"|\bGoogleSignIn\("
             r"|\bJWT\.verify\("
         ),

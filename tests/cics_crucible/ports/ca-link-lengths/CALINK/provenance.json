@@ -1,0 +1,490 @@
+{
+ "format": "cics-crucible-port/1",
+ "case": "ca-link-lengths",
+ "program": "CALINK",
+ "attempt": 1,
+ "backend": "command",
+ "model": "claude-opus-5-5",
+ "command": "claude CLI 2.1.285 print mode (claude -p --model claude-opus-5-5 --effort high --tools '' --strict-mcp-config --mcp-config '{\"mcpServers\":{}}' --no-session-persistence --system-prompt <porting system prompt>, prompt file on stdin, run from an empty directory)",
+ "proposed_at": "2026-09-29T21:48:00+00:00",
+ "ticket_sha256": "5be42ca5d1f49adba2771d0346813dc6609eb4700e970f9ca238cad509759b0f",
+ "prompt_tokens": 13997,
+ "feedback_from": null,
+ "notes": "Defects of the original kept (each is commented in the port with its one-line fix):\n- Line 52: the RESP / RESP2 of the LINK to CAGONE go into WS-RESP / WS-RESP2 but are never tested.\n  They are only shown in the report, and the program goes on with the header it built itself. This matches\n  the field-tested unchecked_responses / uow_handlers facts.\n  Fix: IF WS-RESP NOT = DFHRESP(NORMAL) handle the failed LINK.\n- Line 46 (mode L): LENGTH(500) on the 100-byte WS-CA100 exposes WS-AFTER (the next 400 bytes of\n  WORKING-STORAGE) to CASUB as CA-EXT-FLAG / CA-EXT-DATA, and CASUB can overwrite it.\n  Fix: LENGTH(LENGTH OF WS-CA100).\n- The LINKs at lines 42, 46 and 50 have no RESP. Any condition (for example PGMIDERR if CASUB is not\n  defined) abends the task through CICS's default action, and the port does this with abendOnCondition.\n- The RECEIVE at line 33 has no RESP. More than 20 bytes typed raises LENGERR and abends the task (AEIV).\n- Mode 'P' is not tested for explicitly. WHEN OTHER also takes a blank mode (nothing typed after the\n  transid) and lower-case s / l / z.\n- MOVE CA-SEEN-LEN (S9(4) COMP) TO WS-SEEN-D (9(4)) drops the sign.\n- WS-RESP / WS-RESP2 stay 0 in modes S, L and Z, so the report shows RESP=00/00 there.\n\nMapping decisions:\n- The generated TODO asks to map the caller's 100-byte WS-CA100 onto CASUB's 500-byte DFHCOMMAREA.\n  A local LINK passes the caller's storage by address, so the DTO overlays the whole of WS-BLOCK:\n  - the header fields are WS-CA100;\n  - CA-EXT-FLAG / CA-EXT-DATA are WS-AFTER-FLAG / WS-AFTER-DATA.\n  This holds in both mode S and mode L. LENGTH only sets the callee's EIBCALEN (100 or 500). Whatever\n  the callee changes is copied back into WORKING-STORAGE after the LINK. The source header describes\n  mode S as \"the callee sees 100 bytes\"; that is true of EIBCALEN, not of the addressable storage.\n- An abend in CASUB that no exit takes terminates the whole task. The port detects it from the task's\n  events and stops, with no SEND TEXT or RETURN.\n- executeCalink has no batch equivalent: CALINK is CICS-only (transaction CA01). It throws\n  UnsupportedOperationException and points to runTask.\n- handleTransaction and linkCasub are left as generated. The port LINKs through CicsTask.link so CASUB\n  runs at the next level with shared events.\n\nFacts contradicted by the source: none found.",
+ "proof": {
+  "at": "2026-09-29T21:58:43+00:00",
+  "crucible_ref": "v0.1.0 (0c942cb8)",
+  "summary": {
+   "long-500": "1/1",
+   "no-commarea": "1/1",
+   "short-100": "1/1",
+   "undefined-program": "1/1"
+  },
+  "sibling_ports": [
+   "CALINK",
+   "CASUB"
+  ],
+  "reproven": [
+   {
+    "at": "2026-10-04T14:20:40+00:00",
+    "crucible_ref": "v0.2.0 (94f2afcb)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "b34d3ea4db80c4417cc1bb0964bb0c2a83d31abce0bcf1e912469ee3d71e371a",
+    "harness_commit": "16ae9e01515581be224b32982ceae54bc73e68fb",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported --program CALINK --report-dir)"
+   },
+   {
+    "at": "2026-10-05T10:25:57+00:00",
+    "crucible_ref": "v0.2.0 (94f2afcb)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "09f2465b3f9b88d39a12bc2ff2f121efe33468a6cfd24a8e1b7d3710dedbae15",
+    "harness_commit": "78c73e6832cb8b86cd405c73457c07d62d3b266f",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-06T07:10:38+00:00",
+    "crucible_ref": "v0.3.0 (f8aaf95f)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "09f2465b3f9b88d39a12bc2ff2f121efe33468a6cfd24a8e1b7d3710dedbae15",
+    "harness_commit": "ec59ee06445dcb380e628c2a1ec7583fe8b09fb1",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-06T17:15:09+00:00",
+    "crucible_ref": "v0.4.0 (2d01515a)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "09f2465b3f9b88d39a12bc2ff2f121efe33468a6cfd24a8e1b7d3710dedbae15",
+    "harness_commit": "8b3a701a563c9283d444cea33bb378cd7d08fe4d",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-06T19:32:34+00:00",
+    "crucible_ref": "v0.5.0 (9ee42d11)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "09f2465b3f9b88d39a12bc2ff2f121efe33468a6cfd24a8e1b7d3710dedbae15",
+    "harness_commit": "36fc5c2673b74b94d8ad16eb2ab2b5f2db38f4c3",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-09T05:07:45+00:00",
+    "crucible_ref": "v0.6.0 (b794aa8b)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "09f2465b3f9b88d39a12bc2ff2f121efe33468a6cfd24a8e1b7d3710dedbae15",
+    "harness_commit": "76c7099d93db0d48757a6ad31c4b68f37e5be370",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-09T11:19:13+00:00",
+    "crucible_ref": "v0.7.0 (aaf84bcd)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "09f2465b3f9b88d39a12bc2ff2f121efe33468a6cfd24a8e1b7d3710dedbae15",
+    "harness_commit": "49de92389f5b7dd726e187d63605a312edda98a9",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-12T07:30:09+00:00",
+    "crucible_ref": "v0.7.0 (aaf84bcd)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "d1cc9721aa4f8fe0f262a71c02b2eb8ec054ed62",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-15T13:25:24+00:00",
+    "crucible_ref": "v0.8.0 (afc1db0f)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "d38dc2b72cc89b1b3ea3ba2bb0a662078575dc94",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-16T18:22:40+00:00",
+    "crucible_ref": "v0.9.0 (3ca75ae0)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "f47c7b187d4d7e72fcb0993486b256d60827f223",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-10-23T11:21:33+00:00",
+    "crucible_ref": "v0.10.0 (01e11fe6)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "ad271e11199e45454d6d9b7cad8a5c25fe4b1090",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-01T17:19:03+00:00",
+    "crucible_ref": "v0.11.0 (df992a3a)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "2ccff1f838c4752b229ae65c6e8e5ba31a0c2247",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-02T01:23:35+00:00",
+    "crucible_ref": "0af1af2e248f695b8cd6f4fe113065fa160d9ba2",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "3e0603d7753a68bf665f0d3ed0d5121bdf900311",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-02T03:15:03+00:00",
+    "crucible_ref": "904e98777548993f52b21bc2cfe2baefdb8b6b78",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "0e8800dcf9ffbcc237266b57f4eb6457a1d508ec",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-02T13:56:14+00:00",
+    "crucible_ref": "v0.12.0 (904e9877)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "b98cc8c1fb8cebc4c43f2e9409a1a0b01faca1d3",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-08T00:18:25+00:00",
+    "crucible_ref": "3de6f4c5d23c5cd8ee34f83c6c9dee363f189009",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "8116d31262d935be0c73313fcb18606626b785c4",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-08T05:01:38+00:00",
+    "crucible_ref": "3ddfd6f17427a796c643ad171d521e7804152642",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "d675a619cbeacbeb95b91a78156cd4ef97f38141",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-09T16:59:17+00:00",
+    "crucible_ref": "v0.13.0 (d892789f)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "b5a9e083ec554d731be0b4fb131e9d1fbbcdfc6f",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-10T10:14:58+00:00",
+    "crucible_ref": "v0.14.0 (24dce748)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "b0f95fa836b6999e64ca8ea4130e1119b2b812b9",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-10T16:50:44+00:00",
+    "crucible_ref": "v0.15.0 (a73a9169)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "fb32bbb0a8f85b8893340421e936b5a7b53ab620",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-10T19:39:50+00:00",
+    "crucible_ref": "v0.16.0 (fa7cdf14)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "92e6b844164a0b31d2aaf4c5eb6004b83dd8e0d6",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-11T02:53:56+00:00",
+    "crucible_ref": "v0.17.0 (9ea4ce59)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "1bfaa8e018dcd5803543038ba6d5248b3f306f86",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-11T11:04:58+00:00",
+    "crucible_ref": "v0.18.0 (a1d0fc0f)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "c0a3b1cc0198836d935a962cdd23f2815113aace",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   },
+   {
+    "at": "2026-11-14T14:21:07+00:00",
+    "crucible_ref": "v0.19.0 (d0e7ebe9)",
+    "summary": {
+     "long-500": "1/1",
+     "no-commarea": "1/1",
+     "short-100": "1/1",
+     "undefined-program": "1/1"
+    },
+    "port_sha256": "6e80d6434e1d509b313973c186f485c250ce15fa2e50c6f168248b56dcd97f00",
+    "harness_commit": "f1affeb4d11b474e292f43ae5160ec4e154236ea",
+    "by": "tests/tools/crucible_port_provenance.py reprove (cics_crucible.py --sides java-ported java-facade --program CALINK --report-dir)",
+    "entry_points": [
+     "runTask",
+     "handleTransaction"
+    ]
+   }
+  ]
+ },
+ "approved": false,
+ "history": [
+  {
+   "at": "2026-09-29T21:48:00+00:00",
+   "event": "proposed",
+   "attempt": 1
+  },
+  {
+   "at": "2026-09-29T21:48:23+00:00",
+   "event": "proof-failed",
+   "attempt": 1,
+   "summary": {
+    "long-500": "0/1",
+    "no-commarea": "1/1",
+    "short-100": "0/1",
+    "undefined-program": "1/1"
+   }
+  },
+  {
+   "at": "2026-09-29T21:58:43+00:00",
+   "event": "proven",
+   "attempt": 1,
+   "summary": {
+    "long-500": "1/1",
+    "no-commarea": "1/1",
+    "short-100": "1/1",
+    "undefined-program": "1/1"
+   }
+  },
+  {
+   "at": "2026-10-05T10:13:31+00:00",
+   "event": "resurfaced",
+   "by": "tests/tools/port_surface.py",
+   "generator_commit": "1aff9778c",
+   "generated_from": "service/CalinkService.java",
+   "replaced": [
+    "handleTransaction"
+   ],
+   "removed": [
+    "executeCalink"
+   ]
+  },
+  {
+   "at": "2026-10-12T07:11:36+00:00",
+   "event": "resurfaced",
+   "by": "tests/tools/port_surface.py",
+   "generator_commit": "681faf12b",
+   "generated_from": "service/CalinkService.java",
+   "added": [
+    "lastAnswerBytes (field)",
+    "handleTransaction(String,byte[])",
+    "lastAnswerBytes()"
+   ]
+  }
+ ],
+ "edited_after": "the deployed entry points (facades) were brought to the generator's by tests/tools/port_surface.py (#4343; see history 'resurfaced'); runTask and the logic it runs are the model's answer"
+}

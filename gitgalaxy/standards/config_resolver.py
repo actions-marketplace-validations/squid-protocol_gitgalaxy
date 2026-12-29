@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -75,6 +76,7 @@ APERTURE_CONFIG_SPEC: dict[str, str] = {
     "CONTRABAND_PATTERNS": EXTEND,
     "VENDOR_MINIFICATION_PATHS": EXTEND,
     "MAX_LINE_LENGTH": REPLACE,
+    "MAX_COMMENT_LINE_LENGTH": REPLACE,
     "MINIFICATION_SCAN_LIMIT": REPLACE,
     "MAX_FILE_SIZE_MB": REPLACE,
     "MAX_FILE_SIZE_HARD_MB": REPLACE,
@@ -85,7 +87,6 @@ APERTURE_CONFIG_SPEC: dict[str, str] = {
 GUIDESTAR_CONFIG_SPEC: dict[str, str] = {
     "MANIFEST_MAP": EXTEND,
     "INTENT_BIASED_SECTORS": EXTEND,
-    "EXEC_PREFIX_MAP": EXTEND,
     # IGNORED_DIRECTORIES is a same-object reference to APERTURE_CONFIG's
     # copy (see gitgalaxy_config.py) -- override it via APERTURE_CONFIG so
     # the two can't drift out of sync.
@@ -102,7 +103,7 @@ TOP_LEVEL_SPEC: dict[str, Any] = {
     "STRICT_IMPORT_MODE": REPLACE,
     "APPROVED_IMPORTS": EXTEND,
     "BLACKLISTED_IMPORTS": EXTEND,
-    "FIREWALL_NETWORK_WEIGHTING": REPLACE,
+    "IMPORT_GATE_NETWORK_WEIGHTING": REPLACE,
     "SECURITY_SCAN_INERT_FORMATS": REPLACE,
     "DENYLIST_PATTERNS": EXTEND,
     "ALLOWLIST_PATHS": EXTEND,
@@ -135,7 +136,7 @@ _NO_DEFAULT_KEYS = {"SARIF_IGNORED_RULES", "SARIF_IGNORED_PATHS"}
 # matching nothing (the original bug this whole effort started from).
 CLI_OVERRIDABLE_KEYS: set = {
     "STRICT_IMPORT_MODE",
-    "FIREWALL_NETWORK_WEIGHTING",
+    "IMPORT_GATE_NETWORK_WEIGHTING",
     "SECURITY_SCAN_INERT_FORMATS",
 }
 
@@ -175,6 +176,22 @@ class ResolvedConfig:
 
     def to_dict(self) -> dict[str, Any]:
         return copy.deepcopy(self._values)
+
+
+def path_allowlisted(rel_path: str, entries: Iterable[str]) -> bool:
+    """Whether an ALLOWLIST_PATHS entry covers this path. An entry ending in "/" is a folder: it matches at the start of a
+    path segment or after "_" or "-", so "tests/" covers tests/, src/tests/ and unit_tests/, and no longer src/latests/ or
+    contests/ (#7155). Any other entry stays the partial match gitgalaxy_config.py documents."""
+    for entry in entries:
+        if entry.endswith("/"):
+            at = rel_path.find(entry)
+            while at != -1:
+                if at == 0 or rel_path[at - 1] in "/_-":
+                    return True
+                at = rel_path.find(entry, at + 1)
+        elif entry in rel_path:
+            return True
+    return False
 
 
 def _get_default(key: str) -> Any:

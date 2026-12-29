@@ -1,0 +1,302 @@
+{
+  "estates": {
+    "aws-mainframe-modernization-carddemo": {
+      "counts": {
+        "build": 17,
+        "jcl_elsewhere": 1,
+        "jcl_ext_without_jcl": 0,
+        "jcl_fragments": 0,
+        "jobs": 55,
+        "mixed": 6,
+        "operating": 38,
+        "unclassified": 0
+      },
+      "jcl_elsewhere": [
+        "scripts/compile_batch.jcl.template"
+      ],
+      "jcl_ext_settled": {},
+      "jcl_ext_without_jcl": [],
+      "operating_jobs": [
+        "ACCTFILE",
+        "CARDFILE",
+        "CBEXPORT",
+        "CBIMPORT",
+        "CBPAUP0J",
+        "COMBTRAN",
+        "CREASTMT",
+        "CUSTFILE",
+        "DBPAUTP0",
+        "DEFGDGD",
+        "DISCGRP",
+        "DUSRSECJ",
+        "ESDSRRDS",
+        "FTPJCLS",
+        "INTCALC",
+        "INTRDRJ1",
+        "INTRDRJ2",
+        "LOADPADB",
+        "MNTTRDB2",
+        "POSTTRAN",
+        "PRTCATBL",
+        "READACCT",
+        "READCARD",
+        "READCUST",
+        "READXREF",
+        "REPRTEST",
+        "SORTTEST",
+        "TCATBALF",
+        "TRANBKP",
+        "TRANCATG",
+        "TRANEXTR",
+        "TRANFILE",
+        "TRANREPT",
+        "TRANTYPE",
+        "TXT2PDF1",
+        "UNLDGSAM",
+        "UNLDPADB",
+        "XREFFILE"
+      ],
+      "operating_keys": {
+        "app/app-authorization-ims-db2-mq/jcl/CBPAUP0J.jcl#0": "CBPAUP0J",
+        "app/app-authorization-ims-db2-mq/jcl/DBPAUTP0.jcl#0": "DBPAUTP0",
+        "app/app-authorization-ims-db2-mq/jcl/LOADPADB.JCL#0": "LOADPADB",
+        "app/app-authorization-ims-db2-mq/jcl/UNLDGSAM.JCL#0": "UNLDGSAM",
+        "app/app-authorization-ims-db2-mq/jcl/UNLDPADB.JCL#0": "UNLDPADB",
+        "app/app-transaction-type-db2/jcl/MNTTRDB2.jcl#0": "MNTTRDB2",
+        "app/app-transaction-type-db2/jcl/TRANEXTR.jcl#0": "TRANEXTR",
+        "app/jcl/ACCTFILE.jcl#0": "ACCTFILE",
+        "app/jcl/CARDFILE.jcl#0": "CARDFILE",
+        "app/jcl/CBEXPORT.jcl#0": "CBEXPORT",
+        "app/jcl/CBIMPORT.jcl#0": "CBIMPORT",
+        "app/jcl/COMBTRAN.jcl#0": "COMBTRAN",
+        "app/jcl/CREASTMT.JCL#0": "CREASTMT",
+        "app/jcl/CUSTFILE.jcl#0": "CUSTFILE",
+        "app/jcl/DEFGDGD.jcl#0": "DEFGDGD",
+        "app/jcl/DISCGRP.jcl#0": "DISCGRP",
+        "app/jcl/DUSRSECJ.jcl#0": "DUSRSECJ",
+        "app/jcl/ESDSRRDS.jcl#0": "ESDSRRDS",
+        "app/jcl/FTPJCL.JCL#0": "FTPJCLS",
+        "app/jcl/INTCALC.jcl#0": "INTCALC",
+        "app/jcl/INTRDRJ1.JCL#0": "INTRDRJ1",
+        "app/jcl/INTRDRJ2.JCL#0": "INTRDRJ2",
+        "app/jcl/POSTTRAN.jcl#0": "POSTTRAN",
+        "app/jcl/PRTCATBL.jcl#0": "PRTCATBL",
+        "app/jcl/READACCT.jcl#0": "READACCT",
+        "app/jcl/READCARD.jcl#0": "READCARD",
+        "app/jcl/READCUST.jcl#0": "READCUST",
+        "app/jcl/READXREF.jcl#0": "READXREF",
+        "app/jcl/TCATBALF.jcl#0": "TCATBALF",
+        "app/jcl/TRANBKP.jcl#0": "TRANBKP",
+        "app/jcl/TRANCATG.jcl#0": "TRANCATG",
+        "app/jcl/TRANFILE.jcl#0": "TRANFILE",
+        "app/jcl/TRANREPT.jcl#0": "TRANREPT",
+        "app/jcl/TRANTYPE.jcl#0": "TRANTYPE",
+        "app/jcl/TXT2PDF1.JCL#0": "TXT2PDF1",
+        "app/jcl/XREFFILE.jcl#0": "XREFFILE",
+        "samples/jcl/REPRTEST.jcl#0": "REPRTEST",
+        "samples/jcl/SORTTEST.jcl#0": "SORTTEST"
+      },
+      "unclassified": []
+    },
+    "cics-async-api-credit-card-application-example": {
+      "counts": {
+        "build": 0,
+        "jcl_elsewhere": 0,
+        "jcl_ext_without_jcl": 0,
+        "jcl_fragments": 0,
+        "jobs": 0,
+        "mixed": 0,
+        "operating": 0,
+        "unclassified": 0
+      },
+      "jcl_elsewhere": [],
+      "jcl_ext_settled": {},
+      "jcl_ext_without_jcl": [],
+      "operating_jobs": [],
+      "operating_keys": {},
+      "unclassified": []
+    },
+    "cics-banking-sample-application-cbsa": {
+      "counts": {
+        "build": 44,
+        "jcl_elsewhere": 0,
+        "jcl_ext_without_jcl": 1,
+        "jcl_fragments": 60,
+        "jobs": 46,
+        "mixed": 1,
+        "operating": 2,
+        "unclassified": 0
+      },
+      "jcl_elsewhere": [],
+      "jcl_ext_settled": {
+        "etc/install/base/installjcl/DFH$SIP1.jcl": "CICS system initialization table overrides (SIT parameters such as APPLID=, GRPLIST=, START=): keyword=value lines with sequence numbers, read by a CICS region's SYSIN, not a job stream"
+      },
+      "jcl_ext_without_jcl": [
+        "etc/install/base/installjcl/DFH$SIP1.jcl"
+      ],
+      "operating_jobs": [
+        "BANKDATA",
+        "BTCHSQL"
+      ],
+      "operating_keys": {
+        "etc/install/base/db2jcl/BTCHSQL.jcl#0": "BTCHSQL",
+        "etc/install/base/installjcl/BANKDATA.jcl#0": "BANKDATA"
+      },
+      "unclassified": []
+    },
+    "cics-genapp": {
+      "counts": {
+        "build": 27,
+        "jcl_elsewhere": 0,
+        "jcl_ext_without_jcl": 0,
+        "jcl_fragments": 2,
+        "jobs": 29,
+        "mixed": 0,
+        "operating": 2,
+        "unclassified": 0
+      },
+      "jcl_elsewhere": [],
+      "jcl_ext_settled": {},
+      "jcl_ext_without_jcl": [],
+      "operating_jobs": [
+        "GENADB2",
+        "GENAVSAM"
+      ],
+      "operating_keys": {
+        "base/cntl/adef121.jcl#0": "GENAVSAM",
+        "base/cntl/db2cre.jcl#0": "GENADB2"
+      },
+      "unclassified": []
+    },
+    "dbb-mortgage-application": {
+      "counts": {
+        "build": 3,
+        "jcl_elsewhere": 2,
+        "jcl_ext_without_jcl": 0,
+        "jcl_fragments": 0,
+        "jobs": 3,
+        "mixed": 0,
+        "operating": 0,
+        "unclassified": 0
+      },
+      "jcl_elsewhere": [
+        "WaziDeploy/zDeploy/deployment-configuration/templates/cics_csd_dfhcsdup.jcl.j2",
+        "WaziDeploy/zDeploy/deployment-configuration/templates/jcl_expert_validation.jcl.j2"
+      ],
+      "jcl_ext_settled": {},
+      "jcl_ext_without_jcl": [],
+      "operating_jobs": [],
+      "operating_keys": {},
+      "unclassified": []
+    },
+    "estate-crucible": {
+      "counts": {
+        "build": 0,
+        "jcl_elsewhere": 0,
+        "jcl_ext_without_jcl": 0,
+        "jcl_fragments": 1,
+        "jobs": 17,
+        "mixed": 2,
+        "operating": 15,
+        "unclassified": 2
+      },
+      "jcl_elsewhere": [],
+      "jcl_ext_settled": {},
+      "jcl_ext_without_jcl": [],
+      "operating_jobs": [
+        "BDLDADD",
+        "BDLDCHK",
+        "BDLDCKJ",
+        "BDLDGDG",
+        "BDLDINC",
+        "BDLDNITE",
+        "BDLDOUT",
+        "BDLDOVR",
+        "BDLDPRCJ",
+        "BDLDRST",
+        "BDLDSET",
+        "BDLDSYS",
+        "BDLDUT2",
+        "BDLDUT3",
+        "BDLDUTIL"
+      ],
+      "operating_keys": {
+        "estate/apps/BDLD/jcl/BDLDADD.jcl#0": "BDLDADD",
+        "estate/apps/BDLD/jcl/BDLDCHK.jcl#0": "BDLDCHK",
+        "estate/apps/BDLD/jcl/BDLDCKJ.jcl#0": "BDLDCKJ",
+        "estate/apps/BDLD/jcl/BDLDGDG.jcl#0": "BDLDGDG",
+        "estate/apps/BDLD/jcl/BDLDINC.jcl#0": "BDLDINC",
+        "estate/apps/BDLD/jcl/BDLDNITE.jcl#0": "BDLDNITE",
+        "estate/apps/BDLD/jcl/BDLDOUT.jcl#0": "BDLDOUT",
+        "estate/apps/BDLD/jcl/BDLDOVR.jcl#0": "BDLDOVR",
+        "estate/apps/BDLD/jcl/BDLDPRCJ.jcl#0": "BDLDPRCJ",
+        "estate/apps/BDLD/jcl/BDLDRST.jcl#0": "BDLDRST",
+        "estate/apps/BDLD/jcl/BDLDSET.jcl#0": "BDLDSET",
+        "estate/apps/BDLD/jcl/BDLDSYS.jcl#0": "BDLDSYS",
+        "estate/apps/BDLD/jcl/BDLDUT2.jcl#0": "BDLDUT2",
+        "estate/apps/BDLD/jcl/BDLDUT3.jcl#0": "BDLDUT3",
+        "estate/apps/BDLD/jcl/BDLDUTIL.jcl#0": "BDLDUTIL"
+      },
+      "unclassified": [
+        {
+          "file": "estate/apps/BDLD/jcl/BDLDUT4.jcl",
+          "job": "BDLDUT4",
+          "reason": "program ADRDSSU is neither named here nor in the estate"
+        },
+        {
+          "file": "estate/apps/BDLD/jcl/BDLDUT5.jcl",
+          "job": "BDLDUT5",
+          "reason": "program BPXBATCH is neither named here nor in the estate"
+        }
+      ]
+    },
+    "example-health-apis": {
+      "counts": {
+        "build": 6,
+        "jcl_elsewhere": 0,
+        "jcl_ext_without_jcl": 1,
+        "jcl_fragments": 0,
+        "jobs": 8,
+        "mixed": 0,
+        "operating": 2,
+        "unclassified": 0
+      },
+      "jcl_elsewhere": [],
+      "jcl_ext_settled": {
+        "HCAZ_Source/IBMUSER.ZMOBILE.JCL/LINKPARM.jcl": "one linkage-editor control statement (INCLUDE SYSLIB(DSNCLI)), 24 bytes: input to a link step that another member runs, so it is neither a job nor a step fragment"
+      },
+      "jcl_ext_without_jcl": [
+        "HCAZ_Source/IBMUSER.ZMOBILE.JCL/LINKPARM.jcl"
+      ],
+      "operating_jobs": [
+        "HCZMDB2",
+        "HCZMDB2"
+      ],
+      "operating_keys": {
+        "HCAZ_Source/IBMUSER.ZMOBILE.JCL/@DB2CRE.jcl#0": "HCZMDB2",
+        "HCAZ_Source/IBMUSER.ZMOBILE.JCL/DB2CRE.jcl#0": "HCZMDB2"
+      },
+      "unclassified": []
+    },
+    "zecs": {
+      "counts": {
+        "build": 10,
+        "jcl_elsewhere": 0,
+        "jcl_ext_without_jcl": 0,
+        "jcl_fragments": 0,
+        "jobs": 10,
+        "mixed": 0,
+        "operating": 0,
+        "unclassified": 0
+      },
+      "jcl_elsewhere": [],
+      "jcl_ext_settled": {},
+      "jcl_ext_without_jcl": [],
+      "operating_jobs": [],
+      "operating_keys": {},
+      "unclassified": []
+    }
+  },
+  "format": "job-class/1",
+  "rule": "tests/tools/job_class.py (module docstring)"
+}

@@ -1,3 +1,6 @@
+---
+description: "You are operating within darwin-xnu, the core kernel for Apple's macOS, iOS, and related operating systems."
+---
 # AGENTS.md: darwin-xnu Architectural Context & Engagement Rules
 
 ## 1. System Context & Paradigm
@@ -21,7 +24,7 @@ The following files are load-bearing "God Nodes." They possess extreme cumulativ
 * `EXTERNAL_HEADERS/stdint.h` & `EXTERNAL_HEADERS/AvailabilityInternal.h` (Severe Blind Bottlenecks - hundreds of inbound connections flying blind with near 100% Doc Risk).
 
 ## 4. Threat & Security Boundaries
-**Status: SECURE PERIMETER (WITH RAW MEMORY & EXPLOIT CAVEATS).** Structural XGBoost Threat Intelligence audits have flagged 0 malicious artifacts. 
+**Status: SECURE PERIMETER (WITH RAW MEMORY & EXPLOIT CAVEATS).** No malware claim: the malware classifier never ran with a trained model and was removed (2026-11-19, research pending, #8430). 
 
 **CRITICAL WARNINGS:**
 1. **Raw Memory Manipulation:** As a kernel, the entire `osfmk/vm/`, `bsd/dev/`, and `iokit/` subtrees rely on raw memory manipulation and pointer arithmetic (10% Exposure in files like `bsd/dev/arm/munge.c` and `bsd/dev/dtrace/fbt.c`). Any `kalloc`, `copyin`/`copyout`, or page table manipulation must be mathematically proven to prevent privilege escalation, Use-After-Free (UAF), or kernel panics.

@@ -1,17 +1,23 @@
+---
+description: "`pip install gitgalaxy` installs **nothing else**. For teams where every third-party package is a supply-chain review, that is the point: the engine..."
+---
 # Zero-Dependency Mode
 
 `pip install gitgalaxy` installs **nothing else**. For teams where every third-party package is a supply-chain review, that is the point: the engine runs on the Python standard library alone. A handful of measurements do need optional engines, though. When any of them is missing, the scan runs in **Zero-Dependency Mode**. This page lists, field by field, what that costs, so you can tell which numbers you can trust.
 
 **Short version:**
 - **Identical to full precision:** every structural signal, dependency edge, in/out-degree count, **PageRank / blast radius**, **closeness**, **average path length**, **cyclic density**, **articulation points**, **assortativity**, **betweenness** and **modularity**. Every graph metric is computed natively and needs no optional package: networkx is not used at all (#3041).
-- **What you lose:** token counts, ML threat classification, and YAML config parsing.
+- **What you lose:** token counts and YAML config parsing.
+- **No malware classifier.** The XGBoost classifier was removed on 2026-11-19 (research pending, [#8430](https://github.com/squid-protocol/gitgalaxy/issues/8430); a model returns only with a labelled, measured evaluation, #96). No mode reports ML threat scores, and `--fail-on-malware` no longer exists.
 - **How missing metrics show up:** a metric that was not computed is **absent**: `None` in telemetry, NULL in the SQLite DB, `n/a` in the LLM brief. It is never a placeholder `0`.
 
 ## Getting full precision
 
 ```bash
-pip install "gitgalaxy[full]"      # tiktoken, xgboost, pandas, numpy, pyyaml
+pip install "gitgalaxy[full]"      # tiktoken, pyyaml
 ```
+
+`[full]` installs the two optional engines: `tiktoken` (token counts) and `pyyaml` (config parsing). The classifier packages (`xgboost`, `scikit-learn`, `pandas`, `numpy`) were removed from it with the classifier (#8430).
 
 Or add only the engines whose outputs you need (table below). Each is independent: a missing package only costs the rows under its heading (#3028).
 
@@ -40,6 +46,9 @@ Because every centrality is computed on every install, these all work in every m
 - the brief's "undocumented critical path", "fragile dependency chain" and "cascading state mutation" rankings
 - its blast-radius insights and the AI-topology "Cognitive Choke Point" insight
 
+These are structural rankings. Betweenness and PageRank are not validated as fix-risk predictors (exploratory, temporal-crucible `docs/fix_radius_orchestrators.md`);
+the "choke point" wording names a graph position, not a likelihood of failure.
+
 **In every mode**, betweenness, closeness, average path length and modularity are computed at every repository size. The only limit is a deterministic work budget: 50 million edge scans per search, which counts work, never time. Past it, the metric is `None` / NULL / `n/a`, and the ranking built on it is empty. An import graph stays far below the budget: language-crucible's 2,817 files take about 2 ms per search.
 
 **Average path length changed meaning in #3037.**
@@ -59,18 +68,12 @@ Because every centrality is computed on every install, these all work in every m
 | `token_mass`, `financial_read_cost` (file level), `function_data.token_mass` | NULL (never estimated) |
 | Agent-guardrail `is_agentic_black_hole` / `agentic_isolation_risk` (token mass > 8000) | can never fire (reads 0) |
 
-### `xgboost` + `pandas` + `numpy`: ML threat classification
+### Removed: ML threat classification (research pending)
 
-Inference needs all three, so a missing one disables it. Each is still detected and reported under its own name, so "Missing Dependencies" says which one to install (#3028).
+The XGBoost classifier was removed on 2026-11-19 ([#8430](https://github.com/squid-protocol/gitgalaxy/issues/8430)). No trained model ever shipped, so it never ran in any install and no detection rate was ever measured. Nothing in a scan depends on `xgboost`, `scikit-learn`, `pandas` or `numpy` any more, and a missing one no longer changes the mode.
 
-| Output | Without |
-|---|---|
-| ML threat inference | **skipped** |
-| DB `ai_threat_class` / `ai_threat_confidence` / `ai_threat_score` / `is_malware` | NULL |
-| Audit JSON "Infected Files Detected", GPU JSON `ai_threats`, SARIF ML results | 0 / none |
-| `--fail-on-malware` | can never fire |
-
-The DB columns follow whether inference actually **ran**, not the mode flag (#3028). So they are also NULL on a full-precision install when the model file is absent or inference fails, and they keep real values when a scan is zero-dependency only because another package (say `pyyaml`) is missing.
+- **Snapshots recorded before the removal:** `ai_threat_class` / `ai_threat_confidence` / `ai_threat_score` / `is_malware` and the audit JSON "Inference Ran" key are leftovers. Where present they are NULL, or the placeholders `'Safe'` / `0.0` / `0` from before #3028: "the layer did not run", never a clean verdict.
+- **Not a CVE detector.** Rule-based signals (below) are the only threat evidence. `binary_anomaly` / `obfuscation_flag` come from regex signals (`sec_extension_mismatch`, `sec_unicode_steganography`, `sec_self_propagation`); snapshots that predate their producers (#368, #1150) read zero for "not yet measured", not "measured clean".
 
 Rule-based threat detection is unaffected: hardcoded secrets, `--fail-on-secrets`, and the `threat_*` signal columns are regex signals.
 
@@ -78,7 +81,7 @@ Rule-based threat detection is unaffected: hardcoded secrets, `--fail-on-secrets
 
 | Output | Without |
 |---|---|
-| `--config` / `.galaxyscope.yaml` | **ignored** with a warning, so every setting falls back to its default |
+| `--config` / `.galaxyscope.yaml` | **stops the run** with exit 1 when `--config` names a file: it may hold the gates, and a scan must not pass without them. Without `--config` nothing is read |
 | YAML (`.yaml`/`.yml`) OpenAPI/Swagger specs | not parsed, so `audit_shadow_apis` reads 0 |
 
 ## Telling which mode a scan ran in
@@ -98,7 +101,7 @@ Rule-based threat detection is unaffected: hardcoded secrets, `--fail-on-secrets
 - **Older snapshots:**
   - Recorded before **#3028**:
     - `ai_threat_class` / `ai_threat_confidence` / `is_malware` without ML inference were the placeholders `'Safe'` / `0.0` / `0`, not NULL.
-    - `ai_threat_score` was NULL whenever *any* optional package was missing, even when xgboost ran, and `0.0` on a full-precision scan with no model file.
+    - `ai_threat_score` was NULL whenever *any* optional package was missing, and `0.0` on a full-precision scan with no model file (the classifier is since removed, #8430).
     - `pandas` / `numpy` were reported under the `xgboost` name.
     - `repo_data.missing_dependencies` is NULL.
   - Recorded before **#3024**: zero-dependency degree values counted import *statements*, not distinct files, so they read higher wherever one file imported the same target more than once.

@@ -1,3 +1,6 @@
+---
+description: "Enterprise adoption of autonomous coding agents (like Cursor, Devin, or SWE-agent) is accelerating, but these agents introduce massive architectural risk."
+---
 # How to Sandbox Autonomous Coding Agents (Dev Agent Firewall)
 
 Enterprise adoption of autonomous coding agents (like Cursor, Devin, or SWE-agent) is accelerating, but these agents introduce massive architectural risk. 
@@ -14,10 +17,10 @@ GitGalaxy calculates the safety of agentic modification using `dev_agent_firewal
 Before assigning a ticket to an agent, run the GitGalaxy scanner:
 
 ```bash
-galaxyscope /path/to/repo --ai-guardrails
+gitgalaxy scan /path/to/repo --ai-guardrails
 ```
 
-The Dev Agent Firewall is part of the engine's "Phase 5: Zero-Trust Guardrails", which is off by default — the `--ai-guardrails` flag enables it for repositories with a real AI/agentic surface.
+The Dev Agent Firewall is part of the engine's "Phase 5: AI Guardrails", which is off by default — the `--ai-guardrails` flag enables it for repositories with a real AI/agentic surface.
 
 The engine looks for **The Context Window Shredder**. If a file exceeds 8,000 tokens of mass AND contains `O(N^3)` or recursive algorithmic complexity, it is flagged as an `agentic_black_hole`. The AI will inevitably lose context and corrupt the file.
 

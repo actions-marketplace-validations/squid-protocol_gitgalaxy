@@ -2,12 +2,14 @@
 Import resolution: build variants and symlinked copies (#3665, import contract C8), a
 solidity relative path that names no file, and dart conditional imports (#3660). Measured
 by tests/tools/import_graph_accuracy.py on circe, SDWebImage, openzeppelin-contracts and
-dart-lang/http; these pin each shape.
+dart-lang/http; these pin each shape. Also #10718: what a dart `part of` or relative URI
+may name.
 """
 
 import os
 
 import pytest
+from _timing import assert_cpu_below
 
 from gitgalaxy.core.network_risk_sensor import NetworkRiskSensor
 from gitgalaxy.galaxyscope import extract_raw_imports
@@ -184,6 +186,47 @@ def test_dart_collection_if_is_not_an_import():
 
 
 @pytest.mark.parametrize(
+    "code",
+    [
+        "part of app;\n",
+        "part of my.app;\n",
+        "part of\n    app;\n",
+        "part of app; // the library\n",
+    ],
+)
+def test_dart_part_of_a_library_name_names_no_file(code):
+    assert _dart_imports(code) == set()
+
+
+@pytest.mark.parametrize(
+    "token",
+    ["helper.dart", "src/helper.dart", "../helper.dart", "./helper.dart", "model.g.dart"],
+)
+def test_dart_uri_naming_no_scanned_file_draws_no_edge(token):
+    # #10718: the same-named file elsewhere is not the file the URI names.
+    files = [
+        ("app/lib/a.dart", "dart", [token]),
+        ("other/x/helper.dart", "dart", []),
+        ("other/x/model.g.dart", "dart", []),
+    ]
+    assert _edges(files) == set()
+
+
+@pytest.mark.parametrize(
+    "token, target",
+    [
+        ("helper.dart", "app/lib/helper.dart"),
+        ("src/helper.dart", "app/lib/src/helper.dart"),
+        ("../helper.dart", "app/helper.dart"),
+        ("package:util/helper.dart", "util/lib/helper.dart"),
+    ],
+)
+def test_dart_uri_naming_a_scanned_file_still_resolves(token, target):
+    files = [("app/lib/a.dart", "dart", [token]), (target, "dart", [])]
+    assert _edges(files) == {("app/lib/a.dart", target)}
+
+
+@pytest.mark.parametrize(
     "payload",
     [
         "'" + " " * 100000,
@@ -193,8 +236,5 @@ def test_dart_collection_if_is_not_an_import():
     ],
 )
 def test_dart_capture_stays_linear(payload):
-    import time
-
-    start = time.perf_counter()
-    _dart_imports(payload)
-    assert time.perf_counter() - start < 3.0
+    # CPU time, best of 3 (#4477): ms honest, backtracking is minutes
+    assert_cpu_below(lambda: _dart_imports(payload), 3.0, what="dart import capture")

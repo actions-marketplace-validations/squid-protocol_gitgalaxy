@@ -1,0 +1,4211 @@
+{
+ "format": "cics-crucible-coverage/1",
+ "crucible_ref": "v0.19.0 (d0e7ebe9)",
+ "note": "#4023: the COBOL each passing cobol-stub scenario executes (live paragraphs and sections entered; branch outcomes as LINE:OUTCOME of the crucible's source) -- a ratchet (tests/tools/cics_crucible.py --ci). Regenerate with --update-baseline.",
+ "programs": {
+  "ca-address-commarea/CAADDR": {
+   "live": 4,
+   "outcomes": 8,
+   "scenarios": {
+    "link-view": {
+     "units": [
+      "LINK-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "62:WHEN@63"
+     ]
+    },
+    "eib-view": {
+     "units": [
+      "EIB-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "62:WHEN@67",
+      "106:true"
+     ]
+    }
+   }
+  },
+  "ca-address-commarea/CAADSB": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "link-view": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "39:false"
+     ]
+    }
+   }
+  },
+  "ca-address-cwa/CACWAD": {
+   "live": 4,
+   "outcomes": 4,
+   "scenarios": {
+    "cwa-shared": {
+     "units": [
+      "CWA-LINK-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "39:WHEN@40"
+     ]
+    },
+    "cwa-two-tasks": {
+     "units": [
+      "CWA-READ-PARA",
+      "CWA-STORE-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "39:WHEN@42",
+      "39:WHEN@44"
+     ]
+    }
+   }
+  },
+  "ca-address-cwa/CACWSB": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "cwa-shared": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-address-eib-commarea/CAEBCA": {
+   "live": 4,
+   "outcomes": 10,
+   "scenarios": {
+    "commarea-writethru": {
+     "units": [
+      "LINK-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "85:WHEN@88"
+     ]
+    }
+   }
+  },
+  "ca-address-eib-commarea/CAEBSB": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "commarea-writethru": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "53:true",
+      "56:false"
+     ]
+    }
+   }
+  },
+  "ca-address-twa-tctua/CATWAD": {
+   "live": 5,
+   "outcomes": 7,
+   "scenarios": {
+    "twa-sized": {
+     "units": [
+      "MAIN-PARA",
+      "TWA-LINK-PARA"
+     ],
+     "outcomes": [
+      "44:WHEN@45"
+     ]
+    },
+    "twasize-zero": {
+     "units": [
+      "MAIN-PARA",
+      "TWA-NONE-PARA"
+     ],
+     "outcomes": [
+      "44:WHEN@47",
+      "77:true"
+     ]
+    },
+    "tctua-two-tasks": {
+     "units": [
+      "MAIN-PARA",
+      "UA-READ-PARA",
+      "UA-STORE-PARA"
+     ],
+     "outcomes": [
+      "44:WHEN@49",
+      "44:WHEN@51"
+     ]
+    }
+   }
+  },
+  "ca-address-twa-tctua/CATWSB": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "twa-sized": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "32:false"
+     ]
+    }
+   }
+  },
+  "ca-bll-cells/CABLL": {
+   "live": 2,
+   "outcomes": 4,
+   "scenarios": {
+    "read-set-cell": {
+     "units": [
+      "READ-PARA"
+     ],
+     "outcomes": [
+      "49:true",
+      "50:false"
+     ]
+    },
+    "long-record": {
+     "units": [
+      "LONG-PARA"
+     ],
+     "outcomes": [
+      "49:false",
+      "50:true"
+     ]
+    }
+   }
+  },
+  "ca-channel-browse/CABRERR": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "unhandled-channelerr": {
+     "units": [
+      "ERR-MAIN",
+      "LOG-ENTRY"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-channel-browse/CABROW": {
+   "live": 6,
+   "outcomes": 16,
+   "scenarios": {
+    "browse-move-delete": {
+     "units": [
+      "LOG-ENTRY",
+      "LOG-RESP",
+      "MAIN-PARA",
+      "NEXT-NAME",
+      "QUERY-CH",
+      "QUERY-MV"
+     ],
+     "outcomes": [
+      "65:true",
+      "66:true",
+      "67:true",
+      "160:false",
+      "160:true",
+      "169:true",
+      "179:false",
+      "179:true",
+      "180:WHEN@181",
+      "180:WHEN@182",
+      "180:WHEN@183"
+     ]
+    }
+   }
+  },
+  "ca-channel-containers/CACHAN": {
+   "live": 3,
+   "outcomes": 0,
+   "scenarios": {
+    "round-trip": {
+     "units": [
+      "LOG-ENTRY",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-channel-containers/CACHERR": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "unhandled-containererr": {
+     "units": [
+      "ERR-MAIN",
+      "LOG-ENTRY"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-channel-containers/CACHSUB": {
+   "live": 4,
+   "outcomes": 0,
+   "scenarios": {
+    "round-trip": {
+     "units": [
+      "LOG-ENTRY",
+      "LOG-RESP",
+      "SUB-MAIN",
+      "SUB-NOCONT"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-channel-containers/CACHXB": {
+   "live": 3,
+   "outcomes": 0,
+   "scenarios": {
+    "round-trip": {
+     "units": [
+      "LOG-ENTRY",
+      "LOG-RESP",
+      "XB-MAIN"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-container-byteoffset/CABOFF": {
+   "live": 4,
+   "outcomes": 0,
+   "scenarios": {
+    "read": {
+     "units": [
+      "GET-AT",
+      "LOG-GET",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-container-byteoffset/CABOFFX": {
+   "live": 4,
+   "outcomes": 0,
+   "scenarios": {
+    "past-end": {
+     "units": [
+      "GET-AT",
+      "LOG-GET",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-container-ccsid/CACCBIT": {
+   "live": 3,
+   "outcomes": 0,
+   "scenarios": {
+    "bit-container": {
+     "units": [
+      "LOG-GET",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-container-ccsid/CACCSID": {
+   "live": 3,
+   "outcomes": 0,
+   "scenarios": {
+    "convert": {
+     "units": [
+      "LOG-GET",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-get-container-set/CAGCST": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "set": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-get-container-set/CAGCSX": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "errors": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "ca-getmain-pointer/CAGMPT": {
+   "live": 2,
+   "outcomes": 6,
+   "scenarios": {
+    "alloc": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "65:true",
+      "68:true",
+      "86:true"
+     ]
+    }
+   }
+  },
+  "ca-getmain-pointer/CAGMZ": {
+   "live": 3,
+   "outcomes": 4,
+   "scenarios": {
+    "zero-length": {
+     "units": [
+      "LOG-RESP",
+      "LOG-ZERO",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "76:false",
+      "76:true",
+      "83:false",
+      "83:true"
+     ]
+    }
+   }
+  },
+  "ca-link-lengths/CALINK": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "short-100": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@41"
+     ]
+    },
+    "long-500": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@45"
+     ]
+    },
+    "no-commarea": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@49"
+     ]
+    },
+    "undefined-program": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:OTHER"
+     ]
+    }
+   }
+  },
+  "ca-link-lengths/CASUB": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "short-100": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "21:false",
+      "29:false"
+     ]
+    },
+    "long-500": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "21:false",
+      "29:true"
+     ]
+    },
+    "no-commarea": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "21:true"
+     ]
+    }
+   }
+  },
+  "ca-load-set/CALDST": {
+   "live": 3,
+   "outcomes": 4,
+   "scenarios": {
+    "load": {
+     "units": [
+      "LOG-LOAD",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:false",
+      "45:true"
+     ]
+    }
+   }
+  },
+  "ca-load-set/CALDSX": {
+   "live": 2,
+   "outcomes": 4,
+   "scenarios": {
+    "pgmiderr": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "37:false",
+      "42:true"
+     ]
+    }
+   }
+  },
+  "ca-load-set/CALDTG": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {}
+  },
+  "ca-receive-retrieve-set/CARCST": {
+   "live": 1,
+   "outcomes": 5,
+   "scenarios": {
+    "short-input": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:true",
+      "40:none"
+     ]
+    }
+   }
+  },
+  "ca-receive-retrieve-set/CARTWK": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {}
+  },
+  "ca-xctl-versions/CAXA": {
+   "live": 1,
+   "outcomes": 3,
+   "scenarios": {
+    "short-upgrade": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@43"
+     ]
+    },
+    "long-overread": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@47"
+     ]
+    },
+    "length-range": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:OTHER"
+     ]
+    }
+   }
+  },
+  "ca-xctl-versions/CAXB": {
+   "live": 1,
+   "outcomes": 6,
+   "scenarios": {
+    "short-upgrade": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "33:true",
+      "34:false",
+      "34:true"
+     ]
+    },
+    "long-overread": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "33:true",
+      "34:false"
+     ]
+    },
+    "direct-entry": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "33:false"
+     ]
+    }
+   }
+  },
+  "gt-assign-startcode/GTASAB": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "no-terminal-abend": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "gt-assign-startcode/GTASGN": {
+   "live": 2,
+   "outcomes": 6,
+   "scenarios": {
+    "terminal-and-started": {
+     "units": [
+      "LOG-ASSIGN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "45:false",
+      "55:WHEN@56"
+     ]
+    },
+    "pseudo-conversational": {
+     "units": [
+      "LOG-ASSIGN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "45:false",
+      "45:true",
+      "55:WHEN@67"
+     ]
+    },
+    "no-terminal-abend": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "45:false",
+      "55:WHEN@75"
+     ]
+    }
+   }
+  },
+  "gt-assign-startcode/GTASNT": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "terminal-and-started": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "44:false",
+      "44:true"
+     ]
+    }
+   }
+  },
+  "gt-http-inbound/GTHECHO": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "echo": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "gt-post-wait-event/GTPOST": {
+   "live": 5,
+   "outcomes": 9,
+   "scenarios": {
+    "post-wait-cancel": {
+     "units": [
+      "MAIN-PARA",
+      "POST-WAIT-CANCEL"
+     ],
+     "outcomes": [
+      "45:WHEN@46",
+      "70:true",
+      "76:true"
+     ]
+    },
+    "wait-null": {
+     "units": [
+      "MAIN-PARA",
+      "WAIT-NULL"
+     ],
+     "outcomes": [
+      "45:WHEN@48"
+     ]
+    },
+    "post-expired": {
+     "units": [
+      "MAIN-PARA",
+      "POST-PAST"
+     ],
+     "outcomes": [
+      "45:WHEN@50"
+     ]
+    },
+    "converse-fits": {
+     "units": [
+      "CONVERSE-REPLY",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "45:WHEN@52"
+     ]
+    },
+    "converse-cut": {
+     "units": [
+      "CONVERSE-REPLY",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "45:OTHER"
+     ]
+    }
+   }
+  },
+  "gt-send-text-terminal/GTSTXS": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "terminal-and-started": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "24:false",
+      "24:true"
+     ]
+    }
+   }
+  },
+  "gt-send-text-terminal/GTSTXT": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "terminal-and-started": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "gt-start-options/GTCHLD": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "run-transid": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "gt-start-options/GTOPTS": {
+   "live": 2,
+   "outcomes": 8,
+   "scenarios": {
+    "data-options": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@41"
+     ]
+    },
+    "envdeferr": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@47"
+     ]
+    },
+    "no-into": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@51"
+     ]
+    },
+    "after-at": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@55"
+     ]
+    },
+    "invreq-resp2": {
+     "units": [
+      "LOG-START",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@68"
+     ]
+    },
+    "run-transid": {
+     "units": [
+      "LOG-START",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@97"
+     ]
+    },
+    "reqid-ioerr": {
+     "units": [
+      "LOG-START",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "40:WHEN@86"
+     ]
+    }
+   }
+  },
+  "gt-start-options/GTREAD": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "data-options": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "37:true"
+     ]
+    },
+    "envdeferr": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "37:false"
+     ]
+    }
+   }
+  },
+  "gt-start-options/GTRTRN": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "no-into": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "27:false",
+      "27:true"
+     ]
+    },
+    "after-at": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "27:false",
+      "27:true"
+     ]
+    },
+    "reqid-ioerr": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "27:false",
+      "27:true"
+     ]
+    }
+   }
+  },
+  "gt-start-retrieve/GTSTART": {
+   "live": 1,
+   "outcomes": 6,
+   "scenarios": {
+    "interval-data": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:WHEN@33"
+     ]
+    },
+    "no-data": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:WHEN@37"
+     ]
+    },
+    "time-six-hours": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:WHEN@40"
+     ]
+    },
+    "retrieve-lengerr": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:WHEN@47"
+     ]
+    },
+    "protect-abend": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:WHEN@51"
+     ]
+    },
+    "unknown-mode": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:none"
+     ]
+    }
+   }
+  },
+  "gt-start-retrieve/GTWORK": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "interval-data": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:false",
+      "32:true"
+     ]
+    },
+    "no-data": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:false"
+     ]
+    },
+    "time-six-hours": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:false",
+      "32:true"
+     ]
+    },
+    "retrieve-lengerr": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:false",
+      "32:true"
+     ]
+    },
+    "protect-abend": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:false",
+      "32:true"
+     ]
+    }
+   }
+  },
+  "gt-terminal-coalesce/GTSHOW": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "three-in-one": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "26:false",
+      "26:true",
+      "27:false",
+      "27:true"
+     ]
+    },
+    "staggered": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "26:false",
+      "26:true",
+      "27:false"
+     ]
+    },
+    "cancel-too-late": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "26:false",
+      "26:true",
+      "27:false"
+     ]
+    }
+   }
+  },
+  "gt-terminal-coalesce/GTTERM": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "three-in-one": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "31:WHEN@32"
+     ]
+    },
+    "staggered": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "31:WHEN@43"
+     ]
+    },
+    "cancel-in-time": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "31:OTHER",
+      "31:WHEN@51"
+     ]
+    },
+    "cancel-too-late": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "31:OTHER",
+      "31:WHEN@51"
+     ]
+    }
+   }
+  },
+  "gt-urimap-browse/GTUBROW": {
+   "live": 2,
+   "outcomes": 8,
+   "scenarios": {
+    "browse": {
+     "units": [
+      "CHECK-ONE",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "87:false",
+      "87:true",
+      "119:false",
+      "119:true",
+      "122:false",
+      "122:true",
+      "125:false",
+      "125:true"
+     ]
+    },
+    "browse-twice": {
+     "units": [
+      "CHECK-ONE",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "87:false",
+      "87:true",
+      "119:false",
+      "119:true",
+      "122:false",
+      "122:true",
+      "125:false",
+      "125:true"
+     ]
+    }
+   }
+  },
+  "gt-urimap-browse/GTUNEXT": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "browse": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    },
+    "browse-twice": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "gt-web-client/GTWCLI": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "ok": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "44:false",
+      "62:true"
+     ]
+    },
+    "notfound": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "44:true",
+      "62:true"
+     ]
+    }
+   }
+  },
+  "gt-web-converse-status/GTWCVS": {
+   "live": 1,
+   "outcomes": 6,
+   "scenarios": {
+    "ok": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "53:false",
+      "57:false",
+      "78:true"
+     ]
+    },
+    "notfound": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "53:true",
+      "78:true"
+     ]
+    },
+    "fullphrase": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "53:false",
+      "57:true",
+      "78:true"
+     ]
+    }
+   }
+  },
+  "gt-web-extract-scheme-type/GTWEXT": {
+   "live": 1,
+   "outcomes": 6,
+   "scenarios": {
+    "get": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "70:true",
+      "71:true",
+      "74:true"
+     ]
+    },
+    "post": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "70:true",
+      "71:true",
+      "74:true"
+     ]
+    }
+   }
+  },
+  "gt-web-header-browse/GTWHBR": {
+   "live": 3,
+   "outcomes": 7,
+   "scenarios": {}
+  },
+  "gt-web-open-port/GTWPRT": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "default-port": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "47:false",
+      "56:true"
+     ]
+    },
+    "port-too-high": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "47:true",
+      "56:false"
+     ]
+    }
+   }
+  },
+  "gt-web-parse-url/GTWPARS": {
+   "live": 5,
+   "outcomes": 10,
+   "scenarios": {
+    "parse": {
+     "units": [
+      "DO-PARSE",
+      "MAIN-PARA",
+      "PARSE-PARA"
+     ],
+     "outcomes": [
+      "61:WHEN@62",
+      "134:true",
+      "139:true",
+      "144:false"
+     ]
+    },
+    "errors": {
+     "units": [
+      "DO-PARSE",
+      "ERROR-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "61:WHEN@64",
+      "134:false"
+     ]
+    },
+    "lengerr": {
+     "units": [
+      "DO-PARSE",
+      "LENGTH-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "61:WHEN@66",
+      "134:false"
+     ]
+    }
+   }
+  },
+  "gt-web-query-form/GTWFRM": {
+   "live": 2,
+   "outcomes": 6,
+   "scenarios": {
+    "formfield": {
+     "units": [
+      "MAIN-PARA",
+      "NEXT-PARA"
+     ],
+     "outcomes": [
+      "80:true",
+      "93:true",
+      "152:false",
+      "152:true"
+     ]
+    }
+   }
+  },
+  "gt-web-query-form/GTWQRY": {
+   "live": 2,
+   "outcomes": 6,
+   "scenarios": {
+    "queryparm": {
+     "units": [
+      "MAIN-PARA",
+      "NEXT-PARA"
+     ],
+     "outcomes": [
+      "79:true",
+      "91:true",
+      "147:false",
+      "147:true"
+     ]
+    }
+   }
+  },
+  "gt-web-receive-set/GTWRSET": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "receive": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "48:false",
+      "48:true"
+     ]
+    }
+   }
+  },
+  "gt-web-send-doctoken/GTWDOCS": {
+   "live": 1,
+   "outcomes": 6,
+   "scenarios": {
+    "send": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "47:OTHER",
+      "47:WHEN@48",
+      "47:WHEN@52",
+      "65:OTHER",
+      "65:WHEN@66",
+      "65:WHEN@76"
+     ]
+    }
+   }
+  },
+  "gt-web-send-notfnd/GTWNFS": {
+   "live": 1,
+   "outcomes": 4,
+   "scenarios": {
+    "send": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "46:false",
+      "46:true",
+      "62:false",
+      "62:true"
+     ]
+    }
+   }
+  },
+  "gt-web-server-receive/GTWRECV": {
+   "live": 1,
+   "outcomes": 6,
+   "scenarios": {
+    "receive": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "82:true",
+      "87:false",
+      "99:true"
+     ]
+    },
+    "lengerr": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "82:true",
+      "87:false",
+      "99:true"
+     ]
+    },
+    "extract": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "82:true",
+      "87:false",
+      "99:true"
+     ]
+    },
+    "header": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "82:true",
+      "87:false",
+      "99:false",
+      "99:true"
+     ]
+    }
+   }
+  },
+  "gt-web-server-send/GTWSEND": {
+   "live": 1,
+   "outcomes": 7,
+   "scenarios": {
+    "send": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:true",
+      "47:OTHER",
+      "47:WHEN@48",
+      "47:WHEN@52",
+      "65:false"
+     ]
+    }
+   }
+  },
+  "gt-web-write-header/GTWWHL": {
+   "live": 1,
+   "outcomes": 7,
+   "scenarios": {
+    "send": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "48:WHEN@49",
+      "48:WHEN@51",
+      "48:WHEN@53",
+      "48:WHEN@55",
+      "48:none",
+      "63:false",
+      "63:true"
+     ]
+    }
+   }
+  },
+  "hc-abend-cancel/HCABCN": {
+   "live": 2,
+   "outcomes": 5,
+   "scenarios": {
+    "handle-cancel": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "30:WHEN@31"
+     ]
+    },
+    "handle-reset": {
+     "units": [
+      "MAIN-EXIT",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "30:WHEN@34"
+     ]
+    },
+    "abend-cancel": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "30:WHEN@38"
+     ]
+    },
+    "abend-nodump": {
+     "units": [
+      "MAIN-EXIT",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "30:WHEN@40"
+     ]
+    }
+   }
+  },
+  "hc-abend-link/HCMAIN": {
+   "live": 4,
+   "outcomes": 4,
+   "scenarios": {
+    "sub-resp": {
+     "units": [
+      "MAIN-PARA",
+      "MAIN-QIDERR",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "32:false"
+     ]
+    },
+    "sub-unhandled": {
+     "units": [
+      "MAIN-ABEND",
+      "MAIN-PARA",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "32:false"
+     ]
+    },
+    "sub-own-exit": {
+     "units": [
+      "MAIN-PARA",
+      "MAIN-QIDERR",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "32:false"
+     ]
+    },
+    "push-pop": {
+     "units": [
+      "MAIN-PARA",
+      "MAIN-QIDERR",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "32:true",
+      "36:false"
+     ]
+    },
+    "pushed-abend": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "32:true",
+      "36:true"
+     ]
+    }
+   }
+  },
+  "hc-abend-link/HCSUB": {
+   "live": 2,
+   "outcomes": 5,
+   "scenarios": {
+    "sub-resp": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "25:OTHER",
+      "40:true"
+     ]
+    },
+    "sub-unhandled": {
+     "units": [
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "25:WHEN@26"
+     ]
+    },
+    "sub-own-exit": {
+     "units": [
+      "SUB-ABEND",
+      "SUB-MAIN"
+     ],
+     "outcomes": [
+      "25:WHEN@31"
+     ]
+    }
+   }
+  },
+  "hc-assign-identity/HCIDA": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "identity": {
+     "units": [
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-assign-identity/HCIDB": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "identity": {
+     "units": [
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-assign-prinsysid/HCPSA": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "principal": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-assign-prinsysid/HCPSB": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "principal": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-assign-region/HCASGA": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "link-chain": {
+     "units": [
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-assign-region/HCASGB": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "link-chain": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-counter-increment-wrap/HCCWRP": {
+   "live": 10,
+   "outcomes": 8,
+   "scenarios": {
+    "incr": {
+     "units": [
+      "DEF-C1",
+      "HEX-VAL",
+      "INCR-PARA",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "53:WHEN@54",
+      "177:true",
+      "187:false"
+     ]
+    },
+    "wrap": {
+     "units": [
+      "DEF-C1",
+      "GET-PLAIN",
+      "HEX-VAL",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA",
+      "WRAP-PARA"
+     ],
+     "outcomes": [
+      "53:WHEN@56",
+      "177:true",
+      "187:false"
+     ]
+    },
+    "limit": {
+     "units": [
+      "DEF-C1",
+      "GET-PLAIN",
+      "HEX-VAL",
+      "LIMIT-PARA",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "53:WHEN@58",
+      "177:false",
+      "177:true",
+      "187:false",
+      "187:true"
+     ]
+    }
+   }
+  },
+  "hc-counter-rewind-update/HCCRWU": {
+   "live": 14,
+   "outcomes": 10,
+   "scenarios": {
+    "rewind": {
+     "units": [
+      "DEF-D",
+      "GET-D",
+      "HEX-VAL",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA",
+      "REWIND-D",
+      "REWIND-PARA"
+     ],
+     "outcomes": [
+      "70:WHEN@71",
+      "263:true",
+      "279:false",
+      "279:true"
+     ]
+    },
+    "update": {
+     "units": [
+      "DEF-D",
+      "GET-D",
+      "HEX-VAL",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA",
+      "QUERY-D",
+      "UPDATE-D",
+      "UPDATE-PARA"
+     ],
+     "outcomes": [
+      "70:WHEN@73",
+      "263:true",
+      "279:false",
+      "279:true"
+     ]
+    },
+    "fullword": {
+     "units": [
+      "FULLWORD-PARA",
+      "LOG-F",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "70:WHEN@75",
+      "269:true",
+      "279:false",
+      "279:true"
+     ]
+    }
+   }
+  },
+  "hc-counter-shared-namespace/HCCNSP": {
+   "live": 16,
+   "outcomes": 8,
+   "scenarios": {
+    "big": {
+     "units": [
+      "BIG-PARA",
+      "DEF-C1",
+      "DEF-C2",
+      "DEF-C3",
+      "HEX-VAL",
+      "LOG-FW",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA",
+      "QUERY-FW-C1",
+      "QUERY-FW-C2",
+      "QUERY-FW-C3"
+     ],
+     "outcomes": [
+      "55:WHEN@56",
+      "212:false",
+      "212:true",
+      "222:false",
+      "222:true"
+     ]
+    },
+    "fit": {
+     "units": [
+      "DEF-C1",
+      "FIT-PARA",
+      "GET-PLAIN",
+      "HEX-VAL",
+      "LOG-FW",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA",
+      "QUERY-FW-C1"
+     ],
+     "outcomes": [
+      "55:WHEN@58",
+      "212:false",
+      "212:true",
+      "222:false",
+      "222:true"
+     ]
+    },
+    "dup": {
+     "units": [
+      "DEF-C1",
+      "DEF-C2",
+      "DUP-PARA",
+      "HEX-VAL",
+      "LOG-FW",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA",
+      "QUERY-FW-C2"
+     ],
+     "outcomes": [
+      "55:WHEN@60",
+      "212:true",
+      "222:false",
+      "222:true"
+     ]
+    }
+   }
+  },
+  "hc-dcounters/HCDCNT": {
+   "live": 7,
+   "outcomes": 7,
+   "scenarios": {
+    "life": {
+     "units": [
+      "HEX-VAL",
+      "LIFE-PARA",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "56:WHEN@57",
+      "198:false",
+      "198:true",
+      "208:false",
+      "208:true"
+     ]
+    },
+    "big": {
+     "units": [
+      "BIG-PARA",
+      "HEX-VAL",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "56:WHEN@59",
+      "198:true",
+      "208:false"
+     ]
+    }
+   }
+  },
+  "hc-deedit-uctranst/HCDEED": {
+   "live": 7,
+   "outcomes": 4,
+   "scenarios": {
+    "deedit": {
+     "units": [
+      "DEEDIT-PARA",
+      "LOG-D",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "52:WHEN@53"
+     ]
+    },
+    "uctranst": {
+     "units": [
+      "LOG-U-FAIL",
+      "LOG-U-OK",
+      "MAIN-PARA",
+      "UCTRANST-PARA"
+     ],
+     "outcomes": [
+      "52:WHEN@55"
+     ]
+    },
+    "lengerr-abend": {
+     "units": [
+      "LENGERR-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "52:WHEN@57"
+     ]
+    }
+   }
+  },
+  "hc-delay-range/HCDLRG": {
+   "live": 5,
+   "outcomes": 3,
+   "scenarios": {
+    "out-of-range": {
+     "units": [
+      "BAD-PARA",
+      "BLOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@39"
+     ]
+    },
+    "top-of-range": {
+     "units": [
+      "GLOG-PARA",
+      "GOOD-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@41"
+     ]
+    }
+   }
+  },
+  "hc-delay/HCDLAY": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "valid-forms": {
+     "units": [
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-document-dataonly/HCDOCD": {
+   "live": 3,
+   "outcomes": 0,
+   "scenarios": {
+    "dataonly": {
+     "units": [
+      "LOG-PARA",
+      "LOGD-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-document/HCDOCU": {
+   "live": 3,
+   "outcomes": 0,
+   "scenarios": {
+    "valid-forms": {
+     "units": [
+      "LOG-PARA",
+      "LOGD-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-enq-deq/HCENQD": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "valid-forms": {
+     "units": [
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-enq-scope/HCENQS": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "valid-scopes": {
+     "units": [
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-eoc-error/HCEOE": {
+   "live": 4,
+   "outcomes": 2,
+   "scenarios": {
+    "eoc-not-error": {
+     "units": [
+      "MAIN-PARA",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "23:false"
+     ]
+    },
+    "eoc-own-label": {
+     "units": [
+      "GOT-EOC",
+      "MAIN-PARA",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "23:true"
+     ]
+    }
+   }
+  },
+  "hc-file-dataset-synonym/HCDSET": {
+   "live": 10,
+   "outcomes": 8,
+   "scenarios": {
+    "write": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "WRITE-MODE",
+      "WRITE-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@42",
+      "129:true",
+      "139:false",
+      "139:true"
+     ]
+    },
+    "rewrite": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "REWRITE-MODE"
+     ],
+     "outcomes": [
+      "41:WHEN@44",
+      "129:true",
+      "139:false",
+      "139:true"
+     ]
+    },
+    "delete": {
+     "units": [
+      "DELETE-MODE",
+      "DELETE-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@46",
+      "129:false",
+      "129:true",
+      "139:false",
+      "139:true"
+     ]
+    }
+   }
+  },
+  "hc-file-delete/HCDELF": {
+   "live": 10,
+   "outcomes": 8,
+   "scenarios": {
+    "keyed": {
+     "units": [
+      "DELETE-PARA",
+      "KEYED-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@43",
+      "135:false",
+      "135:true",
+      "145:false",
+      "145:true"
+     ]
+    },
+    "update": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "UPDATE-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@45",
+      "135:false",
+      "135:true",
+      "145:false",
+      "145:true"
+     ]
+    }
+   }
+  },
+  "hc-file-into-browse/HCRDIN": {
+   "live": 7,
+   "outcomes": 10,
+   "scenarios": {
+    "read-into": {
+     "units": [
+      "LOG-D",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA"
+     ],
+     "outcomes": [
+      "45:WHEN@46",
+      "129:false",
+      "129:true",
+      "132:true",
+      "145:false",
+      "145:true"
+     ]
+    },
+    "browse-fwd": {
+     "units": [
+      "FWD-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "45:WHEN@48",
+      "129:false",
+      "129:true",
+      "132:false",
+      "145:false",
+      "145:true"
+     ]
+    },
+    "browse-back": {
+     "units": [
+      "BACK-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "45:WHEN@50",
+      "129:false",
+      "129:true",
+      "132:false",
+      "145:false",
+      "145:true"
+     ]
+    }
+   }
+  },
+  "hc-file-read-gteq/HCRGTQ": {
+   "live": 4,
+   "outcomes": 7,
+   "scenarios": {
+    "gteq": {
+     "units": [
+      "GTEQ-PARA",
+      "LOG-D",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "44:WHEN@45",
+      "166:false",
+      "166:true",
+      "172:false",
+      "172:true"
+     ]
+    },
+    "generic": {
+     "units": [
+      "GEN-PARA",
+      "LOG-D",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "44:WHEN@47",
+      "166:false",
+      "166:true",
+      "172:false",
+      "172:true"
+     ]
+    }
+   }
+  },
+  "hc-file-read-set/HCRDST": {
+   "live": 8,
+   "outcomes": 9,
+   "scenarios": {
+    "read-set": {
+     "units": [
+      "LOG-D",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@43",
+      "152:false",
+      "152:true",
+      "164:false",
+      "164:true"
+     ]
+    },
+    "browse-fwd": {
+     "units": [
+      "FWD-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@45",
+      "152:false",
+      "152:true",
+      "164:false",
+      "164:true"
+     ]
+    },
+    "browse-back": {
+     "units": [
+      "BACK-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@47",
+      "152:false",
+      "152:true",
+      "164:false",
+      "164:true"
+     ]
+    },
+    "browse-notfnd": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "NOTFND-PARA"
+     ],
+     "outcomes": [
+      "42:WHEN@49",
+      "152:true",
+      "164:false",
+      "164:true"
+     ]
+    }
+   }
+  },
+  "hc-file-token/HCTOKN": {
+   "live": 8,
+   "outcomes": 7,
+   "scenarios": {
+    "rewrite": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "READU-PARA",
+      "REWRITE-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@42",
+      "104:true",
+      "114:false",
+      "114:true"
+     ]
+    },
+    "delete": {
+     "units": [
+      "DELETE-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "READU-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@44",
+      "104:false",
+      "104:true",
+      "114:false",
+      "114:true"
+     ]
+    }
+   }
+  },
+  "hc-file-unlock/HCUNLK": {
+   "live": 9,
+   "outcomes": 9,
+   "scenarios": {
+    "update-rewrite": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "REWRITE-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@42",
+      "137:true",
+      "147:false"
+     ]
+    },
+    "unlock-rewrite": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "UNLOCK-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@44",
+      "137:true",
+      "147:false",
+      "147:true"
+     ]
+    },
+    "unlock-nothing": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "NOTHING-PARA",
+      "READ-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@46",
+      "137:true",
+      "147:false",
+      "147:true"
+     ]
+    },
+    "read-short": {
+     "units": [
+      "LOG-D",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "SHORT-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@48",
+      "137:true",
+      "147:false"
+     ]
+    }
+   }
+  },
+  "hc-file-write-keylength/HCWKLN": {
+   "live": 10,
+   "outcomes": 6,
+   "scenarios": {
+    "write-new": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "NEW-PARA",
+      "READ-PARA",
+      "WRITE-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@39",
+      "97:true"
+     ]
+    },
+    "write-duplicate": {
+     "units": [
+      "DUP-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "WRITE-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@41",
+      "97:true"
+     ]
+    },
+    "write-twice": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "TWICE-PARA",
+      "WRITE-VAR-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@43",
+      "97:true"
+     ]
+    }
+   }
+  },
+  "hc-file-write/HCWRIT": {
+   "live": 9,
+   "outcomes": 6,
+   "scenarios": {
+    "write-new": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "NEW-PARA",
+      "READ-PARA",
+      "WRITE-PARA"
+     ],
+     "outcomes": [
+      "35:WHEN@36",
+      "89:true"
+     ]
+    },
+    "write-duplicate": {
+     "units": [
+      "DUP-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "WRITE-PARA"
+     ],
+     "outcomes": [
+      "35:WHEN@38",
+      "89:true"
+     ]
+    },
+    "write-twice": {
+     "units": [
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "TWICE-PARA",
+      "WRITE-PARA"
+     ],
+     "outcomes": [
+      "35:WHEN@40",
+      "89:true"
+     ]
+    }
+   }
+  },
+  "hc-formattime-forms/HCFMTF": {
+   "live": 9,
+   "outcomes": 4,
+   "scenarios": {
+    "date-forms": {
+     "units": [
+      "DATE-PARA",
+      "LOG-DATE",
+      "LOG-WRITE",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@39"
+     ]
+    },
+    "time-and-numbers": {
+     "units": [
+      "BIN-PARA",
+      "LOG-BIN",
+      "LOG-TIME",
+      "LOG-WRITE",
+      "MAIN-PARA",
+      "TIME-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@41"
+     ]
+    },
+    "leap-year-end": {
+     "units": [
+      "BIN-PARA",
+      "LEAP-PARA",
+      "LOG-BIN",
+      "LOG-DATE",
+      "LOG-TIME",
+      "LOG-WRITE",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "38:WHEN@43"
+     ]
+    }
+   }
+  },
+  "hc-freemain-datapointer/HCFMIV": {
+   "live": 2,
+   "outcomes": 2,
+   "scenarios": {
+    "invreq": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "58:false",
+      "58:true"
+     ]
+    }
+   }
+  },
+  "hc-freemain-datapointer/HCFMRL": {
+   "live": 2,
+   "outcomes": 2,
+   "scenarios": {
+    "release": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "68:true"
+     ]
+    }
+   }
+  },
+  "hc-handle-aid-pf-keys/HCAIDK": {
+   "live": 5,
+   "outcomes": 2,
+   "scenarios": {
+    "two-keys-pf8": {
+     "units": [
+      "GOT-PF8",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "23:WHEN@25"
+     ]
+    },
+    "two-keys-pf12": {
+     "units": [
+      "GOT-PF12",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "23:WHEN@25"
+     ]
+    },
+    "two-keys-pf7-none": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "23:WHEN@25"
+     ]
+    },
+    "separate-commands-pf12": {
+     "units": [
+      "GOT-PF12",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "23:OTHER"
+     ]
+    },
+    "separate-commands-pf8": {
+     "units": [
+      "GOT-PF8",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "23:OTHER"
+     ]
+    }
+   }
+  },
+  "hc-handle-aid/HCAID": {
+   "live": 6,
+   "outcomes": 7,
+   "scenarios": {
+    "anykey-not-enter": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@28"
+     ]
+    },
+    "own-label": {
+     "units": [
+      "GOT-PF7",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@28"
+     ]
+    },
+    "anykey-pf": {
+     "units": [
+      "GOT-ANY",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@28"
+     ]
+    },
+    "deactivated": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@37"
+     ]
+    },
+    "resp-no-aid": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@46"
+     ]
+    },
+    "push-suspends": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@56"
+     ]
+    },
+    "pop-restores": {
+     "units": [
+      "GOT-PF7",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@65"
+     ]
+    },
+    "clear-no-data": {
+     "units": [
+      "GOT-CLEAR",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:OTHER",
+      "26:WHEN@75"
+     ]
+    },
+    "pa1-anykey": {
+     "units": [
+      "GOT-ANY",
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:OTHER",
+      "26:WHEN@75"
+     ]
+    }
+   }
+  },
+  "hc-handle-mapfail/HCMAPF": {
+   "live": 3,
+   "outcomes": 8,
+   "scenarios": {
+    "handle-empty": {
+     "units": [
+      "MAIN-PARA",
+      "NO-INPUT",
+      "SHOW-OUT"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "39:WHEN@40"
+     ]
+    },
+    "handle-input": {
+     "units": [
+      "MAIN-PARA",
+      "SHOW-OUT"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "39:WHEN@40"
+     ]
+    },
+    "resp-empty": {
+     "units": [
+      "MAIN-PARA",
+      "SHOW-OUT"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "39:WHEN@47",
+      "51:WHEN@54"
+     ]
+    },
+    "resp-input": {
+     "units": [
+      "MAIN-PARA",
+      "SHOW-OUT"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "39:WHEN@47",
+      "51:WHEN@52"
+     ]
+    },
+    "unhandled-empty": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "39:OTHER"
+     ]
+    }
+   }
+  },
+  "hc-handle-pgmiderr/HCPGMI": {
+   "live": 3,
+   "outcomes": 4,
+   "scenarios": {
+    "link-handler": {
+     "units": [
+      "MAIN-PARA",
+      "NO-PROG",
+      "SHOW-OUT"
+     ],
+     "outcomes": [
+      "21:WHEN@22"
+     ]
+    },
+    "xctl-handler": {
+     "units": [
+      "MAIN-PARA",
+      "NO-PROG",
+      "SHOW-OUT"
+     ],
+     "outcomes": [
+      "21:WHEN@27"
+     ]
+    },
+    "link-unhandled": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "21:OTHER"
+     ]
+    },
+    "link-defined": {
+     "units": [
+      "MAIN-PARA",
+      "SHOW-OUT"
+     ],
+     "outcomes": [
+      "21:WHEN@32"
+     ]
+    }
+   }
+  },
+  "hc-handle-pgmiderr/HCPGMT": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "link-defined": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-ignore-error/HCIGN": {
+   "live": 5,
+   "outcomes": 9,
+   "scenarios": {
+    "ignored": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@28"
+     ]
+    },
+    "error-label": {
+     "units": [
+      "GOT-ERROR",
+      "MAIN-PARA",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@31"
+     ]
+    },
+    "own-before-error": {
+     "units": [
+      "GOT-LEN",
+      "MAIN-PARA",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@34"
+     ]
+    },
+    "ignore-before-error": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@39"
+     ]
+    },
+    "push-suspends-ignore": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "26:WHEN@43"
+     ]
+    },
+    "pop-restores-ignore": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@47"
+     ]
+    },
+    "pop-nothing-pushed": {
+     "units": [
+      "GOT-ERROR",
+      "MAIN-PARA",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@52"
+     ]
+    },
+    "ignore-overrides-handle": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "26:WHEN@59"
+     ]
+    },
+    "push-suspends-error": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "26:OTHER"
+     ]
+    }
+   }
+  },
+  "hc-inquire-deleteq/HCINQD": {
+   "live": 7,
+   "outcomes": 6,
+   "scenarios": {
+    "origin": {
+     "units": [
+      "ASSOC-PARA",
+      "LOG-I",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "60:false",
+      "66:WHEN@67"
+     ]
+    },
+    "deleteq": {
+     "units": [
+      "DELETEQ-PARA",
+      "LOG-D",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "60:false",
+      "66:WHEN@69"
+     ]
+    },
+    "receive-terminal": {
+     "units": [
+      "MAIN-PARA",
+      "RECEIVE-PARA",
+      "SHOW-PARA"
+     ],
+     "outcomes": [
+      "60:false",
+      "60:true",
+      "66:WHEN@71"
+     ]
+    }
+   }
+  },
+  "hc-inquire-program/HCINQP": {
+   "live": 3,
+   "outcomes": 2,
+   "scenarios": {
+    "valid-forms": {
+     "units": [
+      "INQ-PARA",
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:false",
+      "42:true"
+     ]
+    }
+   }
+  },
+  "hc-map-not-in-mapset/HCMAB": {
+   "live": 2,
+   "outcomes": 5,
+   "scenarios": {
+    "in-mapset": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "35:WHEN@36"
+     ]
+    },
+    "omitted-mapset": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "35:WHEN@40"
+     ]
+    },
+    "receive": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "35:WHEN@49"
+     ]
+    },
+    "exit": {
+     "units": [
+      "MAIN-PARA",
+      "MAP-ABEND"
+     ],
+     "outcomes": [
+      "35:WHEN@43"
+     ]
+    }
+   }
+  },
+  "hc-named-counters/HCCNTR": {
+   "live": 6,
+   "outcomes": 7,
+   "scenarios": {
+    "lifecycle": {
+     "units": [
+      "LIFE-PARA",
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "49:WHEN@50",
+      "184:false",
+      "184:true",
+      "194:false",
+      "194:true"
+     ]
+    },
+    "names": {
+     "units": [
+      "LOG-R",
+      "LOG-V",
+      "LOG-W",
+      "MAIN-PARA",
+      "NAMES-PARA"
+     ],
+     "outcomes": [
+      "49:WHEN@52",
+      "184:false",
+      "184:true",
+      "194:false",
+      "194:true"
+     ]
+    }
+   }
+  },
+  "hc-perform-range/HCQREAD": {
+   "live": 8,
+   "outcomes": 0,
+   "scenarios": {
+    "three-items": {
+     "units": [
+      "LATE-ITEM",
+      "MAIN-PARA",
+      "PAST-END",
+      "READ-ITEMS",
+      "READ-ITEMS-EXIT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": []
+    },
+    "no-queue": {
+     "units": [
+      "LATE-ITEM",
+      "MAIN-PARA",
+      "NO-QUEUE",
+      "PAST-END",
+      "READ-ITEMS",
+      "READ-ITEMS-EXIT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": []
+    },
+    "five-items": {
+     "units": [
+      "LATE-ITEM",
+      "MAIN-PARA",
+      "NO-QUEUE",
+      "PAST-END",
+      "READ-ITEMS",
+      "READ-ITEMS-EXIT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": []
+    },
+    "length-trap": {
+     "units": [
+      "ANY-ERROR",
+      "MAIN-PARA",
+      "READ-ITEMS",
+      "SEND-TRAIL"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-readq-td/HCRQTD": {
+   "live": 9,
+   "outcomes": 7,
+   "scenarios": {
+    "fifo": {
+     "units": [
+      "FIFO-PARA",
+      "MAIN-PARA",
+      "READ-ONE",
+      "WRITE-THREE"
+     ],
+     "outcomes": [
+      "41:WHEN@42"
+     ]
+    },
+    "seeded": {
+     "units": [
+      "MAIN-PARA",
+      "READ-ONE",
+      "SEED-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@44"
+     ]
+    },
+    "empty": {
+     "units": [
+      "EMPTY-PARA",
+      "MAIN-PARA",
+      "READ-ONE"
+     ],
+     "outcomes": [
+      "41:WHEN@46"
+     ]
+    },
+    "undefined": {
+     "units": [
+      "MAIN-PARA",
+      "UNDEF-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@48"
+     ]
+    },
+    "deleteq": {
+     "units": [
+      "DELETE-PARA",
+      "MAIN-PARA",
+      "READ-ONE",
+      "WRITE-THREE"
+     ],
+     "outcomes": [
+      "41:WHEN@50"
+     ]
+    },
+    "lengerr": {
+     "units": [
+      "LENGERR-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "41:WHEN@52"
+     ]
+    }
+   }
+  },
+  "hc-resp-options/HCOPT": {
+   "live": 7,
+   "outcomes": 6,
+   "scenarios": {
+    "formattime": {
+     "units": [
+      "FORMAT-PARA",
+      "LOG-F",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "52:false",
+      "58:WHEN@59"
+     ]
+    },
+    "readq-length": {
+     "units": [
+      "LOG-Q",
+      "MAIN-PARA",
+      "READQ-PARA"
+     ],
+     "outcomes": [
+      "52:false",
+      "58:WHEN@61"
+     ]
+    },
+    "asis": {
+     "units": [
+      "ASIS-PARA",
+      "MAIN-PARA",
+      "SHOW-PARA"
+     ],
+     "outcomes": [
+      "52:false",
+      "52:true",
+      "58:WHEN@63"
+     ]
+    }
+   }
+  },
+  "hc-send-map-freekb/HCFKB": {
+   "live": 1,
+   "outcomes": 7,
+   "scenarios": {
+    "mode-a": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "33:WHEN@34"
+     ]
+    },
+    "mode-b": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "33:WHEN@38"
+     ]
+    },
+    "mode-c": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "33:WHEN@42"
+     ]
+    },
+    "mode-d": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "33:WHEN@46"
+     ]
+    },
+    "mode-e": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "33:WHEN@50"
+     ]
+    },
+    "mode-f": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "33:WHEN@54"
+     ]
+    }
+   }
+  },
+  "hc-syncpoint-rollback/HCSYNB": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "link-rollback": {
+     "units": [
+      "LOG-W",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hc-syncpoint-rollback/HCSYNC": {
+   "live": 10,
+   "outcomes": 6,
+   "scenarios": {
+    "rollback-keeps": {
+     "units": [
+      "HOLD-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "REWRITE-PARA",
+      "ROLLBACK-PARA"
+     ],
+     "outcomes": [
+      "37:WHEN@38",
+      "109:true"
+     ]
+    },
+    "commit-ends-hold": {
+     "units": [
+      "COMMIT-PARA",
+      "HOLD-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "REWRITE-PARA"
+     ],
+     "outcomes": [
+      "37:WHEN@40",
+      "109:true"
+     ]
+    },
+    "link-rollback": {
+     "units": [
+      "HOLD-PARA",
+      "LINKED-PARA",
+      "LOG-D",
+      "LOG-R",
+      "LOG-W",
+      "MAIN-PARA",
+      "READ-PARA",
+      "REWRITE-PARA"
+     ],
+     "outcomes": [
+      "37:WHEN@42",
+      "109:true"
+     ]
+    }
+   }
+  },
+  "hc-tdqueue-enable/HCTDEN": {
+   "live": 10,
+   "outcomes": 5,
+   "scenarios": {
+    "inquire": {
+     "units": [
+      "INQ-PARA",
+      "INQ-UNDEFINED",
+      "LOG-F",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "68:WHEN@69"
+     ]
+    },
+    "toggle": {
+     "units": [
+      "INQ-ENABLE",
+      "LOG-D",
+      "LOG-E",
+      "MAIN-PARA",
+      "TOGGLE-PARA"
+     ],
+     "outcomes": [
+      "68:WHEN@71"
+     ]
+    },
+    "undefined": {
+     "units": [
+      "LOG-F",
+      "MAIN-PARA",
+      "UNDEF-PARA"
+     ],
+     "outcomes": [
+      "68:WHEN@73"
+     ]
+    },
+    "badcvda": {
+     "units": [
+      "BADCVDA-PARA",
+      "INQ-ENABLE",
+      "LOG-E",
+      "LOG-F",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "68:WHEN@75"
+     ]
+    }
+   }
+  },
+  "hc-terminal-eoc/HCEOC": {
+   "live": 4,
+   "outcomes": 3,
+   "scenarios": {
+    "eoc-resp": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "25:WHEN@26"
+     ]
+    },
+    "eoc-handled": {
+     "units": [
+      "GOT-EOC",
+      "MAIN-PARA",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "25:WHEN@34"
+     ]
+    },
+    "eoc-default": {
+     "units": [
+      "MAIN-PARA",
+      "NOTE-INPUT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "25:OTHER"
+     ]
+    }
+   }
+  },
+  "hc-terminal-receive/HCTERM": {
+   "live": 10,
+   "outcomes": 6,
+   "scenarios": {
+    "lengerr-resp": {
+     "units": [
+      "BY-RESP",
+      "MAIN-PARA",
+      "NOTE-RESULT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "37:WHEN@38"
+     ]
+    },
+    "lengerr-handled": {
+     "units": [
+      "BY-HANDLE",
+      "MAIN-PARA",
+      "NOTE-RESULT",
+      "SEND-TRAIL",
+      "TOO-LONG"
+     ],
+     "outcomes": [
+      "37:WHEN@40"
+     ]
+    },
+    "handler-unused": {
+     "units": [
+      "BY-HANDLE",
+      "MAIN-PARA",
+      "NOTE-RESULT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "37:WHEN@40"
+     ]
+    },
+    "lengerr-default": {
+     "units": [
+      "MAIN-PARA",
+      "NO-HANDLER",
+      "NOTE-RESULT"
+     ],
+     "outcomes": [
+      "37:WHEN@42"
+     ]
+    },
+    "in-pieces": {
+     "units": [
+      "IN-PIECES",
+      "MAIN-PARA",
+      "NOTE-RESULT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "37:WHEN@44"
+     ]
+    },
+    "set-address": {
+     "units": [
+      "BY-SET",
+      "MAIN-PARA",
+      "NOTE-RESULT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "37:WHEN@46"
+     ]
+    },
+    "device-controls": {
+     "units": [
+      "DEVICE-CTL",
+      "MAIN-PARA",
+      "NOTE-RESULT",
+      "SEND-TRAIL"
+     ],
+     "outcomes": [
+      "37:OTHER"
+     ]
+    }
+   }
+  },
+  "hc-writeq-ts-forms/HCWQTS": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "forms": {
+     "units": [
+      "LOG-PARA",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "hx-attr-bytes/HXATTR": {
+   "live": 4,
+   "outcomes": 6,
+   "scenarios": {
+    "first-display": {
+     "units": [
+      "FIRST-SCREEN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "29:true"
+     ]
+    },
+    "echo-dataonly": {
+     "units": [
+      "ECHO-SCREEN",
+      "FIRST-SCREEN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "32:false",
+      "78:true"
+     ]
+    },
+    "clear-maponly": {
+     "units": [
+      "FIRST-SCREEN",
+      "MAIN-PARA",
+      "RESET-SCREEN"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "32:true"
+     ]
+    },
+    "pa-key-mapfail": {
+     "units": [
+      "ECHO-SCREEN",
+      "FIRST-SCREEN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "29:false",
+      "29:true",
+      "32:false",
+      "78:false"
+     ]
+    }
+   }
+  },
+  "hx-cursor-offset/HXCUR": {
+   "live": 4,
+   "outcomes": 5,
+   "scenarios": {
+    "dataonly-offset": {
+     "units": [
+      "FIXED-OFFSET",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "23:false",
+      "23:true",
+      "29:WHEN@30"
+     ]
+    },
+    "beats-ic": {
+     "units": [
+      "BEATS-IC",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "23:false",
+      "23:true",
+      "29:WHEN@32"
+     ]
+    },
+    "computed-offset": {
+     "units": [
+      "COMPUTED-OFFSET",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "23:false",
+      "23:true",
+      "29:OTHER"
+     ]
+    }
+   }
+  },
+  "hx-ext-precedence/HXPRC": {
+   "live": 3,
+   "outcomes": 4,
+   "scenarios": {
+    "full-send": {
+     "units": [
+      "MAIN-PARA",
+      "OVERRIDE-SOME"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "30:true"
+     ]
+    },
+    "dataonly": {
+     "units": [
+      "DATAONLY-SEND",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "30:false"
+     ]
+    }
+   }
+  },
+  "hx-extended-cursor/HXEXT": {
+   "live": 3,
+   "outcomes": 6,
+   "scenarios": {
+    "bad-account": {
+     "units": [
+      "CHECK-INPUT",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "23:false",
+      "23:true",
+      "30:false",
+      "43:true"
+     ]
+    },
+    "good-entry": {
+     "units": [
+      "CHECK-INPUT",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "23:false",
+      "23:true",
+      "30:false",
+      "43:false"
+     ]
+    },
+    "pf5-blink": {
+     "units": [
+      "BLINK-MISTAKE",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "23:false",
+      "23:true",
+      "30:true"
+     ]
+    }
+   }
+  },
+  "hx-mdt-reset/HXRST": {
+   "live": 4,
+   "outcomes": 8,
+   "scenarios": {
+    "enter-no-frset": {
+     "units": [
+      "ECHO-SCREEN",
+      "FIRST-SCREEN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "24:false",
+      "24:true",
+      "31:false",
+      "53:true",
+      "58:false"
+     ]
+    },
+    "pf1-frset": {
+     "units": [
+      "ECHO-SCREEN",
+      "FIRST-SCREEN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "24:false",
+      "24:true",
+      "31:false",
+      "53:false",
+      "53:true",
+      "58:false",
+      "58:true"
+     ]
+    },
+    "pf2-eraseaup": {
+     "units": [
+      "ECHO-SCREEN",
+      "ERASE-SCREEN",
+      "FIRST-SCREEN",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "24:false",
+      "24:true",
+      "31:false",
+      "31:true",
+      "53:false",
+      "58:false"
+     ]
+    }
+   }
+  },
+  "pc-aid-menu/PCDETL": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "option1-xctl": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "22:false"
+     ]
+    },
+    "option2-next-transid": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "22:false"
+     ]
+    },
+    "aid-keys": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "22:true"
+     ]
+    }
+   }
+  },
+  "pc-aid-menu/PCMENU": {
+   "live": 4,
+   "outcomes": 9,
+   "scenarios": {
+    "option1-xctl": {
+     "units": [
+      "MAIN-PARA",
+      "SHOW-MENU"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "33:false",
+      "42:false",
+      "46:WHEN@47"
+     ]
+    },
+    "option2-next-transid": {
+     "units": [
+      "MAIN-PARA",
+      "SHOW-MENU"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "33:false",
+      "42:false",
+      "46:WHEN@52"
+     ]
+    },
+    "aid-keys": {
+     "units": [
+      "MAIN-PARA",
+      "MENU-EXIT",
+      "MENU-REFRESH",
+      "SHOW-MENU"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "33:false",
+      "33:true",
+      "42:true"
+     ]
+    },
+    "invalid-option": {
+     "units": [
+      "MAIN-PARA",
+      "SHOW-MENU"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "33:false",
+      "42:false",
+      "46:OTHER"
+     ]
+    }
+   }
+  },
+  "pc-return-channel/PCRCA": {
+   "live": 5,
+   "outcomes": 4,
+   "scenarios": {
+    "carry": {
+     "units": [
+      "CARRY-PARA",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "29:WHEN@30"
+     ]
+    },
+    "modify": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA",
+      "MODIFY-PARA"
+     ],
+     "outcomes": [
+      "29:WHEN@32"
+     ]
+    },
+    "link-level2": {
+     "units": [
+      "LINK-PARA",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "29:WHEN@34"
+     ]
+    }
+   }
+  },
+  "pc-return-channel/PCRCB": {
+   "live": 7,
+   "outcomes": 6,
+   "scenarios": {
+    "carry": {
+     "units": [
+      "LOG-ENTRY",
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "42:none"
+     ]
+    },
+    "modify": {
+     "units": [
+      "GET-EXTRA",
+      "LOG-ENTRY",
+      "LOG-RESP",
+      "MAIN-PARA",
+      "STAGE-1",
+      "STAGE-2",
+      "STAGE-3"
+     ],
+     "outcomes": [
+      "42:WHEN@43",
+      "42:WHEN@45",
+      "42:WHEN@47",
+      "87:false",
+      "87:true"
+     ]
+    }
+   }
+  },
+  "pc-return-channel/PCRCL": {
+   "live": 2,
+   "outcomes": 0,
+   "scenarios": {
+    "link-level2": {
+     "units": [
+      "LOG-RESP",
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "pc-return-immediate/PCIMMA": {
+   "live": 6,
+   "outcomes": 5,
+   "scenarios": {
+    "immediate": {
+     "units": [
+      "IMMEDIATE-PARA",
+      "LOG-A",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "34:WHEN@35"
+     ]
+    },
+    "synconreturn": {
+     "units": [
+      "LINK-PARA",
+      "LOG-A",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "34:WHEN@37"
+     ]
+    },
+    "link-level2": {
+     "units": [
+      "LOG-A",
+      "MAIN-PARA",
+      "NOCA-PARA"
+     ],
+     "outcomes": [
+      "34:WHEN@39"
+     ]
+    },
+    "no-terminal": {
+     "units": [
+      "LOG-A",
+      "MAIN-PARA",
+      "START-PARA"
+     ],
+     "outcomes": [
+      "34:WHEN@41"
+     ]
+    }
+   }
+  },
+  "pc-return-immediate/PCIMMB": {
+   "live": 2,
+   "outcomes": 2,
+   "scenarios": {
+    "immediate": {
+     "units": [
+      "LOG-B",
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "27:false",
+      "27:true"
+     ]
+    }
+   }
+  },
+  "pc-return-immediate/PCIMML": {
+   "live": 1,
+   "outcomes": 2,
+   "scenarios": {
+    "synconreturn": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "27:false"
+     ]
+    },
+    "link-level2": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "27:true"
+     ]
+    }
+   }
+  },
+  "pc-return-immediate/PCIMMS": {
+   "live": 1,
+   "outcomes": 0,
+   "scenarios": {
+    "no-terminal": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": []
+    }
+   }
+  },
+  "pc-wizard/PCCONF": {
+   "live": 5,
+   "outcomes": 14,
+   "scenarios": {
+    "happy-post": {
+     "units": [
+      "MAIN-PARA",
+      "POST-IT",
+      "SEND-STEP3",
+      "TAKE-AMOUNT"
+     ],
+     "outcomes": [
+      "34:WHEN@46",
+      "34:WHEN@53",
+      "64:false",
+      "92:false"
+     ]
+    },
+    "mapfail-clear-cancel": {
+     "units": [
+      "MAIN-PARA"
+     ],
+     "outcomes": [
+      "34:WHEN@35"
+     ]
+    },
+    "back-and-fix": {
+     "units": [
+      "MAIN-PARA",
+      "POST-IT",
+      "SEND-STEP3",
+      "TAKE-AMOUNT"
+     ],
+     "outcomes": [
+      "34:WHEN@46",
+      "34:WHEN@48",
+      "34:WHEN@53",
+      "64:false",
+      "92:false"
+     ]
+    },
+    "clear-and-bad-amount": {
+     "units": [
+      "MAIN-PARA",
+      "POST-IT",
+      "SEND-STEP2",
+      "SEND-STEP3",
+      "TAKE-AMOUNT"
+     ],
+     "outcomes": [
+      "34:OTHER",
+      "34:WHEN@39",
+      "34:WHEN@46",
+      "34:WHEN@53",
+      "41:false",
+      "41:true",
+      "64:false",
+      "64:true",
+      "77:false",
+      "92:false",
+      "92:true"
+     ]
+    },
+    "back-clear-keeps-amount": {
+     "units": [
+      "MAIN-PARA",
+      "SEND-STEP2",
+      "SEND-STEP3",
+      "TAKE-AMOUNT"
+     ],
+     "outcomes": [
+      "34:WHEN@35",
+      "34:WHEN@39",
+      "34:WHEN@46",
+      "34:WHEN@48",
+      "41:false",
+      "64:false",
+      "64:true",
+      "77:true",
+      "92:false"
+     ]
+    }
+   }
+  },
+  "pc-wizard/PCWIZ": {
+   "live": 5,
+   "outcomes": 10,
+   "scenarios": {
+    "happy-post": {
+     "units": [
+      "MAIN-PARA",
+      "SEND-STEP1",
+      "SEND-STEP2",
+      "TAKE-NAME"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "32:OTHER",
+      "51:false",
+      "71:false"
+     ]
+    },
+    "mapfail-clear-cancel": {
+     "units": [
+      "MAIN-PARA",
+      "SEND-STEP1",
+      "SEND-STEP2",
+      "TAKE-NAME"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "32:OTHER",
+      "32:WHEN@40",
+      "51:false",
+      "51:true",
+      "71:false"
+     ]
+    },
+    "back-and-fix": {
+     "units": [
+      "MAIN-PARA",
+      "SEND-STEP1",
+      "SEND-STEP2",
+      "TAKE-NAME"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "32:OTHER",
+      "32:WHEN@35",
+      "51:false",
+      "71:false",
+      "71:true"
+     ]
+    },
+    "clear-and-bad-amount": {
+     "units": [
+      "MAIN-PARA",
+      "SEND-STEP1",
+      "SEND-STEP2",
+      "TAKE-NAME"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "32:OTHER",
+      "51:false",
+      "71:false"
+     ]
+    },
+    "back-clear-keeps-amount": {
+     "units": [
+      "MAIN-PARA",
+      "SEND-STEP1",
+      "SEND-STEP2",
+      "TAKE-NAME"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "32:OTHER",
+      "32:WHEN@35",
+      "51:false",
+      "71:false",
+      "71:true"
+     ]
+    },
+    "cancel-first-screen": {
+     "units": [
+      "CANCEL-WIZARD",
+      "MAIN-PARA",
+      "SEND-STEP1"
+     ],
+     "outcomes": [
+      "25:false",
+      "25:true",
+      "32:WHEN@33"
+     ]
+    }
+   }
+  }
+ }
+}

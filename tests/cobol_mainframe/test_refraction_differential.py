@@ -37,6 +37,7 @@ def _assert_within_baseline(name: str, scope: str, summary, classified) -> None:
     )
 
 
+@pytest.mark.slow(reason="refracts a whole corpus excerpt and classifies every difference (#5178)")
 @pytest.mark.parametrize("target", EXCERPT_TARGETS, ids=lambda t: t[0])
 def test_excerpt_no_new_unexplained(target):
     name, source, key, db = target
@@ -151,6 +152,31 @@ def _cause(mini_repo, **kw):
     classified = rd.classify(mini_repo, [_row(**kw)], None)
     assert len(classified) == 1, classified
     return classified[0]["cause"]
+
+
+def _schema_causes(mini_repo, old, db, first):
+    row = dict(_row(), schema={"old": old, "db": db, "db_first_program": first})
+    return {(d["side"], d["value"]): d["cause"] for d in rd.classify(mini_repo, [row], None)}
+
+
+def test_forge_first_program_4245(mini_repo):
+    # A multi-program source: the forge renders the first program's DATA DIVISION, the engine every
+    # program's. Only a delta the engine's first-program schema would not show is that scope
+    # difference; one it does show is still a reader disagreement.
+    got = _schema_causes(
+        mini_repo,
+        old=["TABLE P", "B    INTEGER"],
+        db=["TABLE P", "B    INTEGER,", "C    INTEGER,", "X    INTEGER"],
+        first=["TABLE P", "B    INTEGER", "C    INTEGER,"],
+    )
+    assert got == {
+        ("old", "B    INTEGER"): "forge_first_program",  # the last column of the first program's schema
+        ("db", "B    INTEGER,"): "forge_first_program",
+        ("db", "X    INTEGER"): "forge_first_program",  # a sibling program's column
+        ("db", "C    INTEGER,"): "unexplained",  # in the first program too: the forge dropped it
+    }
+    # a one-program source (no first-program schema) keeps the #3348 rule
+    assert set(_schema_causes(mini_repo, old=[], db=["X    INTEGER"], first=None).values()) == {"unexplained"}
 
 
 def test_scope_terminator(mini_repo):
@@ -432,7 +458,8 @@ def test_bms_field_verdict_needs_explicit_validation(mini_repo):
 def test_compare_bms_checks_a_map_against_its_generated_copybook(tmp_path):
     """A real scan of carddemo's COCRDLI.bms beside the COCRDLI.CPY that IBM's
     DFHMAPS generated from it: every named field agrees, and so do the two readers."""
-    from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir, scan_to_db
+    from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir
+    from scan_server import scan_to_db
 
     src = rd.EXCERPTS / "aws-mainframe-modernization-carddemo" / "app"
     repo = tmp_path / "carddemo"
@@ -524,3 +551,62 @@ def test_a_db_from_before_the_channels_is_not_compared(mini_repo):
     """A DB without the channels gives None: the refractor keeps the forge, nothing to compare."""
     row = _with(_row(), lineage={"old": ["inputs:INDD"], "db": None}, schema={"old": ["TABLE T"], "db": None})
     assert rd.classify(mini_repo, [row], None) == []
+
+
+def test_engine_units_are_placed_in_their_program(tmp_path):
+    """#4243: the differential names an engine unit the way the forge now does -- bare
+    in the first program, PROG:NAME in a sibling or nested one (innermost wins) -- so a
+    repeated MAINLINE is three pairs, not one name both sides happen to share."""
+    src = tmp_path / "MULTI.cbl"
+    src.write_text(
+        "       IDENTIFICATION DIVISION.\n        PROGRAM-ID. 'FIRST'.\n       PROCEDURE DIVISION.\n"
+        "       MAINLINE SECTION.\n           GOBACK.\n       END PROGRAM 'FIRST'.\n"
+        "       IDENTIFICATION DIVISION.\n        PROGRAM-ID. 'SECOND'.\n       PROCEDURE DIVISION.\n"
+        "       MAINLINE SECTION.\n           GOBACK.\n"
+        "       IDENTIFICATION DIVISION.\n        PROGRAM-ID. INNER.\n       PROCEDURE DIVISION.\n"
+        "       MAINLINE SECTION.\n           GOBACK.\n       END PROGRAM INNER.\n       END PROGRAM 'SECOND'.\n",
+        encoding="utf-8",
+    )
+    place = rd._program_placer(src)
+    assert [place("MAINLINE", line) for line in (4, 10, 15)] == ["MAINLINE", "SECOND:MAINLINE", "INNER:MAINLINE"]
+    one = tmp_path / "ONE.cbl"
+    one.write_text(
+        "       IDENTIFICATION DIVISION.\n        PROGRAM-ID. ONE.\n       PROCEDURE DIVISION.\n", encoding="utf-8"
+    )
+    assert rd._program_placer(one)("MAINLINE", 3) == "MAINLINE"
+
+
+# ==============================================================================
+# The set-difference channel table (#3383)
+# ==============================================================================
+def test_set_channels_are_unique_and_independent():
+    fields = [c.field for c in rd.SET_CHANNELS]
+    assert len(fields) == len(set(fields)) == len(rd.SET_CHANNEL_BY_FIELD)
+    assert len({c.language for c in rd.SET_CHANNELS}) == len(rd.SET_CHANNELS)
+    assert set(fields) <= rd.INDEPENDENT_FIELDS
+
+
+def test_a_set_channel_row_flattens_and_summarizes_through_the_table(mini_repo):
+    for c in rd.SET_CHANNELS:
+        row = {"file": "f", "language": c.language, c.row_key: {"old": ["a", "b"], "db": ["b", "c"]}}
+        for _field, extra_key in c.extra_deltas:
+            row[extra_key] = None
+        flat = rd.flatten([row])
+        assert [(d["field"], d["side"], d["value"]) for d in flat] == [(c.field, "old", "a"), (c.field, "db", "c")]
+        ir = type("IR", (), {"repo_name": "r", "commit_hash": "c", "inventory": lambda self: {}})()
+        summary = rd.summarize(ir, [row])
+        assert summary[c.files] == 1
+        assert [summary[f"{c.count}_{k}"] for k in ("key", "db", "agree")] == [2, 2, 1]
+
+
+def test_a_set_channel_verdict_needs_its_sign_off_flag():
+    for c in rd.SET_CHANNELS:
+        if c.field == "bms_field":
+            continue  # covered by test_bms_field_verdict_needs_explicit_validation
+        delta = {"program": "f", "field": c.field, "side": "db", "value": "zzz"}
+        entry = {c.flag: False, c.items: []}
+        draft_key = {c.section: {"f": entry}}
+        assert rd._key_verdict(delta, draft_key) is None
+        entry[c.flag] = True
+        verdict = rd._key_verdict(delta, draft_key)
+        assert verdict == {"verdict": "engine defect", "confidence": "independent", "decided": True}

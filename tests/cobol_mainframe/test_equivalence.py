@@ -19,6 +19,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import equivalence as eq  # noqa: E402
+import equivalence_common as common  # noqa: E402
 import equivalence_java as ej  # noqa: E402
 
 from gitgalaxy.core.job_flow import _parm, jcl_job_flow  # noqa: E402
@@ -28,6 +29,64 @@ from gitgalaxy.tools.cobol_to_java.cobol_to_java_repository_forge import (  # no
     _codec_kind,
     _codec_put,
 )
+
+# a PR's run (equivalence-e2e.yml): `--one-jvm` drops the per-run JVM start; a push and the nightly keep a JVM per run
+ONE_JVM = ["--one-jvm"] if os.environ.get("EQUIVALENCE_E2E_ONE_JVM") == "1" else []
+
+
+def _cobol(*lines: str) -> str:
+    return "".join(f"       {line}\n" for line in lines)
+
+
+def test_layout_fields_expands_a_nested_copy_so_later_fields_keep_their_offsets(tmp_path):
+    """#4010: CALINK's WS-BLOCK -- a COPY inside the record, then more fields. Dropping the COPY
+    put WS-AFTER-FLAG at offset 0 instead of 100."""
+    (tmp_path / "src").mkdir()
+    (tmp_path / "copy").mkdir()
+    (tmp_path / "copy/CAHDR.cpy").write_text(
+        _cobol(
+            "    10  HDR-EYE        PIC X(4).",
+            "    10  HDR-INNER.",
+            "        COPY CATAIL.",
+            "    10  HDR-LEN        PIC S9(4) COMP.",
+        )
+    )
+    (tmp_path / "copy/CATAIL.cpy").write_text(_cobol("        15  TAIL-TXT   PIC X(94)."))
+    (tmp_path / "src/CALINK.cbl").write_text(_cobol(
+        "IDENTIFICATION DIVISION.", "PROGRAM-ID. CALINK.", "DATA DIVISION.", "WORKING-STORAGE SECTION.",
+        "01  WS-BLOCK.", "    05  WS-HEAD.", "    COPY CAHDR.", "    05  WS-AFTER-FLAG   PIC X.",
+        "01  WS-OTHER             PIC X(3).", "PROCEDURE DIVISION.", "    GOBACK."))  # fmt: skip
+    fields = common.layout_fields(tmp_path, "src/CALINK.cbl", "WS-BLOCK", copy_dirs=[tmp_path / "copy"])
+    assert [(f["name"], f["offset"], f["bytes"]) for f in fields] == [
+        ("HDR-EYE", 0, 4), ("TAIL-TXT", 4, 94), ("HDR-LEN", 98, 2), ("WS-AFTER-FLAG", 100, 1)]  # fmt: skip
+    # the default search: the file's own directory, then the corpus root
+    (tmp_path / "copy/CATAIL.cpy").rename(tmp_path / "CATAIL.cpy")
+    (tmp_path / "copy/CAHDR.cpy").rename(tmp_path / "src/cahdr.cpy")
+    assert common.layout_fields(tmp_path, "src/CALINK.cbl", "WS-BLOCK") == fields
+
+
+def test_layout_fields_fails_loudly_on_a_copy_it_cannot_expand(tmp_path):
+    """#4010: an unresolved COPY inside the record raises instead of shifting every later field;
+    one outside it (before the record, or past a section header) is harmless. REPLACING is refused
+    by name."""
+    (tmp_path / "P.cbl").write_text(_cobol(
+        "DATA DIVISION.", "WORKING-STORAGE SECTION.", "COPY DFHAID.", "01  WS-A.", "    05  A-1   PIC X.",
+        "    COPY GONE.", "    05  A-2   PIC X.", "01  WS-B.", "    05  B-1   PIC X(2).", "LINKAGE SECTION.",
+        "COPY DFHEIBLK.", "PROCEDURE DIVISION."))  # fmt: skip
+    with pytest.raises(common.LayoutError, match="COPY GONE inside WS-A"):
+        common.layout_fields(tmp_path, "P.cbl", "WS-A")
+    assert [(f["name"], f["offset"]) for f in common.layout_fields(tmp_path, "P.cbl", "WS-B")] == [("B-1", 0)]
+    with pytest.raises(common.LayoutError, match="no record WS-C"):
+        common.layout_fields(tmp_path, "P.cbl", "WS-C")
+    (tmp_path / "R.cbl").write_text(_cobol("01  WS-R.", "    COPY HDR", "        REPLACING ==:X:== BY ==WS==."))
+    (tmp_path / "HDR.cpy").write_text(_cobol("    05  :X:-A   PIC X."))
+    with pytest.raises(common.LayoutError, match="COPY HDR REPLACING"):
+        common.layout_fields(tmp_path, "R.cbl", "WS-R")
+    # after the PROCEDURE DIVISION no record is laid out: COACTUPC's 39 COPY CSSETATY REPLACING are no reason to refuse
+    (tmp_path / "Q.cbl").write_text(_cobol("DATA DIVISION.", "WORKING-STORAGE SECTION.", "01  WS-Q.",
+                                           "    05  Q-1   PIC X(3).", "PROCEDURE DIVISION.", "    COPY HDR",
+                                           "        REPLACING ==:X:== BY ==WS==."))  # fmt: skip
+    assert [(f["name"], f["offset"]) for f in common.layout_fields(tmp_path, "Q.cbl", "WS-Q")] == [("Q-1", 0)]
 
 
 def test_decode_field_reads_cobol_storage_exactly():
@@ -132,11 +191,36 @@ def test_a_step_hands_runbatch_its_parm():
 def test_carddemo_intcalc_is_equivalent_end_to_end(tmp_path):
     import subprocess
 
-    proc = subprocess.run([sys.executable, str(Path(eq.__file__)), "run", "carddemo-intcalc", "--keep",  # noqa: S603
+    proc = subprocess.run([sys.executable, str(Path(eq.__file__)), "run", "carddemo-intcalc", *ONE_JVM, "--keep",  # noqa: S603
                            str(tmp_path)], capture_output=True, text=True, check=False)  # fmt: skip
     assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
     report = json.loads((tmp_path / "report.json").read_text())
-    assert all(o["equal"] == o["records"] == 50 for o in report["outputs"].values())
+    # #4079 appended the #4049 loop's records to the case (account 51, ...): 52 accounts, 53 interest transactions
+    assert {dd: (o["equal"], o["records"]) for dd, o in report["outputs"].items()} == {
+        "ACCTFILE": (52, 52), "TRANSACT": (53, 53)}  # fmt: skip
+    # #4023 follow-up: every injected file fault is proven too -- the port takes the COBOL's error path
+    # #11193 added five READ status faults (ACCTFILE 21, XREFFILE 21/22, DISCGRP 21/24)
+    assert len(report["faults"]) == 25 and all(f["ok"] for f in report["faults"]), report["faults"]
+
+
+@pytest.mark.skipif(os.environ.get("EQUIVALENCE_E2E") != "1", reason="needs Docker (GnuCOBOL) and a JDK + Maven")
+def test_carddemo_posttran_is_equivalent_end_to_end(tmp_path):
+    """CardDemo CBTRN02C, ported: every output equal (accounts, category balances, posted transactions, rejects),
+    RETURN-CODE 4, and every injected fault proven -- the abends, and the program's two silent defects (a READ
+    error posts against the previous record; an ACCOUNT REWRITE's status is never tested)."""
+    import subprocess
+
+    proc = subprocess.run([sys.executable, str(Path(eq.__file__)), "run", "carddemo-posttran", *ONE_JVM, "--keep",  # noqa: S603
+                           str(tmp_path)], capture_output=True, text=True, check=False)  # fmt: skip
+    assert proc.returncode == 0, proc.stdout[-3000:] + proc.stderr[-3000:]
+    report = json.loads((tmp_path / "report.json").read_text())
+    assert report["return_code"] == {"cobol": "4", "java": "4"}
+    # #4079 appended the #4049 loop's daily transactions to the case: TRANFILE 264 records, DALYREJS 41
+    # #11193 added one posted transaction (exactly at the credit limit): TRANFILE 265
+    assert {dd: (o["equal"], o["records"]) for dd, o in report["outputs"].items()} == {
+        "ACCTFILE": (50, 50), "TCATBALF": (100, 100), "TRANFILE": (265, 265), "DALYREJS": (41, 41)}  # fmt: skip
+    # #11193 added six fault plans (READ status 21/24, a failed TCATBALF OPEN)
+    assert len(report["faults"]) == 34 and all(f["ok"] for f in report["faults"]), report["faults"]
 
 
 def test_the_two_sides_share_the_cases_directory():
@@ -174,3 +258,26 @@ def test_published_examples_carry_their_sources_licences(tmp_path):
     case = eq.CASES / "carddemo-intcalc"
     assert (case / "LICENSE").is_file() and (case / "NOTICE").is_file()  # the port and data are CardDemo-derived
     assert "licensed Apache-2.0" in (case / "port/service/Cbact04cService.java").read_text()[:600]
+
+
+def test_a_corrupted_field_after_a_currency_edited_field_is_reported():
+    """#3820: `05 A PIC X(3). 05 AMT PIC £££,££9.99. 05 B PIC X(4).` -- AMT is 10 bytes, so B
+    sits at 13; a corrupted B is a difference whether the layout places it right or not."""
+    right = [{"name": "A", "offset": 0, "bytes": 3, "pic": "X(3)", "usage": None},
+             {"name": "AMT", "offset": 3, "bytes": 10, "pic": "£££,££9.99", "usage": None},
+             {"name": "B", "offset": 13, "bytes": 4, "pic": "X(4)", "usage": None}]  # fmt: skip
+    cobol = b"ABC" + b" \xa31,234.56" + b"WXYZ"
+    java = b"ABC" + b" \xa31,234.56" + b"WXQZ"
+    d = eq.diff_records(cobol, java, 17, right)
+    assert d["diffs"] == [{"record": 1, "fields": [{"field": "B", "cobol": "WXYZ", "java": "WXQZ"}]}]
+    assert d["layout_bytes"] == 17
+    # The pre-#3820 reader lost AMT's PIC: its layout stopped at A, so B was never compared --
+    # the corruption now surfaces as bytes outside the layout instead of a false pass.
+    short = right[:1]
+    d = eq.diff_records(cobol, java, 17, short)
+    assert d["equal"] == 0 and d["layout_bytes"] == 3
+    assert d["diffs"] == [
+        {"record": 1, "fields": [{"field": "(bytes outside the layout @15..16)", "cobol": "b'Y'", "java": "b'Q'"}]}
+    ]
+    # Identical records still pass with a short layout.
+    assert eq.diff_records(cobol, cobol, 17, short)["equal"] == 1

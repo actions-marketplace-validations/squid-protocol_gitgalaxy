@@ -1,0 +1,803 @@
+# The Go graph shape catalog (#3641 step 4). Format and statuses: tests/graph_shapes/README.md.
+# Run: python tests/tools/graph_shapes.py go
+# An id is permanent: never renumber or reuse one. Every fixture is our own code.
+
+# ------------------------------------------------------------------------------------------------ imports
+
+[[case]]
+id = "IMP-GO-001"
+kind = "import"
+title = "single import of a package in the module"
+shape = "import:decl"
+status = "supported"
+expect = ["main.go -> util/util.go"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() { util.Run() }\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-002"
+kind = "import"
+title = "grouped import"
+shape = "import:decl+grouped"
+status = "supported"
+expect = ["main.go -> util/util.go"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport (\n\t\"example.com/app/util\"\n)\n\nfunc main() { util.Run() }\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-003"
+kind = "import"
+title = "aliased import"
+shape = "import:decl+alias"
+status = "supported"
+expect = ["main.go -> util/util.go"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport u \"example.com/app/util\"\n\nfunc main() { u.Run() }\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-004"
+kind = "import"
+title = "dot import"
+shape = "import:decl+dot"
+status = "supported"
+expect = ["main.go -> util/util.go"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport . \"example.com/app/util\"\n\nfunc main() { Run() }\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-005"
+kind = "import"
+title = "blank import"
+shape = "import:decl+blank"
+status = "supported"
+expect = ["main.go -> util/util.go"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport _ \"example.com/app/util\"\n\nfunc main() {}\n"
+"util/util.go" = "package util\n\nfunc init() {}\n"
+
+[[case]]
+id = "IMP-GO-006"
+kind = "import"
+title = "grouped import with an alias and a standard-library path"
+shape = "import:decl+alias+grouped"
+status = "supported"
+expect = ["main.go -> util/util.go"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport (\n\t\"fmt\"\n\tu \"example.com/app/util\"\n)\n\nfunc main() { fmt.Println(u.Run()) }\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-007"
+kind = "import"
+title = "import path in a raw string"
+shape = "import:decl+raw"
+status = "supported"
+expect = ["main.go -> util/util.go"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport `example.com/app/util`\n\nfunc main() { util.Run() }\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-008"
+kind = "import"
+title = "standard-library import draws no edge"
+shape = "import:decl"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Println(1) }\n"
+"fmt/fmt.go" = "package fmt\n\nfunc Println() {}\n"
+
+[[case]]
+id = "IMP-GO-009"
+kind = "import"
+title = "an import path in a string"
+decoy = "string"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nvar path = \"import \\\"example.com/app/util\\\"\"\n\nfunc main() { _ = path }\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-010"
+kind = "import"
+title = "an import in a comment"
+decoy = "comment"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\n// import \"example.com/app/util\"\n\nfunc main() {}\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "IMP-GO-011"
+kind = "import"
+title = "identifiers that start with import"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc main() {\n\timportPath := \"util\"\n\t_ = importPath\n}\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+# ------------------------------------------------------------------------------------------------ calls
+
+[[case]]
+id = "CALL-GO-001"
+kind = "call"
+title = "bare call, same file"
+shape = "call:name+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() int { return 1 }\n\nfunc main() {\n\thelper()\n}\n"
+
+[[case]]
+id = "CALL-GO-002"
+kind = "call"
+title = "bare call to a function in a sibling file of the package"
+shape = "call:name+in-func"
+status = "supported"
+expect = ["main.go:main -> helpers.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc main() {\n\thelper()\n}\n"
+"helpers.go" = "package main\n\nfunc helper() int { return 1 }\n"
+
+[[case]]
+id = "CALL-GO-003"
+kind = "call"
+title = "package-qualified call"
+shape = "call:selector+in-func"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\tutil.Run()\n}\n"
+"util/util.go" = "package util\n\nfunc Run() int { return 1 }\n"
+
+[[case]]
+id = "CALL-GO-004"
+kind = "call"
+title = "method call on a local value"
+shape = "call:selector+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\ntype T struct{}\n\nfunc (t T) Run() int { return 1 }\n\nfunc main() {\n\tt := T{}\n\tt.Run()\n}\n"
+
+[[case]]
+id = "CALL-GO-005"
+kind = "call"
+title = "call started with go"
+shape = "call:name+in-func+in-go"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() {}\n\nfunc main() {\n\tgo helper()\n}\n"
+
+[[case]]
+id = "CALL-GO-006"
+kind = "call"
+title = "call deferred"
+shape = "call:name+in-defer+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() {}\n\nfunc main() {\n\tdefer helper()\n}\n"
+
+[[case]]
+id = "CALL-GO-007"
+kind = "call"
+title = "call inside a function literal"
+shape = "call:name+in-literal"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() {}\n\nfunc main() {\n\tf := func() {\n\t\thelper()\n\t}\n\tf()\n}\n"
+
+[[case]]
+id = "CALL-GO-008"
+kind = "call"
+title = "predeclared function is no call to a same-named definition"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc main() {\n\t_ = len(\"x\")\n}\n"
+"other/len.go" = "package other\n\nfunc len(s string) int { return 0 }\n"
+
+[[case]]
+id = "CALL-GO-009"
+kind = "call"
+title = "a call in a string"
+decoy = "string"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc main() {\n\ts := \"helper()\"\n\t_ = s\n}\n"
+"helpers.go" = "package main\n\nfunc helper() int { return 1 }\n"
+
+[[case]]
+id = "CALL-GO-010"
+kind = "call"
+title = "a call in a comment"
+decoy = "comment"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc main() {\n\t// helper()\n}\n"
+"helpers.go" = "package main\n\nfunc helper() int { return 1 }\n"
+
+[[case]]
+id = "CALL-GO-011"
+kind = "call"
+title = "a function declaration is not a call"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc main() {\n\tfetchRows := 1\n\t_ = fetchRows\n}\n"
+"helpers.go" = "package main\n\nfunc fetchRows() int { return 1 }\n"
+
+# ---------------------------------------- frequent shapes from the miner report
+
+[[case]]
+id = "CALL-GO-012"
+kind = "call"
+title = "package-qualified call forwarding a variadic argument"
+shape = "call:selector+in-func+spread"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main(args ...int) {\n\tutil.Run(args...)\n}\n"
+"util/util.go" = "package util\n\nfunc Run(args ...int) int { return len(args) }\n"
+
+[[case]]
+id = "CALL-GO-013"
+kind = "call"
+title = "call in a package-level variable initialiser"
+shape = "call:name"
+status = "supported"
+expect = ["main.go:<module> -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nvar value = helper()\n\nfunc helper() int { return 1 }\n\nfunc main() { _ = value }\n"
+
+[[case]]
+id = "CALL-GO-014"
+kind = "call"
+title = "call of a function held in a map element"
+shape = "call:indexed+in-func"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() {}\n\nvar table = map[string]func(){\"a\": helper}\n\nfunc main() {\n\ttable[\"a\"]()\n}\n"
+
+[[case]]
+id = "CALL-GO-015"
+kind = "call"
+title = "function literal called where it is written"
+shape = "call:literal+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() {}\n\nfunc main() {\n\tfunc() {\n\t\thelper()\n\t}()\n}\n"
+
+[[case]]
+id = "CALL-GO-016"
+kind = "call"
+title = "method called on the result of a call"
+shape = "call:chained+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:New", "main.go:main -> main.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\ntype T struct{}\n\nfunc New() T { return T{} }\n\nfunc (t T) Run() int { return 1 }\n\nfunc main() {\n\tNew().Run()\n}\n"
+
+[[case]]
+id = "IMP-GO-012"
+kind = "import"
+title = "cgo pseudo-package C draws no edge"
+shape = "import:decl+cgo"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\n// #include <stdio.h>\nimport \"C\"\n\nfunc main() {}\n"
+"C/c.go" = "package C\n\nfunc F() {}\n"
+
+[[case]]
+id = "CALL-GO-017"
+kind = "call"
+title = "package-qualified call in a package-level variable block"
+shape = "call:selector"
+status = "supported"
+expect = ["main.go:<module> -> util/util.go:Helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"util/util.go" = "package util\n\nfunc Helper() int { return 1 }\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nvar (\n\tvalue = util.Helper()\n)\n\nfunc main() { _ = value }\n"
+
+[[case]]
+id = "CALL-GO-018"
+kind = "call"
+title = "an interface method and a function type are not calls"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc Size() int { return 1 }\n\ntype Grid interface {\n\tSize() int\n}\n\nvar pick func(Size int) int\n\nfunc main() { _ = pick }\n"
+
+# ------------------------------------------------------------------------------------------------ probe: go calls (#11127)
+
+[[case]]
+id = "CALL-GO-019"
+kind = "call"
+title = "package-qualified call inside a function literal"
+shape = "call:selector+in-literal"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\trun := func() {\n\t\tutil.Run()\n\t}\n\trun()\n}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-020"
+kind = "call"
+title = "builtin call whose argument is a call"
+shape = "call:builtin+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\ntype Q struct{}\n\nfunc (q Q) len() {}\n\nfunc main() {\n\t_ = len([]int{helper()})\n}\n"
+
+[[case]]
+id = "CALL-GO-021"
+kind = "call"
+title = "package-qualified call with arguments over lines"
+shape = "call:selector+in-func+multiline"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\tutil.Run(\n\t\t1,\n\t\t2,\n\t)\n}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-022"
+kind = "call"
+title = "method on a call result inside a function literal"
+shape = "call:chained+in-literal"
+status = "supported"
+expect = ["main.go:main -> main.go:New", "main.go:main -> main.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\ntype T struct{}\n\nfunc New(a ...int) T { return T{} }\n\nfunc (t T) Run(a ...int) int { return 1 }\n\nfunc main() {\n\trun := func() {\n\t\tNew().Run()\n\t}\n\trun()\n}\n"
+
+[[case]]
+id = "CALL-GO-023"
+kind = "call"
+title = "builtin call inside a function literal"
+shape = "call:builtin+in-literal"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\ntype Q struct{}\n\nfunc (q Q) append() {}\n\nfunc main() {\n\trun := func() {\n\t\t_ = append([]int{}, helper())\n\t}\n\trun()\n}\n"
+
+[[case]]
+id = "CALL-GO-024"
+kind = "call"
+title = "package-qualified call over lines inside a function literal"
+shape = "call:selector+in-literal+multiline"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\trun := func() {\n\t\tutil.Run(\n\t\t\t1,\n\t\t)\n\t}\n\trun()\n}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-025"
+kind = "call"
+title = "bare call with arguments over lines"
+shape = "call:name+in-func+multiline"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nfunc main() {\n\thelper(\n\t\t1,\n\t)\n}\n"
+
+[[case]]
+id = "CALL-GO-026"
+kind = "call"
+title = "deferred package-qualified call"
+shape = "call:selector+in-defer+in-func"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\tdefer util.Run()\n}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-027"
+kind = "call"
+title = "call of the function a call returned"
+shape = "call:other+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() func() int { return nil }\n\nfunc main() {\n\thelper()()\n}\n"
+
+[[case]]
+id = "CALL-GO-028"
+kind = "call"
+title = "builtin call in a package-level variable"
+shape = "call:builtin"
+status = "supported"
+expect = ["main.go:<module> -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\ntype Q struct{}\n\nfunc (q Q) len() {}\n\nvar n = len([]int{helper()})\n\nfunc main() {}\n"
+
+[[case]]
+id = "CALL-GO-029"
+kind = "call"
+title = "builtin call forwarding a variadic argument"
+shape = "call:builtin+in-func+spread"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\ntype Q struct{}\n\nfunc (q Q) append() {}\n\nfunc main() {\n\tvar xs []int\n\t_ = append(xs, helper(xs...))\n\t_ = append(xs, xs...)\n}\n"
+
+[[case]]
+id = "CALL-GO-030"
+kind = "call"
+title = "call of the function a call returned, in a package-level variable"
+shape = "call:other"
+status = "supported"
+expect = ["main.go:<module> -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper() func() int { return nil }\n\nvar v = helper()()\n\nfunc main() {}\n"
+
+[[case]]
+id = "CALL-GO-031"
+kind = "call"
+title = "bare call over lines inside a function literal"
+shape = "call:name+in-literal+multiline"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nfunc main() {\n\trun := func() {\n\t\thelper(\n\t\t\t1,\n\t\t)\n\t}\n\trun()\n}\n"
+
+[[case]]
+id = "CALL-GO-032"
+kind = "call"
+title = "builtin call with arguments over lines"
+shape = "call:builtin+in-func+multiline"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\ntype Q struct{}\n\nfunc (q Q) append() {}\n\nfunc main() {\n\t_ = append(\n\t\t[]int{},\n\t\thelper(),\n\t)\n}\n"
+
+[[case]]
+id = "CALL-GO-033"
+kind = "call"
+title = "deferred function literal"
+shape = "call:literal+in-defer+in-func"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nfunc main() {\n\tdefer func() {\n\t\thelper()\n\t}()\n}\n"
+
+[[case]]
+id = "CALL-GO-034"
+kind = "call"
+title = "deferred package-qualified call inside a function literal"
+shape = "call:selector+in-defer+in-literal"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\trun := func() {\n\t\tdefer util.Run()\n\t}\n\trun()\n}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-035"
+kind = "call"
+title = "function literal started with go"
+shape = "call:literal+in-func+in-go"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nfunc main() {\n\tgo func() {\n\t\thelper()\n\t}()\n}\n"
+
+[[case]]
+id = "CALL-GO-036"
+kind = "call"
+title = "method on a call result with arguments over lines"
+shape = "call:chained+in-func+multiline"
+status = "supported"
+expect = ["main.go:main -> main.go:New", "main.go:main -> main.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\ntype T struct{}\n\nfunc New(a ...int) T { return T{} }\n\nfunc (t T) Run(a ...int) int { return 1 }\n\nfunc main() {\n\tNew().Run(\n\t\t1,\n\t)\n}\n"
+
+[[case]]
+id = "CALL-GO-037"
+kind = "call"
+title = "bare call forwarding a variadic argument"
+shape = "call:name+in-func+spread"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nfunc main() {\n\tvar xs []int\n\thelper(xs...)\n}\n"
+
+[[case]]
+id = "CALL-GO-038"
+kind = "call"
+title = "method on a call result over lines inside a function literal"
+shape = "call:chained+in-literal+multiline"
+status = "supported"
+expect = ["main.go:main -> main.go:New", "main.go:main -> main.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\ntype T struct{}\n\nfunc New(a ...int) T { return T{} }\n\nfunc (t T) Run(a ...int) int { return 1 }\n\nfunc main() {\n\trun := func() {\n\t\tNew().Run(\n\t\t\t1,\n\t\t)\n\t}\n\trun()\n}\n"
+
+[[case]]
+id = "CALL-GO-039"
+kind = "call"
+title = "method on a call result in a package-level variable"
+shape = "call:chained"
+status = "supported"
+expect = ["main.go:<module> -> main.go:New", "main.go:<module> -> main.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\ntype T struct{}\n\nfunc New(a ...int) T { return T{} }\n\nfunc (t T) Run(a ...int) int { return 1 }\n\nvar v = New().Run()\n\nfunc main() {}\n"
+
+[[case]]
+id = "CALL-GO-040"
+kind = "call"
+title = "package-qualified call over lines in a package-level variable"
+shape = "call:selector+multiline"
+status = "supported"
+expect = ["main.go:<module> -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nvar v = util.Run(\n\t1,\n)\n\nfunc main() {}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-041"
+kind = "call"
+title = "builtin call forwarding a variadic argument inside a function literal"
+shape = "call:builtin+in-literal+spread"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\ntype Q struct{}\n\nfunc (q Q) append() {}\n\nfunc main() {\n\trun := func() {\n\t\tvar xs []int\n\t\t_ = append(xs, xs...)\n\t\thelper()\n\t}\n\trun()\n}\n"
+
+[[case]]
+id = "CALL-GO-042"
+kind = "call"
+title = "package-qualified call forwarding a variadic argument inside a function literal"
+shape = "call:selector+in-literal+spread"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\trun := func() {\n\t\tvar xs []int\n\t\tutil.Run(xs...)\n\t}\n\trun()\n}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-043"
+kind = "call"
+title = "builtin call forwarding a variadic argument with arguments over lines"
+shape = "call:builtin+in-func+multiline+spread"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\ntype Q struct{}\n\nfunc (q Q) append() {}\n\nfunc main() {\n\tvar xs []int\n\t_ = append(\n\t\txs,\n\t\t[]int{helper()}...,\n\t)\n}\n"
+
+[[case]]
+id = "CALL-GO-044"
+kind = "call"
+title = "bare call over lines in a package-level variable"
+shape = "call:name+multiline"
+status = "supported"
+expect = ["main.go:<module> -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nvar v = helper(\n\t1,\n)\n\nfunc main() {}\n"
+
+[[case]]
+id = "CALL-GO-045"
+kind = "call"
+title = "deferred bare call inside a function literal"
+shape = "call:name+in-defer+in-literal"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nfunc main() {\n\trun := func() {\n\t\tdefer helper()\n\t}\n\trun()\n}\n"
+
+[[case]]
+id = "CALL-GO-046"
+kind = "call"
+title = "deferred function literal inside a function literal"
+shape = "call:literal+in-defer+in-literal"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper(a ...int) int { return len(a) }\n\nfunc main() {\n\trun := func() {\n\t\tdefer func() {\n\t\t\thelper()\n\t\t}()\n\t}\n\trun()\n}\n"
+
+[[case]]
+id = "CALL-GO-047"
+kind = "call"
+title = "package-qualified call started with go"
+shape = "call:selector+in-func+in-go"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\tgo util.Run()\n}\n"
+"util/util.go" = "package util\n\nfunc Run(a ...int) int { return len(a) }\n"
+
+[[case]]
+id = "CALL-GO-048"
+kind = "call"
+title = "package-qualified call with a type argument"
+shape = "call:selector+in-func+type-args"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\tutil.Run[int, string](1, 2)\n}\n"
+"util/util.go" = "package util\n\nfunc Run[A any, B any](a A, b B) int { return 1 }\n"
+
+[[case]]
+id = "CALL-GO-049"
+kind = "call"
+title = "generic package function with one type argument"
+shape = "call:indexed+in-func"
+status = "supported"
+expect = ["main.go:main -> util/util.go:Run"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nimport \"example.com/app/util\"\n\nfunc main() {\n\tutil.Run[int](1, 2)\n}\n"
+"util/util.go" = "package util\n\nfunc Run[A any](a, b A) int { return 1 }\n"
+
+[[case]]
+id = "CALL-GO-050"
+kind = "call"
+title = "generic function with two type arguments"
+shape = "call:name+in-func+type-args"
+status = "supported"
+expect = ["main.go:main -> main.go:helper"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"main.go" = "package main\n\nfunc helper[A any, B any](a A, b B) int { return 1 }\n\nfunc main() {\n\thelper[int, string](1, 2)\n}\n"
+
+[[case]]
+id = "CALL-GO-051"
+kind = "call"
+title = "a method on a field of the receiver's field (s.db.users.Save)"
+shape = "call:selector+in-func"
+status = "supported"
+expect = ["s.go:Add -> repo.go:Save"]
+[case.files]
+"s.go" = "package main\n\ntype S struct {\n\tdb *Db\n}\n\nfunc (s *S) Add(u string) {\n\ts.db.users.Save(u)\n}\n"
+"db.go" = "package main\n\ntype Db struct {\n\tusers *Repo\n}\n"
+"repo.go" = "package main\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(u string) {}\n"
+"other.go" = "package main\n\ntype Other struct{}\n\nfunc (o *Other) Save(u string) {}\n"
+
+[[case]]
+id = "CALL-GO-052"
+kind = "call"
+title = "a method on a field of a parameter's type"
+shape = "call:selector+in-func"
+status = "supported"
+expect = ["s.go:Put -> repo.go:Save"]
+[case.files]
+"s.go" = "package main\n\nfunc Put(d *Db, u string) {\n\td.users.Save(u)\n}\n"
+"db.go" = "package main\n\ntype Db struct {\n\tusers *Repo\n}\n"
+"repo.go" = "package main\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(u string) {}\n"
+"other.go" = "package main\n\ntype Other struct{}\n\nfunc (o *Other) Save(u string) {}\n"
+
+[[case]]
+id = "CALL-GO-053"
+kind = "call"
+title = "a chain through an embedded struct's field"
+shape = "call:selector+in-func"
+status = "supported"
+expect = ["s.go:Add -> repo.go:Save"]
+[case.files]
+"s.go" = "package main\n\ntype S struct {\n\tdb *Db\n}\n\nfunc (s *S) Add(u string) {\n\ts.db.users.Save(u)\n}\n"
+"db.go" = "package main\n\ntype Base struct {\n\tusers *Repo\n}\n\ntype Db struct {\n\tBase\n}\n"
+"repo.go" = "package main\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(u string) {}\n"
+"other.go" = "package main\n\ntype Other struct{}\n\nfunc (o *Other) Save(u string) {}\n"
+
+[[case]]
+id = "CALL-GO-054"
+kind = "call"
+title = "a chain three fields deep from the receiver"
+shape = "call:selector+in-func"
+status = "supported"
+expect = ["s.go:Add -> repo.go:Save"]
+[case.files]
+"s.go" = "package main\n\ntype S struct {\n\tdb *Db\n}\n\nfunc (s *S) Add(u string) {\n\ts.db.store.users.Save(u)\n}\n"
+"db.go" = "package main\n\ntype Db struct {\n\tstore *Store\n}\n\ntype Store struct {\n\tusers *Repo\n}\n"
+"repo.go" = "package main\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(u string) {}\n"
+"other.go" = "package main\n\ntype Other struct{}\n\nfunc (o *Other) Save(u string) {}\n"
+
+[[case]]
+id = "CALL-GO-055"
+kind = "call"
+title = "a field typed as another package's struct"
+shape = "call:selector+in-func"
+status = "supported"
+expect = ["s.go:Add -> store/repo.go:Save"]
+[case.files]
+"go.mod" = "module example.com/app\n\ngo 1.21\n"
+"s.go" = "package main\n\ntype S struct {\n\tdb *Db\n}\n\nfunc (s *S) Add(u string) {\n\ts.db.users.Save(u)\n}\n"
+"db.go" = "package main\n\nimport \"example.com/app/store\"\n\ntype Db struct {\n\tusers *store.Repo\n}\n"
+"store/repo.go" = "package store\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(u string) {}\n"
+"other.go" = "package main\n\ntype Other struct{}\n\nfunc (o *Other) Save(u string) {}\n"
+
+[[case]]
+id = "CALL-GO-056"
+kind = "call"
+title = "a field typed as a library struct draws no edge"
+shape = "call:selector+in-func"
+status = "supported"
+expect = []
+[case.files]
+"s.go" = "package main\n\ntype S struct {\n\tdb *Db\n}\n\nfunc (s *S) Add(u string) {\n\ts.db.users.Save(u)\n}\n"
+"db.go" = "package main\n\nimport \"example.org/lib\"\n\ntype Db struct {\n\tusers *lib.Repo\n}\n"
+"repo.go" = "package main\n\ntype Repo struct{}\n\nfunc (r *Repo) Save(u string) {}\n"
+"other.go" = "package main\n\ntype Other struct{}\n\nfunc (o *Other) Save(u string) {}\n"
+"go.mod" = "module example.com/app\n\ngo 1.21\n"

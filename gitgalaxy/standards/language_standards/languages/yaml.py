@@ -8,8 +8,9 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
+
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
 
 from .._shared_patterns import CALLS_OUT_UNSUPPORTED, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
@@ -48,7 +49,8 @@ DEFINITION: dict[str, Any] = {
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_UNSUPPORTED,
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
-        "branch": re.compile(r"\b(?:if|else|elif|case|for|while)\b|&&|\|\|", re.I),
+        "branch": re.compile(r"\b(?:if|else|elif|case|for|while)\b", re.I),
+        "short_circuit": re.compile(r"&&|\|\|"),
         # BUG FIX (#2753): the rule was narrower than the language on two axes.
         #  1. `with:` is the CALL-SITE argument block (it binds to `uses:`); the
         #     parameter surface a YAML file DECLARES -- the thing every other
@@ -119,9 +121,11 @@ DEFINITION: dict[str, Any] = {
         # mutually-exclusive, non-empty-ambiguous branches and the repeat is lazy,
         # so it is linear. Match set is identical on well-formed YAML (verified by
         # parity across 394 real ansible/esphome files' safe-streams).
+        # #3641: `(?:-[ \t]*)?` reads the blanks around `-` once; the name runs to the first blank run that opens a
+        # `#` comment (what the lazy `*?` found); a blank run is kept whole by its lookahead, so the line is read once.
         "func_start": re.compile(
-            r"^[ \t]*-?[ \t]*(?:(run|script|before_script|after_script):[ \t]*[|>]*"
-            r"|name:[ \t]*([^\n]*?)(?:[ \t]+#[^\n]*)?\n"
+            r"^[ \t]*(?:-[ \t]*)?(?:(run|script|before_script|after_script):[ \t]*[|>]*"
+            r"|name:[ \t]*+((?:[^\n \t]|[ \t]+(?=[^\n \t#]|\n|\Z))*)(?:[ \t]+#[^\n]*)?\n"
             r"(?:[ \t]+[a-zA-Z0-9_-]+:[^\n]*\n|[ \t]*(?:#[^\n]*)?\n){0,10}?"
             r"[ \t]*(?:run|script|before_script|after_script):[ \t]*[|>]*)",
             re.M | re.I,
@@ -176,7 +180,7 @@ DEFINITION: dict[str, Any] = {
             re.M | re.I,
         ),
         "dead_code": re.compile(
-            r"^[ \t]*#[ \t]*(?:-?[ \t]*run:|uses:|jobs:|steps:|script:)",
+            r"^[ \t]*#[ \t]*(?:(?:-[ \t]*)?run:|uses:|jobs:|steps:|script:)",  # blanks read once (#3641)
             re.M | re.I,
         ),
         "doc": re.compile(r"^[ \t]*name:[ \t]+.*|^[ \t]*description:[ \t]+.*", re.M | re.I),
@@ -234,9 +238,11 @@ DEFINITION: dict[str, Any] = {
         # bug introduced here; `author:` itself has no such overlap since `doc` has no
         # `author:` alternative.
         # #2882 contract: C3 both alternatives capture the value
+        # #3641: `(?<![ \t])` -- the lazy name never ends in a blank (the shorter name already matched), so the
+        # trailing-blank tail is tried once per blank run; `(?:(?:\*/|-->)[ \t]*)?` reads the blanks once. Linear.
         "ownership": re.compile(
-            r"^[ \t]*author:[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$"
-            r"|^[ \t]*contact:[ \t]*(?:#.*)?\n(?:[ \t]*(?:#.*)?\n){0,10}[ \t]+(?:name|email):[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"^[ \t]*author:[ \t]+(\S[^\n]*?)(?<![ \t])[ \t]*(?:(?:\*/|-->)[ \t]*)?$"
+            r"|^[ \t]*contact:[ \t]*(?:#.*)?\n(?:[ \t]*(?:#.*)?\n){0,10}[ \t]+(?:name|email):[ \t]*(\S[^\n]*?)(?<![ \t])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.M | re.I,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -278,7 +284,7 @@ DEFINITION: dict[str, Any] = {
         ),
         "ssr_boundaries": None,
         "events": re.compile(
-            r"^[ \t]*repository_dispatch:|^[ \t]*schedule:|^[ \t]*-?[ \t]*cron:",
+            r"^[ \t]*repository_dispatch:|^[ \t]*schedule:|^[ \t]*(?:-[ \t]*)?cron:",  # blanks read once (#3641)
             re.M | re.I,
         ),
         # Secrets injection

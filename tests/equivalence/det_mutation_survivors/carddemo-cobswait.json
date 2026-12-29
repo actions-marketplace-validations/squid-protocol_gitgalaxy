@@ -1,0 +1,265 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "carddemo-cobswait",
+ "survivors": [
+  {
+   "id": "34453a6349",
+   "op": "LIT",
+   "line": 51,
+   "before": "public static final String COBOLRT_VERSION = \"0.1.0\";",
+   "after": "public static final String COBOLRT_VERSION = \"X.1.0\";",
+   "verdict": "equivalent",
+   "reason": "COBOLRT_VERSION is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "c70cd043f4",
+   "op": "LIT",
+   "line": 52,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"IBM037\", CobolProfile.ZonedataMode.PFD);",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"XBM037\", CobolProfile.ZonedataMode.PFD);",
+   "verdict": "equivalent",
+   "reason": "PROFILE is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "e0304c1779",
+   "op": "LIT",
+   "line": 55,
+   "before": "\"AAAAAA==\"));",
+   "after": "\"XAAAAA==\"));",
+   "verdict": "equivalent",
+   "reason": "MVSWAIT-TIME initial image: p0 MOVEs PARM-VALUE into it before its only read (the MVSWAIT call), so the image never reaches an output",
+   "tried": [
+    "wait-one-second",
+    "wait-short-card",
+    "wait-zero"
+   ]
+  },
+  {
+   "id": "2aa499d34f",
+   "op": "LIT",
+   "line": 57,
+   "before": "\"ICAgICAgICA=\"));",
+   "after": "\"XCAgICAgICA=\"));",
+   "verdict": "equivalent",
+   "reason": "PARM-VALUE's initial image literal: Accept.sysin fills all 8 bytes of PARM-VALUE (a short card is space-padded) or refuses with no record left, so no run reaches the MOVE with the initial image still in the field; attacked with the cards 00000123, 99999999, all spaces and a non-digit one on the real COBOL oracle, with the MVSWAIT argument now a compared output: survived",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "8f1ab664a0",
+   "op": "CON",
+   "line": 64,
+   "before": "private final Field f1_MVSWAIT_TIME = Field.binary(s_MVSWAIT_TIME, 0, 8, 0, false, false);",
+   "after": "private final Field f1_MVSWAIT_TIME = Field.binary(s_MVSWAIT_TIME, 0, 9, 0, false, false);",
+   "verdict": "equivalent",
+   "reason": "MVSWAIT-TIME 9(8) COMP read as 9(9): both are 4 bytes and differ only in the TRUNC(STD) modulus (1e8 vs 1e9); the source is the X(8) card, at most 99999999 for digits, so the value never reaches 1e8 (a non-digit card is undefined by IBM); attacked with the cards 00000123, 99999999, all spaces and a non-digit one on the real COBOL oracle, with the MVSWAIT argument now a compared output: survived",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "5eb496db56",
+   "op": "CON",
+   "line": 66,
+   "before": "private final Field f3_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f3_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "scale 1 on the RETURN-CODE field: RETURN-CODE is never written (the MVSWAIT stub returns 0), so its value 0 reads as 0 at any scale",
+   "tried": [
+    "wait-one-second",
+    "wait-short-card",
+    "wait-zero"
+   ]
+  },
+  {
+   "id": "6865643e57",
+   "op": "DEL",
+   "line": 81,
+   "before": "System.arraycopy(IMAGE_s_MVSWAIT_TIME, 0, s_MVSWAIT_TIME.bytes, 0, IMAGE_s_MVSWAIT_TIME.length);",
+   "after": "/* System.arraycopy(IMAGE_s_MVSWAIT_TIME, 0, s_MVSWAIT_TIME.bytes, 0, IMAGE_s_MVSWAIT_TIME.length); */",
+   "verdict": "equivalent",
+   "reason": "the MVSWAIT-TIME image copy only restores zeros over a freshly allocated Storage (already zero) and the MOVE overwrites it before the CALL",
+   "tried": [
+    "wait-one-second",
+    "wait-short-card",
+    "wait-zero"
+   ]
+  },
+  {
+   "id": "04115c9006",
+   "op": "DEL",
+   "line": 82,
+   "before": "System.arraycopy(IMAGE_s_PARM_VALUE, 0, s_PARM_VALUE.bytes, 0, IMAGE_s_PARM_VALUE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_PARM_VALUE, 0, s_PARM_VALUE.bytes, 0, IMAGE_s_PARM_VALUE.length); */",
+   "verdict": "equivalent",
+   "reason": "the PARM-VALUE image copy in initialState: Accept.sysin fills all 8 bytes of PARM-VALUE (a short card is space-padded) or refuses with no record left, so no run reaches the MOVE with the initial image still in the field; attacked with the cards 00000123, 99999999, all spaces and a non-digit one on the real COBOL oracle, with the MVSWAIT argument now a compared output: survived",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "7c58e7271b",
+   "op": "DEL",
+   "line": 83,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "the RETURN-CODE image copy writes zeros over a freshly allocated Storage (already zero), and nothing in the program or the MVSWAIT stub sets RETURN-CODE",
+   "tried": [
+    "wait-one-second",
+    "wait-short-card",
+    "wait-zero"
+   ]
+  },
+  {
+   "id": "eb2fab2c21",
+   "op": "DEL",
+   "line": 89,
+   "before": "initialState();",
+   "after": "/* initialState(); */",
+   "verdict": "equivalent",
+   "reason": "initialState() deleted in runProgram, the entry for a program run on its own; runBatch, the entry every batch scenario uses, sets up its own state and never calls runProgram, so the mutant changes no run of this case (carddemo-cobtupdt's resetPerform survivor is stated the same way)",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "dd3bd310e4",
+   "op": "DEL",
+   "line": 90,
+   "before": "resetPerform();",
+   "after": "/* resetPerform(); */",
+   "verdict": "equivalent",
+   "reason": "resetPerform() deleted in runProgram, the entry for a program run on its own; runBatch, the entry every batch scenario uses, sets up its own state and never calls runProgram, so the mutant changes no run of this case (carddemo-cobtupdt's resetPerform survivor is stated the same way)",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "048987447f",
+   "op": "CON",
+   "line": 92,
+   "before": "perform(0, 0);",
+   "after": "perform(0, 1);",
+   "verdict": "equivalent",
+   "reason": "perform(0, 0) -> perform(0, 1) in runProgram, the entry for a program run on its own; runBatch, the entry every batch scenario uses, sets up its own state and never calls runProgram, so the mutant changes no run of this case (carddemo-cobtupdt's resetPerform survivor is stated the same way)",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "b2a7caa8ae",
+   "op": "DEL",
+   "line": 92,
+   "before": "perform(0, 0);",
+   "after": "/* perform(0, 0); */",
+   "verdict": "equivalent",
+   "reason": "perform(0, 0) deleted in runProgram, the entry for a program run on its own; runBatch, the entry every batch scenario uses, sets up its own state and never calls runProgram, so the mutant changes no run of this case (carddemo-cobtupdt's resetPerform survivor is stated the same way)",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "f0aee45ccc",
+   "op": "CON",
+   "line": 92,
+   "before": "perform(0, 0);",
+   "after": "perform(1, 0);",
+   "verdict": "equivalent",
+   "reason": "perform(0, 0) -> perform(1, 0) in runProgram, the entry for a program run on its own; runBatch, the entry every batch scenario uses, sets up its own state and never calls runProgram, so the mutant changes no run of this case (carddemo-cobtupdt's resetPerform survivor is stated the same way)",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "30cde526fb",
+   "op": "DEL",
+   "line": 109,
+   "before": "initialState();",
+   "after": "/* initialState(); */",
+   "verdict": "equivalent",
+   "reason": "runBatch's initialState() on a new service only copies the initial images over zeroed Storage; PARM-VALUE and MVSWAIT-TIME are written (ACCEPT, MOVE) before their only read, the MVSWAIT call, and RETURN-CODE is never altered; attacked with the cards 00000123, 99999999, all spaces and a non-digit one on the real COBOL oracle, with the MVSWAIT argument now a compared output: survived",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "83082faa1f",
+   "op": "CON",
+   "line": 111,
+   "before": "perform(0, 0);",
+   "after": "perform(0, 1);",
+   "verdict": "equivalent",
+   "reason": "perform(0, 1) in runBatch: p0 always ends in STOP RUN, which throws Goback, so control never falls off the end of paragraph 0 and the thru bound (0 or 1) is never tested; p0 is the only paragraph",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "9d4d124fb3",
+   "op": "CON",
+   "line": 123,
+   "before": "protected int paragraphCount() { return 1; }",
+   "after": "protected int paragraphCount() { return 2; }",
+   "verdict": "equivalent",
+   "reason": "`next == 1` never reaches `next >= paragraphCount()`: no paragraph can end with `return 1;`, and every GO TO target is below 1 (flow-plumbing)",
+   "tried": [
+    "flow-plumbing"
+   ]
+  },
+  {
+   "id": "3d096ead81",
+   "op": "LIT",
+   "line": 129,
+   "before": "default: throw new IllegalStateException(\"paragraph \" + i);",
+   "after": "default: throw new IllegalStateException(\"Xaragraph \" + i);",
+   "verdict": "unreachable",
+   "reason": "the default arm of run(i) names a paragraph number outside 0..paragraphCount()-1; perform only runs i = 0 (one paragraph, p0 ends in STOP RUN), so the message literal is never built",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "e54a783ccd",
+   "op": "NEG",
+   "line": 142,
+   "before": "if (true) throw new Goback();",
+   "after": "if (!(true)) throw new Goback();",
+   "verdict": "equivalent",
+   "reason": "if (!(true)) throw Goback: p0 returns 1 instead of throwing; perform sees i == thru (0), no GO TO, and returns, so runBatch reaches the same return of RETURN-CODE as it does after catching Goback, and nothing follows STOP RUN in p0",
+   "tried": [
+    "wait-max"
+   ]
+  },
+  {
+   "id": "546721dea8",
+   "op": "CON",
+   "line": 143,
+   "before": "return 1;",
+   "after": "return 2;",
+   "verdict": "unreachable",
+   "reason": "the return after STOP RUN: the statement before it throws Goback unconditionally, so p0's return value is never used",
+   "tried": [
+    "wait-one-second",
+    "wait-short-card",
+    "wait-zero"
+   ]
+  }
+ ]
+}

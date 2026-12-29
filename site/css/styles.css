@@ -4,8 +4,6 @@
  * Consolidated UI Styling & Glassmorphism Core
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Space+Mono:wght@400;700&display=swap');
-
 :root {
     --accent: #00f3ff;
     --bg-ui: rgba(2, 2, 5, 0.98);
@@ -498,6 +496,37 @@ footer#status-line { font-size: 10px; opacity: 0.8; margin-top: 15px; border-top
     transition: all 0.2s ease;
 }
 
+/* Same mark as GITGALAXY.IO, one line above it */
+#blog-btn {
+    position: fixed;
+    bottom: 46px;
+    right: 25px;
+    padding: 8px 12px;
+    color: var(--accent);
+    font-family: 'Space Mono', monospace;
+    font-size: 10px;
+    text-decoration: none;
+    letter-spacing: 2px;
+    text-shadow: 0 0 5px rgba(0, 243, 255, 0.3);
+    transition: all 0.2s ease;
+    z-index: 1000;
+}
+#blog-btn:hover {
+    color: #fff;
+    text-shadow: 0 0 15px var(--accent);
+}
+
+/* Story / Management switch at the top of both sidebars */
+.mode-tabs { display: flex; flex-shrink: 0; margin: 0 0 18px 0; border: 1px solid var(--panel-border); border-radius: 4px; overflow: hidden; }
+#story-layer .mode-tabs { margin-bottom: 0; }
+.mode-tabs .mode-tab { flex: 1; width: auto; margin: 0; padding: 9px 6px; border: 0; border-radius: 0; background: transparent; color: var(--accent); font: 700 10px 'Space Mono', monospace; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; }
+.mode-tabs .mode-tab[aria-pressed="true"] { background: var(--accent); color: #000; }
+.mode-tabs .mode-tab:disabled { color: #64748b; cursor: not-allowed; }
+
+#story-notes-section summary { cursor: pointer; color: var(--accent); font: 700 11px 'Space Grotesk', sans-serif; letter-spacing: 1px; text-transform: uppercase; }
+#story-notes-section .story-notes-caveat { font-size: 12px; line-height: 1.5; color: #ffaa00; margin: 10px 0; }
+#story-notes { font: 13px/1.7 'Space Grotesk', sans-serif; color: #cbd5e1; }
+
 #about-btn:hover {
     color: #fff !important;
     text-shadow: 0 0 15px var(--accent) !important;
@@ -566,3 +595,10 @@ footer#status-line { font-size: 10px; opacity: 0.8; margin-top: 15px; border-top
     margin-right: -15px; 
     flex-grow: 1;
 }
+
+/* Site intro under the brand: real, visible text for visitors and search engines. */
+#site-intro p { font-size: 11px; line-height: 1.55; margin: 0 0 10px 0; opacity: 0.85; }
+#site-intro code { font-family: 'Space Mono', monospace; color: var(--accent); }
+#site-intro nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+#site-intro a { color: var(--accent); text-decoration: none; border-bottom: 1px solid rgba(0, 243, 255, 0.35); }
+#site-intro a:hover { border-bottom-color: var(--accent); }

@@ -63,21 +63,25 @@ runs each one*. The orchestrator's own checklist is at the end of this file.
 
 ```sh
 # 0. worktrees -- never edit the primary checkout, never measure against it (it lags main)
-cd ~/nyx_projects/gitgalaxy && git fetch -q origin
+PRIMARY=${GG_PRIMARY:-$(dirname "$(cd "$(git rev-parse --git-common-dir)" && pwd)")}   # gitgalaxy-pr-worker.md Setup 1
+LC_TAG=$(python3 $PRIMARY/tests/tools/crucible_pins.py get language)   # the pinned crucible tag
+cd $PRIMARY && git fetch -q origin
 git worktree add ../gitgalaxy-worktrees/fix-<N> -b fix/<N>-<signal>-contract origin/main
-cd ~/nyx_projects/keyword-rosetta && git fetch -q origin
+cd $PRIMARY/../keyword-rosetta && git fetch -q origin
 git worktree add ../keyword-rosetta-worktrees/rebless-<N> -b rebless/gitgalaxy-<N>-<signal> origin/main
-cd ~/nyx_projects/language-crucible && git worktree add --detach ../language-crucible-worktrees/v1.2.0 v1.2.0   # once; a CLEAN corpus
-cd ~/nyx_projects/gitgalaxy-worktrees/fix-<N>
+cd $PRIMARY/../language-crucible && git worktree add --detach ../language-crucible-worktrees/$LC_TAG $LC_TAG   # once; a CLEAN corpus
+cd $PRIMARY/../gitgalaxy-worktrees/fix-<N>
 export PYTHONPATH=$PWD GITGALAXY_PATH=$PWD                                  # shadows the .venv's editable install
-export LANGUAGE_CRUCIBLE_PATH=~/nyx_projects/language-crucible-worktrees/v1.2.0
-export KEYWORD_ROSETTA_PATH=~/nyx_projects/keyword-rosetta-worktrees/rebless-<N>
-PY=~/nyx_projects/gitgalaxy/.venv/bin/python
+export LANGUAGE_CRUCIBLE_PATH=$PRIMARY/../language-crucible-worktrees/$LC_TAG
+export KEYWORD_ROSETTA_PATH=$PRIMARY/../keyword-rosetta-worktrees/rebless-<N>
+PY=${GG_PY:-$PRIMARY/.venv/bin/python}
 ```
 
 ## Phase 0 -- read before writing (primary sources, no memory)
 
-1. `gh issue view <N>` and the last comments on the epic (#2812); claim by comment.
+1. `gh api repos/squid-protocol/gitgalaxy/issues/<N>` (`gh issue view` fails on this repo) and the last
+   comments on the epic (#2812, closed 2026-09-12: if it is still closed, use the issue's own parent or the
+   current contract roadmap, `docs/contract_roadmap.md`); claim by comment.
 2. The signal's row in `gitgalaxy/standards/signal_contracts.py` and its consumers:
    `grep -n '"<signal>"' gitgalaxy/metrics/ gitgalaxy/core/spatial_correlation.py`.
 3. **The keyword-rosetta ledger before the rules.** From the corpus worktree at main (the
@@ -142,7 +146,7 @@ Then:
 $PY tests/tools/rule_probe.py <signal> all --samples 8 --json /tmp/<signal>-after.json > /tmp/<signal>-after.txt   # background
 $PY tests/tools/rule_probe.py <signal> all --compare /tmp/<signal>-before.json /tmp/<signal>-after.json           # the table rows
 $PY -m pytest tests/extraction/languages -q -p no:cacheprovider 2>&1 | grep -E "^FAILED|passed"                  # background, ~1 min
-PATH=~/nyx_projects/gitgalaxy/.venv/bin:$PATH $PY tests/tools/rosetta_audit.py --corpus $KEYWORD_ROSETTA_PATH --allow-regressions   # background, ~3 min
+PATH=$(dirname $PY):$PATH $PY tests/tools/rosetta_audit.py --corpus $KEYWORD_ROSETTA_PATH --allow-regressions   # background, ~3 min
 ```
 
 **A registry declaration that is not a regex needs an end-to-end check before anything else
@@ -170,8 +174,8 @@ narrow. `rosetta_audit` prints `expected N, got M` per file: every line is eithe
 (cell was wrong) or a plant authored to the old rule (re-plant), and the doc says which.
 
 Screen every re-plant as a **replacement pair** against the branch rules (keyword-rosetta's
-`tools/screen_plant.py` hard-codes the primary checkout; use an inline
-`LANGUAGE_DEFINITIONS[lang]["rules"]` loop under PYTHONPATH instead) so the new plant fires
+`tools/screen_plant.py --engine <engine-worktree>`; it no longer hard-codes the primary checkout,
+keyword-rosetta#113) so the new plant fires
 nothing else that is gated -- `AtomicInteger` was carrying an unplanted `concurrency` hit, and a
 `const` decoy would have moved `immutability_locks`.
 
@@ -260,5 +264,5 @@ Corpus PR
 - [ ] commit; open corpus PR (Cross-repo note, engine-first); cross-link both PR bodies via `gh api -X PATCH`.
 
 Close
-- [ ] status comment on #2812; tick the family in the epic body checklist.
+- [ ] status comment on the tracking epic (#2812 is closed: use the issue's current parent); tick the family in its checklist.
 - [ ] if main moved under you: resolve conflicts by **re-blessing/regenerating on the merged code**, never hand-merging generated JSON; re-scope; the corpus regen must use the engine *worktree* `GITGALAXY_PATH` or it silently measures old rules.

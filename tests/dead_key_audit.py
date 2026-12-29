@@ -55,7 +55,7 @@ import ast
 import json
 import sys
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional, Set
+from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCAN_ROOTS = [REPO_ROOT / "gitgalaxy"]
@@ -69,6 +69,61 @@ BASELINE_PATH = Path(__file__).resolve().parent / "dead_key_audit_baseline.json"
 # apart from "the code changed, re-check this."
 # ==============================================================================
 ALLOWLIST = {
+    # The forge's estate dict is built by its caller (tests/tools/equivalence_forged_spring.py forge_estate, #8886), outside
+    # gitgalaxy/: the library members of a control-statement dataset, read by BatchForge for a `LIB(MEMBER)` SYSIN.
+    "control_members": "BatchForge estate key written by the caller in tests/tools/equivalence_forged_spring.py (#8886)",
+    "catalog_seeds": "BatchForge estate key written by the caller in tests/tools/equivalence_forged_spring.py (#8886)",
+    # gap-prevalence/1 summary keys written by tests/tools/gap_prevalence.py (outside gitgalaxy/) and read by
+    # gitgalaxy/tools/readiness/aggregate.py (#4727).
+    "by_era_programs": "gap-prevalence/1 key written by tests/tools/gap_prevalence.py (#4727)",
+    "gap": "gap-prevalence/1 key written by tests/tools/gap_prevalence.py (#4727)",
+    "shapes": "gap-prevalence/1 key written by tests/tools/gap_prevalence.py (#4727)",
+    "whole_now": "gap-prevalence/1 key written by tests/tools/gap_prevalence.py (#4727)",
+    # state_rehydrator reads these from a sqlite3.Row of the baseline file_data / excluded_artifacts tables: they are
+    # COLUMN names, created by the recorder's CREATE TABLE SQL (record_keeper.py), never a dict literal the walker sees (#8774).
+    "raw_state_unreferenced": "file_data column read back from a sqlite3.Row by state_rehydrator (#8774)",
+    "exclusion_reason": "excluded_artifacts column read back from a sqlite3.Row by state_rehydrator (#8774)",
+    # A scanned repo's own package.json `workspaces` field (core/package_self_reference.py, #4254): never a literal here.
+    "workspaces": "scanned repo's package.json key, read by package_self_reference.workspace_packages (#4254)",
+    # The equivalence harness (tests/tools/equivalence.py cobc_failure_report) writes it into report.json; port_runner
+    # reads it back (#8325). The producer lives outside gitgalaxy/.
+    "cobol_compile_failed": "report.json key written by tests/tools/equivalence.py, read by port_runner (#8325)",
+    # DFSORT control-statement operands (det/dfsort.py, #4268): the producer is a JCL step's SYSIN text, parsed
+    # into an operand dict, never a literal in this repo.
+    "FIELDS": "DFSORT SORT / MERGE FIELDS= operand, parsed from a step's SYSIN (#4268)",
+    "FORMAT": "DFSORT FORMAT= operand of SORT / MERGE / INCLUDE / OMIT, parsed from a step's SYSIN (#4268)",
+    # IMS MFS source-deck keyword operands (det/mfs.py _kv, #4893): parsed from FMT/DFLD and MSG/MFLD statements in
+    # an MFS deck, never written by a dict literal in this repo.
+    "ATTR": "IMS MFS MFLD ATTR= operand parsed from an MFS deck (det/mfs.py _kv, #4893)",
+    "FILL": "IMS MFS MSG / MFLD FILL= operand parsed from an MFS deck (det/mfs.py _kv, #4893)",
+    "JUST": "IMS MFS MFLD JUST= operand parsed from an MFS deck (det/mfs.py _kv, #4893)",
+    "LTH": "IMS MFS DFLD / MFLD LTH= operand parsed from an MFS deck (det/mfs.py _kv, #4893)",
+    "NXT": "IMS MFS MSG NXT= operand parsed from an MFS deck (det/mfs.py _kv, #4893)",
+    "POS": "IMS MFS DFLD POS= operand parsed from an MFS deck (det/mfs.py _kv, #4893)",
+    "SOR": "IMS MFS MSG SOR= operand parsed from an MFS deck (det/mfs.py _kv, #4893)",
+    # --copy-libraries declaration fields (core/copy_libraries.py, #4265): the producer is the user's
+    # JSON / YAML file, never a literal in this repo.
+    "libraries": "--copy-libraries declaration: library-name -> directories, read from the user's file (#4265)",
+    "syslib": "--copy-libraries declaration: per-program search orders, read from the user's file (#4265)",
+    "order": "--copy-libraries declaration: one search order's library-names, read from the user's file (#4265)",
+    # package.json fields read from a manifest on disk (core/package_self_reference.py, #3789):
+    # the producer is the npm package author, never a literal in this repo.
+    "exports": "package.json `exports` field, read from the scanned repo's manifest (#3789)",
+    "module": "package.json `module` field, read from the scanned repo's manifest (#3789)",
+    # Cargo.toml keys read from a manifest on disk (core/rust_modules.py, #4544): the producer is
+    # the crate author, never a literal in this repo.
+    "build": "Cargo.toml [package] `build` script path, read from the scanned repo's manifest (#4544)",
+    "workspace": "Cargo.toml dependency `workspace = true`, read from the scanned repo's manifest (#4544)",
+    # foundry.toml key read from a manifest on disk (core/solidity_imports.py, #10718).
+    "remappings": "foundry.toml [profile.default] `remappings`, read from the scanned repo's manifest (#10718)",
+    "inheritance_parents": "class_data DB column, copied into the restored class dict by the rehydrator's generic column loop, then folded into `inheritance` (#3786)",
+    # cobol_to_java_messaging_forge.py (#5168, X61) keys a TDQUEUE's attributes by the option words `_TD_ATTR.findall`
+    # captures from the CSD operand text, so these are written by the CSD deck, never by a literal in this repo.
+    "TYPEFILE": "CSD DEFINE TDQUEUE option parsed from the deck's operand text (messaging forge _TD_ATTR, #5168)",
+    "INDIRECTNAME": "CSD DEFINE TDQUEUE option parsed from the deck's operand text (messaging forge _TD_ATTR, #5168)",
+    "OPENTIME": "CSD DEFINE TDQUEUE option parsed from the deck's operand text (messaging forge _TD_ATTR, #5168)",
+    "DSN": "JCL DD keyword parsed from the deck's operand text (core/job_flow.py `_split`); the audit report writes its label from the AUDIT_SECTIONS table (#3383)",
+    "COUNTER": "EXEC CICS option keyword parsed from source (det/cics.py parse_exec: GET COUNTER)",
     # --- Parsed source keywords (not a producer/consumer dict contract) ---
     # cics_tasks.py (#3449) keys `opts` by the option words of the EXEC CICS
     # command it just parsed (cics_resources._options), so "CHANNEL" is written
@@ -78,7 +133,20 @@ ALLOWLIST = {
     "RESP": "EXEC CICS option keyword parsed from source (uow_handlers.py, #3453)",
     "ABCODE": "EXEC CICS option keyword parsed from source (uow_handlers.py, #3453)",
     "KEYS": "IDCAMS DEFINE parameter parsed from JCL in-stream data (file_control.py, #3455)",
+    "NSYMBOL": "CBL / PROCESS compiler option parsed from source (compiler_options.py; read by mainframe_boundary, #3816)",
+    "SORT-RETURN": "COBOL data name looked up in det/gen.py's Gen.items, which is keyed by the program's own parsed "
+    "data items: a program may declare an item named SORT-RETURN, shadowing the special register (#4268)",
     # --- Written by an external producer ---
+    # archetype_validation.json (#4100) is written by tests/tools/archetype_drift.py,
+    # outside gitgalaxy/, and read back by archetype_parity.validation_status.
+    "inherits": "archetype_validation.json level key, written by tests/tools/archetype_drift.py (#4100)",
+    "brain_fingerprints": "archetype_validation.json key, written by tests/tools/archetype_drift.py (#4100)",
+    "engine_version": "archetype_validation.json trained.* key, written by tests/tools/archetype_drift.py (#4100)",
+    # Archetype brain keys (#4111): stored in the shipped standards/archetype_brains/*.json, written by the freeze
+    # step of the train-archetypes pipeline, not by Python under gitgalaxy/.
+    "language_overrides": "repo_archetype_brain.json composition_repo key, read by archetype_classifier (#4111)",
+    "min_code_loc_share": "repo_archetype_brain.json language_overrides[] rule key, read by archetype_classifier (#4111)",
+    "noncode_archetypes": "file_archetype_brain.json composition_file key, read by archetype_parity (#4111)",
     # The AI agent a Java service ticket goes to returns {"diagnosis", "java_code"}
     # (cobol_to_java_agent_forge's system prompt); the guardrail (#3652) reads it.
     "java_code": "AI agent ticket result, written by the agent (cobol_to_java_guardrail.py, #3652)",
@@ -103,6 +171,33 @@ ALLOWLIST = {
     "PCBNAME": "IMS PSBGEN / DBDGEN macro operand parsed from source (ims_gen.py, #3477)",
     "PROCOPT": "IMS PSBGEN / DBDGEN macro operand parsed from source (ims_gen.py, #3477)",
     "PSBNAME": "IMS PSBGEN / DBDGEN macro operand parsed from source (ims_gen.py, #3477)",
+    # --- COBOL-to-Java det port: keys written dynamically (cobol_to_java/det/) ---
+    # cics.parse_exec builds its `opts` dict from the option names it parses out of
+    # the EXEC CICS source text, so these are never written as literals.
+    "LENGTH": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "RIDFLD": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "MAP": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "MAPSET": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "DATASET": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "FILE": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "ABSTIME": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "COMMAREA": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "CURSOR": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "DATESEP": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "TIMESEP": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "QUEUE": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "QNAME": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "ITEM": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "NUMITEMS": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    "NOT-OVERFLOW": "COBOL phrase name written dynamically from stmt.PHRASES mapping values (det/stmt.py)",
+    "RESP2": "EXEC CICS option name parsed from source (det/cics.py parse_exec builds opts keys dynamically)",
+    # stmt.PHRASES maps source phrase text to these names; they become dict keys at runtime.
+    "NOT-SIZE-ERROR": "COBOL phrase name written dynamically from the stmt.PHRASES mapping values (det/stmt.py)",
+    "SIZE-ERROR": "COBOL phrase name written dynamically from the stmt.PHRASES mapping values (det/stmt.py)",
+    "AT-END": "COBOL phrase name written dynamically from the stmt.PHRASES mapping values (det/stmt.py)",
+    "INVALID-KEY": "COBOL phrase name written dynamically from the stmt.PHRASES mapping values (det/stmt.py)",
+    "NOT-AT-END": "COBOL phrase name written dynamically from the stmt.PHRASES mapping values (det/stmt.py)",
+    "NOT-INVALID-KEY": "COBOL phrase name written dynamically from the stmt.PHRASES mapping values (det/stmt.py)",
     # --- External package manifests (package.json / composer.json / lockfiles) ---
     # manifest_parser.py and guidestar_lens.py json.load() a THIRD-PARTY file;
     # these keys are that file format's schema, not a dict this repo produces.
@@ -160,6 +255,10 @@ ALLOWLIST = {
     "galaxyscope": "top-level section name in a user's .galaxyscope.yml project config file",
     "GITGALAXY_LICENSE_KEY": "environment variable (os.environ.get), not a repo-produced dict",
     "GITGALAXY_DISABLE_GIT_HISTORY": "environment variable (os.environ.get), not a repo-produced dict (#2976)",
+    "GITGALAXY_FILE_COST_OUT": "environment variable (os.environ.get) set by tests/tools/scan_cost_gate.py, not a repo-produced dict (#11022)",
+    "GITGALAXY_FILE_FUSE_S": "environment variable (os.environ.get) set by the person scanning, not a repo-produced dict (#12359)",
+    "GITGALAXY_ASSESS_OFFLINE": "environment variable (os.environ.get) set by the assess subprocess env in tools/readiness/offline.py, not a repo-produced dict (#5235)",
+    "GITGALAXY_DET_PROTO": "environment variable (os.environ.get): the det translator's opt-in prototype stages (det/program.proto), set by the person running det_port.py / java_spot.py, not a repo-produced dict (#10822)",
     "GALAXYSCOPE_MAX_WORKERS": "environment variable (os.environ.get), not a repo-produced dict (#2988)",
     "vulnerability_density_min": "optional risk_tuning YAML key (signal_processor.py risk-equation-style tuning)",
     "asymptotic_dampener": "optional risk_tuning YAML key (signal_processor.py)",
@@ -177,6 +276,8 @@ ALLOWLIST = {
     # there), not in a Python dict literal this walker can see.
     "author": "SQLite column, schema confirmed in record_keeper.py (state_rehydrator.py)",
     "file_path": "SQLite column, schema confirmed in record_keeper.py (state_rehydrator.py)",
+    "structural_mass": "SQLite column, schema confirmed in record_keeper.py (state_rehydrator.py); #8430 removed the ML feature dict that used to spell it",
+    "silo_risk": "SQLite column, schema confirmed in record_keeper.py (state_rehydrator.py); #8430 removed the ML feature dict that used to spell it",
     "src/hacked.py": "test fixture value inside state_rehydrator.py's own embedded test, not a real key",
     # --- Dynamically-keyed dicts (walker can't trace the indirection) ---
     # audit_recorder.py builds a dict keyed by each entry's own "label" value
@@ -196,8 +297,15 @@ ALLOWLIST = {
     "obscured": "written via the bridge/signal_key indirection in _get_locational_multipliers (signal_processor.py)",
     "secrets": "written via the bridge/signal_key indirection in _get_locational_multipliers (signal_processor.py)",
     "spec": "written via the bridge/signal_key indirection in _get_locational_multipliers (signal_processor.py)",
+    # java_target.target_as_dict writes each config section as dict(vars(<its dataclass>)), so the
+    # Culture field decimal_point is a real key of the port ticket's target["culture"].
+    "decimal_point": "Culture dataclass field, written by target_as_dict's vars() (port tickets, #3984)",
+    "key_collation": "Culture dataclass field, written by target_as_dict's vars() (port tickets, #3986)",
+    "code_page": "Data dataclass field, written by target_as_dict's vars() (port tickets, #3985)",
+    "bidi_layout": "Data dataclass field, written by target_as_dict's vars() (port tickets, #3987)",
+    "record_charset": "Data dataclass field, written by target_as_dict's vars() (port tickets, #3987)",
     # --- External user-provided data ---
-    "known_programs": "user-provided IR JSON field, documented as external input (terabyte_log_scanner.py)",
+    "known_programs": "user-provided IR JSON field, documented as external input (log_scanner.py)",
     # --- Regex named-capture-group access, not dict keys ---
     # detector.py's _apply_literal_shield/_slice_by_terminator (#1184) read
     # m.group("comment")/m.groupdict().get("comment") -- a re.Match named
@@ -235,6 +343,7 @@ ALLOWLIST = {
     # chat response and the equivalence harness's report.json (tests/tools/equivalence.py).
     "choices": "OpenAI-compatible chat completion response field, written by the model server (port_runner.py, #3753)",
     "equal": "equivalence report.json per-output count, written by tests/tools/equivalence.py (port_runner.py, #3753)",
+    "feedback": "proof report.json first divergences, written by tests/tools/cics_crucible.py (port_runner.py run --feedback, #3989)",
     # #3356: the same tokenizer's attributes that _csd_resources lifts into
     # csd_resource_data's join columns.
     **{
@@ -252,6 +361,59 @@ ALLOWLIST = {
             "TYPE",
         )
     },
+    # #5120: cics_macro_tables reads the operand keywords of an assembler macro statement
+    # through ims_gen._operands, which keys its dict by the keyword it parsed from the source
+    # text (`keyed[k.strip().upper()] = v`) -- a dynamic write, never a literal the walker traces.
+    **{
+        k: "CICS macro operand keyword, written via ims_gen._operands' dynamic keying (cics_macro_tables.py, #5120)"
+        for k in (
+            "ABCODE",
+            "ACCMETH",
+            "DATAID",
+            "DESTID",
+            "DSCNAME",
+            "DTB",
+            "ID",
+            "INDDEST",
+            "INDEST",
+            "JFILEID",
+            "KEYLEN",
+            "LRECL",
+            "PGMLANG",
+            "PGMSTAT",
+            "PLANI",
+            "PLNEXIT",
+            "PLNPGME",
+            "PLNPGMI",
+            "RDONAME",
+            "RECFORM",
+            "RECOVER",
+            "RECSIZE",
+            "RES",
+            "RMTNAME",
+            "SIGNID",
+            "SUBID",
+            "SUFFIX",
+            "SYSIDNT",
+            "THRDA",
+            "THRDMAX",
+            "THRDS",
+            "TRIGLEV",
+            "TRMIDNT",
+            "TRNPRTY",
+            "TWAIT",
+            "TXID",
+            "USAGE",
+        )
+    },
+    # --- Generated code-page tables (#3816 part 3a) ---
+    # ebcdic_dbcs.py reads gitgalaxy/core/ebcdic_dbcs/*.json, which tests/tools/gen_ebcdic_dbcs.py
+    # writes from the JDK -- the writer lives outside gitgalaxy/, where the walker does not look.
+    "sbcs": "EBCDIC DBCS table key (JSON-written by tests/tools/gen_ebcdic_dbcs.py)",
+    "dbcs": "EBCDIC DBCS table key (JSON-written by tests/tools/gen_ebcdic_dbcs.py)",
+    "encode_overrides": "EBCDIC DBCS table key (JSON-written by tests/tools/gen_ebcdic_dbcs.py)",
+    # Assembler DCB operand: written by the `{key: keys[key] for key in _ASM_DCB_KEYS}` comprehension (#11688).
+    "macrf": "DCB keyword copied from the source by det/contract.py _asm_dcbs, a comprehension the walker cannot see",
 }
 
 
@@ -260,13 +422,13 @@ class KeyUsage(NamedTuple):
     line: int
 
 
-def _string_const(node: Optional[ast.expr]) -> Optional[str]:
+def _string_const(node: ast.expr | None) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     return None
 
 
-def _fstring_prefix(node: Optional[ast.expr]) -> Optional[str]:
+def _fstring_prefix(node: ast.expr | None) -> str | None:
     """
     For an f-string key like f"sec_{sec_key}", returns the leading literal
     text ("sec_") a write to that templated key would always start with.
@@ -292,9 +454,9 @@ class KeyVisitor(ast.NodeVisitor):
 
     def __init__(self, filename: str):
         self.filename = filename
-        self.reads: Dict[str, List[KeyUsage]] = {}
-        self.writes: Set[str] = set()
-        self.prefix_writes: Set[str] = set()
+        self.reads: dict[str, list[KeyUsage]] = {}
+        self.writes: set[str] = set()
+        self.prefix_writes: set[str] = set()
 
     def _record_read(self, key: str, node: ast.AST) -> None:
         self.reads.setdefault(key, []).append(KeyUsage(self.filename, node.lineno))
@@ -354,7 +516,7 @@ class KeyVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def iter_python_files(roots: List[Path]):
+def iter_python_files(roots: list[Path]):
     for root in roots:
         for path in sorted(root.rglob("*.py")):
             if "__pycache__" in path.parts:
@@ -363,9 +525,9 @@ def iter_python_files(roots: List[Path]):
 
 
 def scan() -> tuple:
-    all_reads: Dict[str, List[KeyUsage]] = {}
-    all_writes: Set[str] = set()
-    all_prefix_writes: Set[str] = set()
+    all_reads: dict[str, list[KeyUsage]] = {}
+    all_writes: set[str] = set()
+    all_prefix_writes: set[str] = set()
 
     for path in iter_python_files(SCAN_ROOTS):
         try:
@@ -391,7 +553,7 @@ def scan() -> tuple:
     return all_reads, all_writes, all_prefix_writes
 
 
-def find_dead_keys() -> Dict[str, List[KeyUsage]]:
+def find_dead_keys() -> dict[str, list[KeyUsage]]:
     reads, writes, prefix_writes = scan()
     dead = {}
     for key, usages in reads.items():
@@ -405,7 +567,7 @@ def find_dead_keys() -> Dict[str, List[KeyUsage]]:
     return dead
 
 
-def load_baseline() -> Dict[str, str]:
+def load_baseline() -> dict[str, str]:
     """Returns {key: reason} for every already-known, not-yet-fixed lead."""
     if not BASELINE_PATH.exists():
         return {}
@@ -413,7 +575,7 @@ def load_baseline() -> Dict[str, str]:
         return json.load(f)
 
 
-def _print_dead_keys(dead: Dict[str, List[KeyUsage]]) -> None:
+def _print_dead_keys(dead: dict[str, list[KeyUsage]]) -> None:
     for key in sorted(dead, key=lambda k: (-len(dead[k]), k)):
         usages = dead[key]
         print(f'  "{key}"  ({len(usages)} read site(s))')

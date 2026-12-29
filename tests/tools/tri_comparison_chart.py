@@ -137,6 +137,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import textwrap
 from collections import Counter
 from pathlib import Path
 
@@ -193,6 +194,7 @@ _GG_ONLY_LANGS = (
     "agc_assembly",
     "assembly",
     "bms",
+    "clist",
     "cobol",
     "csd",
     "db2_sql",
@@ -419,6 +421,37 @@ def run_pipeline(languages: list[str], verbose: bool = True) -> dict[str, Langua
     return out
 
 
+def _tool_versions() -> str:
+    """The exact readers this chart compares, for its header (counsel 2026-10-20: every comparison
+    names the tested versions and corpus, so a cell reads as a measurement of these tools on this
+    corpus, never as a general claim about a tool). Missing tools read "not installed"."""
+    import shutil
+    import subprocess
+    from importlib import metadata
+
+    try:
+        pack = metadata.version("tree-sitter-language-pack")
+    except metadata.PackageNotFoundError:
+        pack = "not installed"
+    ctags = "not installed"
+    ctags_bin = shutil.which("ctags")
+    if ctags_bin:
+        try:
+            out = subprocess.run([ctags_bin, "--version"], capture_output=True, text=True, timeout=10).stdout  # noqa: S603 -- fixed argv
+            ctags = (out.splitlines() or ["unknown"])[0].split(",")[0].strip() or "unknown"
+        except (OSError, subprocess.SubprocessError):
+            ctags = "unknown"
+    crucible = "unknown"
+    pins = Path(__file__).resolve().parents[1] / "crucible_pins.toml"
+    try:
+        import tomllib
+
+        crucible = tomllib.loads(pins.read_text(encoding="utf-8"))["language"]["ref"]
+    except (OSError, KeyError, ValueError):
+        pass
+    return f"tree-sitter-language-pack {pack} &#183; {ctags} &#183; language-crucible {crucible}"
+
+
 def _disputed(lang: str, symbol_type: str, ledger_metric: str) -> bool:
     return ledger_mod.has_open_question(lang, symbol_type, ledger_metric, path=ledger_mod.LEDGER_PATH)
 
@@ -582,20 +615,24 @@ def _ledger_credited_lone_claimant_winner(
 
 
 _CHART_STYLE = """<style>
-  .surface { fill: #fcfcfb; }
-  .title { font-size: 15px; font-weight: 600; fill: #0b0b0b; }
-  .subtitle { font-size: 11px; fill: #52514e; }
-  .scope-note { font-size: 10px; fill: #706f6a; }
-  .panel-title { font-size: 10.5px; font-weight: 600; fill: #0b0b0b; text-anchor: middle; }
-  .summary-title { font-size: 10.5px; font-weight: 600; fill: #0b0b0b; text-anchor: start; }
-  .lang-label { font-size: 13px; font-weight: 700; fill: #0b0b0b; }
+  .surface { fill: #0f1117; }  /* house style: dark, matching the README films (owner 2026-11-08) */
+  .title { font-size: 15px; font-weight: 600; fill: #f0efec; }
+  .subtitle { font-size: 11px; fill: #c3c2b7; }
+  .scope-note { font-size: 10px; fill: #8f8e86; }
+  .panel-title { font-size: 10.5px; font-weight: 600; fill: #f0efec; text-anchor: middle; }
+  .summary-title { font-size: 10.5px; font-weight: 600; fill: #f0efec; text-anchor: start; }
+  .lang-label { font-size: 13px; font-weight: 700; fill: #f0efec; }
   .bar-value-label { font-size: 8px; fill: #ffffff; text-anchor: middle; font-weight: 600; }
-  .legend-label { font-size: 10px; fill: #0b0b0b; }
-  .stripe { fill: #f0efec; }
-  .awaiting { font-size: 9.5px; fill: #9a9a95; font-style: italic; }
-  .bar-track { fill: #eeede9; }
+  .legend-label { font-size: 10px; fill: #f0efec; }
+  .stripe { fill: #171a22; }
+  .awaiting { font-size: 9.5px; fill: #77766f; font-style: italic; }
+  .bar-track { fill: #22252e; }
   .badge-label { font-size: 8.5px; font-weight: 700; fill: #ffffff; text-anchor: middle; }
 </style>"""
+
+
+# Characters of 10 px note text that fit the chart's width; a longer line runs off the right edge.
+NOTE_WRAP_CHARS = 145
 
 
 def render_chart(data_by_lang: dict[str, LanguageChartData]) -> str:
@@ -679,6 +716,25 @@ def render_chart(data_by_lang: dict[str, LanguageChartData]) -> str:
                 tally[result] += 1
     total_votes = sum(tally.values())
 
+    # The caveats are wrapped to the chart's width: one <text> per line, and everything below moves down with them.
+    markers = "; ".join(f"{_ARGS_GRANULARITY_MARKER[k]} = {v}" for k, v in _ARGS_GRANULARITY_LEGEND.items())
+    notes = [
+        "No tool is ground truth. Found-count panels are unranked raw counts (no badge) -- a shared "
+        + '"how many are real" denominator turned out as corruptible as any one tool\'s own noise. '
+        + "Precision is each tool's own claims vs. what another tool corroborated.",
+        "Bar groups vary 1-3 by language's tool coverage -- order is always GitGalaxy, tree-sitter, ctags. "
+        + "css/html class panels are out of scope by design (selectors, not OOP classes).",
+        "`*` marks EVERY tool's label in a cell with any unvalidated disagreement, not just GitGalaxy's -- not a "
+        + "verdict either way. Badge = the tool that scored strictly highest on a RANKED, UN-disputed panel (blank on "
+        + "a tie, a disputed cell, or a found-count panel).",
+        "See docs/self_scan/how_to_investigate_a_discrepancy.md for what `*` is asking for. Every number describes "
+        + "these tool versions on this pinned corpus only, not the tools in general.",
+        f"Args Found markers -- {markers}",
+    ]
+    note_lines = [line for note in notes for line in textwrap.wrap(note, NOTE_WRAP_CHARS)]
+    note_shift = 12 * (len(note_lines) - 4)  # the layout below was set for four lines
+    top_margin += note_shift
+
     summary_h = 76
     height = top_margin + header_h + n * row_h + bottom_margin + summary_h
     rows_top = top_margin + header_h
@@ -691,24 +747,14 @@ def render_chart(data_by_lang: dict[str, LanguageChartData]) -> str:
         f'<text class="title" x="{left_margin}" y="20">GitGalaxy Structural Extraction: Tri-Comparison '
         + f"vs. Tree-sitter and ctags</text>",
         f'<text class="subtitle" x="{left_margin}" y="36">{datetime.now(timezone.utc).strftime("%Y-%m-%d")} '
-        + f"&#183; source: tests/tools/tri_comparison_chart.py &#183; "
-        + f"ledger: docs/self_scan/tri_comparison_ledger.json</text>",
-        f'<text class="scope-note" x="{left_margin}" y="52">No tool is ground truth. Found-count panels '
-        + f'are unranked raw counts (no badge) -- a shared "how many are real" denominator turned out '
-        + f"as corruptible as any one tool's own noise. Precision is each tool's own claims vs. what "
-        + f"another tool corroborated.</text>",
-        f'<text class="scope-note" x="{left_margin}" y="64">Bar groups vary 1-3 by language\'s tool coverage '
-        + f"-- order is always GitGalaxy, tree-sitter, ctags. css/html class panels are out of "
-        + f"scope by design (selectors, not OOP classes).</text>",
-        f'<text class="scope-note" x="{left_margin}" y="76">`*` marks EVERY tool\'s label in a cell with '
-        + f"any unvalidated disagreement, not just GitGalaxy's -- not a verdict either way. Badge = "
-        + f"the tool that scored strictly highest on a RANKED, UN-disputed panel (blank on a tie, a "
-        + f"disputed cell, or a found-count panel).</text>",
-        f'<text class="scope-note" x="{left_margin}" y="88">See docs/self_scan/how_to_investigate_a_discrepancy.md '
-        + f"for what `*` is asking for.</text>",
+        + f"&#183; {_tool_versions()} &#183; source: tests/tools/tri_comparison_chart.py</text>",
+        *(
+            f'<text class="scope-note" x="{left_margin}" y="{52 + 12 * i}">{line}</text>'
+            for i, line in enumerate(note_lines)
+        ),
     ]
 
-    legend_y = 108
+    legend_y = 108 + note_shift
     lx = left_margin
     for tool in ALL_TOOLS:
         parts.append(f'<rect x="{lx}" y="{legend_y - 8}" width="14" height="8" rx="2" fill="{_COLOR_TOOL[tool]}"/>')
@@ -718,11 +764,6 @@ def render_chart(data_by_lang: dict[str, LanguageChartData]) -> str:
     parts.append(
         f'<text class="legend-label" x="{left_margin}" y="{legend_y + 14}">** = validated by human/LLM '
         + "inspection in lieu of another function-finding tool</text>"
-    )
-    parts.append(
-        f'<text class="legend-label" x="{left_margin}" y="{legend_y + 28}">Args Found markers -- '
-        + " &#183; ".join(f"{_ARGS_GRANULARITY_MARKER[k]} = {v}" for k, v in _ARGS_GRANULARITY_LEGEND.items())
-        + "</text>"
     )
 
     for i, (_, _, _, title, _, _) in enumerate(panels):
@@ -887,7 +928,7 @@ def render_chart(data_by_lang: dict[str, LanguageChartData]) -> str:
 
     summary_top = rows_top + n * row_h + 20
     parts.append(
-        f'<line x1="{left_margin}" y1="{summary_top - 10}" x2="{width - right_margin}" y2="{summary_top - 10}" stroke="#dedcd6" stroke-width="1"/>'
+        f'<line x1="{left_margin}" y1="{summary_top - 10}" x2="{width - right_margin}" y2="{summary_top - 10}" stroke="#3c3d46" stroke-width="1"/>'
     )
     parts.append(
         f'<text class="summary-title" x="{left_margin}" y="{summary_top + 4}">'
@@ -907,7 +948,7 @@ def render_chart(data_by_lang: dict[str, LanguageChartData]) -> str:
         sx += 20 + 6.2 * len(stat_text) + 24
     tie_count = tally.get("tie", 0)
     tie_pct = 100.0 * tie_count / total_votes if total_votes else 0.0
-    parts.append(f'<circle cx="{sx + 7}" cy="{stat_y - 4}" r="7" fill="#9a9a95"/>')
+    parts.append(f'<circle cx="{sx + 7}" cy="{stat_y - 4}" r="7" fill="#77766f"/>')
     parts.append(f'<text class="legend-label" x="{sx + 20}" y="{stat_y}">Ties: {tie_count} ({tie_pct:.0f}%)</text>')
 
     footer_y = summary_top + 46

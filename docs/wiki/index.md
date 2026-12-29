@@ -1,3 +1,7 @@
+---
+description: "Open-source engine that maps the structure, dependencies and risk of any repository in 50+ languages without compiling it, plus COBOL-to-Java tools."
+title: "Code Structure Analysis for 50+ Languages, No Build"
+---
 # 🌌 GitGalaxy Documentation
 
 **Code is art. Logic is art. Systems engineering is art.**
@@ -17,7 +21,7 @@ If you are looking to secure supply chains, audit AI agents, and generate compli
 * 📜 [The SHBOM Standard (Structural Health Bill of Materials)](01-07-the-shbom-standard.md)
 * 🤖 [Autonomous AI Guardrails (Dev Agent Firewall)](01-08-autonomous-ai-guardrails.md)
 * ⏱️ [The Continuous Delta Paradigm (CI/CD Integration)](01-09-the-continuous-delta-paradigm.md)
-* 🗄️ [Cookbook: Enforce a Zero-Trust Supply Chain Firewall](cookbook/enforce-supply-chain-firewall.md)
+* 🗄️ [Cookbook: Enforce a Import Policy Gate](cookbook/enforce-import-policy-gate.md)
 
 ### 🏦 For Legacy Modernization Teams
 If you are tasked with breaking apart 40-year-old IBM monoliths without using an emulator:
@@ -31,7 +35,7 @@ If you want to understand the mathematics driving the engine and the empirical p
 * ⚖️ [Claim 10: The Heuristic vs. AST Paradigm](03-10-claim-10-ast-vs-heuristic-parsing.md)
 * 🔎 [Claim 11: Multi-Signal Language Detection (Inference With Provenance)](03-11-claim-11-multi-signal-detection.md)
 * 🛡️ [Claim 8: Empirical Validation of AST-Free Parsing (The Gauntlets)](03-08-claim-8-empirical-validation-of-ast-free-parsing.md)
-* 📐 [The 13-Point Structural Surface Profile](08-01-methodology.md) — formerly "Risk Exposure"; see [the vector reference & validation record](../vectors.md) for why the `risk_` framing was retired
+* 📐 [The 13-Point Structural Surface Profile](08-01-methodology.md) — formerly "Risk Exposure"; see [the vector reference & validation record](https://github.com/squid-protocol/gitgalaxy/blob/main/docs/vectors.md) for why the `risk_` framing was retired
 
 ---
 
@@ -43,11 +47,11 @@ A hyper-scale, language-agnostic static analysis CLI. Bypassing traditional ASTs
 ### 2. The Spokes: Enterprise Operations
 The core engine powers a massive ecosystem of specialized tools:
 * **Legacy Modernization:** Automated pipelines to map, slice, and refactor legacy COBOL into modern Java microservices.
-* **Security & Auditing:** Zero-trust firewalls that verify physical dependencies, hunt Shadow APIs, and perform Binary X-Rays.
-* **AI Governance:** Threat sensors designed to hunt RCE Funnels, God-Mode Agents, and Context Window Shredders.
+* **Security & Auditing:** a secrets scanner (Vault Sentinel), an SBOM recorder that samples installed packages for anomalies, a Shadow API mapper that compares source routes with the OpenAPI spec, Binary X-Ray, and a dependency firewall. These are tested on planted inputs; none has a measured real-world recall. The firewall gates imports (blacklist or strict allowlist) and `secrets_risk` when it runs inside a `gitgalaxy scan` run; the standalone CLI applies the same gates to the audit JSON of a scan and exits 1 on a counted threat, and [#8432](https://github.com/squid-protocol/gitgalaxy/issues/8432) tracks its enforcement gaps.
+* **AI Governance:** heuristics that flag an agent framework import alongside disk or network I/O and few safety checks (over-permissioned agents), and files whose token mass exceeds 8,000 (too large for an agent's context). No classifier or data-flow analysis is involved.
 
 ### 3. The Presentation: The Observatory
-Drop your `_galaxy.json` into the free viewer at [GitGalaxy.io](https://gitgalaxy.io) or use the repo's `airgap_observatory`, a standalone WebGPU visualizer. Both visualizers read the JSON contract and render the entire codebase as a procedural 3D galaxy where files are stars, allowing humans to visually map scale and risk exposure instantly.
+Drop your `_galaxy_gpu.json` into the free viewer at [GitGalaxy.io](https://gitgalaxy.io) or use the repo's `airgap_observatory`, a standalone WebGPU visualizer. Both visualizers read the JSON contract and render the entire codebase as a procedural 3D galaxy where files are stars, allowing humans to visually map scale and risk exposure instantly.
 
 ---
 
@@ -102,12 +106,15 @@ This is a curated subset for first-time visitors, not the complete page list -- 
 * [05-09: ETL Unpacker](05-09-etl-unpacker.md)
 * [05-10: Graveyard Reaper (Dead Code Math)](05-10-graveyard-reaper.md)
 * [05-11: JCL Meta Auditor](05-11-jcl-meta-auditor.md)
-* [05-12: Zero-Trust JCL Forge](05-12-zero-trust-jcl-forge.md)
+* [05-12: Verified JCL Forge](05-12-zero-trust-jcl-forge.md)
 * [05-13: Lexical Patcher](05-13-lexical-patcher.md)
 * [05-14: Microservice Slicer](05-14-microservice-slicer.md)
 * [05-15: Cloud Schema Forge](05-15-cloud-schema-forge.md)
 * [05-16: Anomaly Agent Task Forge](05-16-anomaly-agent-task-forge.md)
 * [05-17: System Limits Reporter](05-17-system-limits-reporter.md)
+* [05-18: COBOL ↔ Java Scan Parity](05-18-cobol-java-scan-parity.md)
+* [05-19: Ported COBOL-to-Java Programs and Their Evidence](05-19-proven-cobol-to-java-ports.md)
+* [05-20: The Equivalence Harness](05-20-equivalence-harness.md)
 
 ### Mathematical Physics (3D Geometry)
 * [07-01: Code Complexity](07-01-code-complexity.md)
@@ -124,7 +131,7 @@ This is a curated subset for first-time visitors, not the complete page list -- 
 * [07-12: Miscellaneous Equations](07-12-misc-equations.md)
 
 ### Mathematical Physics (Structural Surface Profile)
-*Formerly "Risk Exposures." These 13 per-file vectors measure structural **surface area and activity**, not defect probability — the temporal-crucible validation ([#2982](https://github.com/squid-protocol/gitgalaxy/issues/2982)) found they do not predict defects, so the `risk_` framing was retired ([#2991](https://github.com/squid-protocol/gitgalaxy/issues/2991)). Full reference and evidence: [vectors.md](../vectors.md).*
+*Formerly "Risk Exposures." These 13 per-file vectors measure structural **surface area and activity**, not defect probability — the temporal-crucible validation ([#2982](https://github.com/squid-protocol/gitgalaxy/issues/2982)) found they do not predict defects, so the `risk_` framing was retired ([#2991](https://github.com/squid-protocol/gitgalaxy/issues/2991)). Full reference and evidence: [vectors.md](https://github.com/squid-protocol/gitgalaxy/blob/main/docs/vectors.md).*
 * [08-01: Methodology](08-01-methodology.md)
 * [08-02: Sub Equations](08-02-sub-equations.md)
 * [08-03: Transforming Regex Counts](08-03-transforming-regex-counts.md)
@@ -146,6 +153,27 @@ This is a curated subset for first-time visitors, not the complete page list -- 
 * [08-21: Injection Surface Exposure](08-21-injection-surface-exposure.md)
 * [08-22: Memory Corruption Exposure](08-22-memory-corruption-exposure.md)
 * [08-23: Hardcoded Secrets Exposure](08-23-hardcoded-secrets-exposure.md)
+* [08-24: Reach Sensor](08-24-reach-sensor.md)
+* [08-25: Library Surface](08-25-library-surface.md)
+* [08-26: Change Report](08-26-change-report.md)
+* [08-27: Activity Sensor](08-27-activity-sensor.md)
+* [08-28: Blast Radius of a Change](08-28-blast-radius.md)
+* [08-29: Repair Radius](08-29-repair-radius.md)
+* [08-30: Call Neighbourhood](08-30-call-neighbourhood.md)
+* [08-31: Evolution Report](08-31-evolution-report.md)
+* [08-32: Evolution Report — Where the Work Goes](08-32-evolution-work.md)
+* [08-33: Evolution Report — Sweeps](08-33-evolution-sweeps.md)
+* [08-34: Evolution Report — Repairs](08-34-evolution-repairs.md)
+* [08-35: Evolution Report — Repeat Spots](08-35-evolution-repeat-spots.md)
+* [08-36: Evolution Report — Which Changes Get Repaired](08-36-evolution-which-changes.md)
+* [08-37: Evolution Report — How Far to Trust It](08-37-evolution-label-quality.md)
+* [08-38: Evolution Report — Growth](08-38-evolution-growth.md)
+* [08-39: Evolution Report — Function Lifetimes](08-39-evolution-lifetimes.md)
+* [08-40: Evolution Report — Comments](08-40-evolution-comments.md)
+* [08-41: Evolution Report — Kinds of Functions](08-41-evolution-function-types.md)
+* [08-42: Evolution Report — Self-Check](08-42-evolution-self-check.md)
+* [08-43: Evolution Report — Where It Stands Now](08-43-evolution-stands-now.md)
+* [08-44: Evolution Report — Pace-of-Growth Stage Label](08-44-evolution-stage.md)
 
 ### 🗄️ The Cookbook (Applied Use Cases)
 * [Audit Local AI Models](cookbook/audit-local-ai-models.md)
@@ -154,9 +182,9 @@ This is a curated subset for first-time visitors, not the complete page list -- 
 * [Deploy Vault Sentinel](cookbook/deploy-vault-sentinel.md)
 * [Detect Architectural Drift](cookbook/detect-architectural-drift.md)
 * [Detect Binary Anomalies](cookbook/detect-binary-anomalies.md)
-* [Enforce Supply Chain Firewall](cookbook/enforce-supply-chain-firewall.md)
+* [Enforce Import Policy Gate](cookbook/enforce-import-policy-gate.md)
 * [Generate LLM Architecture Briefs](cookbook/generate-llm-architecture-briefs.md)
-* [Generate Zero-Trust SBOM](cookbook/generate-zero-trust-sbom.md)
+* [Generate a Verified SBOM](cookbook/generate-zero-trust-sbom.md)
 * [Hunt PII Leaks](cookbook/hunt-pii-leaks.md)
 * [Hunt Shadow APIs](cookbook/hunt-shadow-apis.md)
 * [Prevent Agentic RCE](cookbook/prevent-agentic-rce.md)
@@ -171,9 +199,15 @@ This is a curated subset for first-time visitors, not the complete page list -- 
 * [Creating Schema from COBOL Files](cookbook/creating-schema-from-cobol-files.md)
 * [Identifying Dead Code in COBOL](cookbook/identifying-dead-code-in-cobol.md)
 * [Prove Dead Code Logs](cookbook/prove-dead-code-logs.md)
+* [COBOL Equivalence Testing](cookbook/cobol-equivalence-testing.md)
 * [Unpacking ETL from CBL Files](cookbook/unpacking-etl-from-cbl-files.md)
 * [COBOL to Java: Automated Spring Boot Build System](cookbook/cobol-to-java-automated-spring-boot-build-system.md)
 * [COBOL to Java: Mainframe Data Serialization Forge](cookbook/cobol-to-java-mainframe-data-serialization-forge.md)
+* [COBOL COMP-3 to Java BigDecimal](cookbook/cobol-comp-3-to-java-bigdecimal.md)
+* [COBOL REDEFINES to Java](cookbook/cobol-redefines-to-java.md)
+* [EBCDIC to Java: Picking the Right Code Page](cookbook/ebcdic-code-page-in-java.md)
+* [CICS COMMAREA to Java](cookbook/cics-commarea-to-java.md)
+* [CICS BMS Map to Java](cookbook/cics-bms-map-to-java.md)
 * [COBOL to Java: REST API Generation](cookbook/cobol-to-java-REST-API-generation.md)
 * [COBOL to Java: Spring Boot Entity Forge](cookbook/cobol-to-java-spring-boot-entity-forge.md)
 * [COBOL to Java: Spring Boot Service Forge](cookbook/cobol-to-java-spring-boot-service-forge.md)
@@ -190,23 +224,24 @@ pip install gitgalaxy
 **2. Scan a Repository**
 Point the GalaxyScope at any local repository or ZIP archive. The engine runs entirely on your local machine—zero data is transmitted.
 ```bash
-galaxyscope /path/to/your/local/repo
+gitgalaxy scan /path/to/your/local/repo
 ```
 
 **3. View the Galaxy**
-GitGalaxy offers two ways to visualize your 3D architecture, both built on a strict Zero-Trust Privacy Model where your code never leaves your machine.
-* **The Web Viewer (Frictionless):** Drag and drop your generated `_galaxy.json` file directly into [GitGalaxy.io](https://gitgalaxy.io). All rendering and scanning happens entirely in your browser's local memory.
+GitGalaxy offers two ways to visualize your 3D architecture. Both read the `_galaxy_gpu.json` file the scan wrote; neither needs your source code.
+* **The Web Viewer (Frictionless):** Drag and drop your generated `_galaxy_gpu.json` file directly into [GitGalaxy.io](https://gitgalaxy.io). All rendering and scanning happens entirely in your browser's local memory.
 * **The Local Server (Enterprise & Offline):** For teams operating under strict compliance rules, GitGalaxy includes a 100% static, zero-telemetry local viewer called the Airgap Observatory.
 
 ---
 
-## 🔒 Zero-Trust Architecture
+## 🔒 Privacy and Local Processing
 
-Whether you are running the command-line engine or the WebGL visualizer, GitGalaxy operates on a strict Zero-Trust Privacy Model: **Your code never leaves your computer.**
+The scanner (`gitgalaxy scan`) and the analysis tools run locally and make no network calls: **a scan does not send your code anywhere.**
 
-* **No Data Transmission:** Source code is never transmitted to any API, cloud database, or third-party LLM service.
-* **Air-Gap Ready:** The entire suite of tools is designed to run in highly secure, internet-disconnected environments.
-* **Ephemeral Memory Processing:** Repositories are unpacked into a volatile memory buffer and are automatically purged when the operation completes.
+* **No data transmission from the scanner:** a scan does not send source code to any API, cloud database or LLM service.
+* **One opt-in exception:** the COBOL-to-Java port runner (`gitgalaxy/tools/cobol_to_java/port_runner.py`) sends prompts built from your source to the model endpoint you choose with `--backend openai` (any OpenAI-compatible URL) or `--backend anthropic`, and `--backend command` hands them to a command you supply, which may call a model. It only does so when you run it with one of those backends; its `det` backend is deterministic and makes no network call.
+* **Air-gap use:** the scanner and the other tools run without network access; the port runner's model backends need whatever endpoint you point them at.
+* **What is written to disk:** a `.zip` target is extracted to an on-disk temporary directory (`tempfile.mkdtemp`), which is deleted when the scan ends, including on failure. Scan outputs go where you direct them, and by default a scan also writes a dependency-audit cache to `<target>/.gitgalaxy/dependency_cache.db` (`--no-dependency-cache` turns it off).
 
 <br><br>
 

@@ -1,0 +1,105 @@
+{
+ "kind": "cics",
+ "corpus": "cics-async-api-credit-card-application-example",
+ "program": "GETADDR",
+ "program_source": "src/GETADDR.cbl",
+ "copy_dirs": [],
+ "transid": "GETA",
+ "clock": "2026/10/01 10:30:15.00",
+ "datasets": {},
+ "commarea": null,
+ "linked": true,
+ "screens": {},
+ "notes": "IBM's CICS asynchronous API credit-card example: GETADDR (the address lookup, transaction GETA). GET CONTAINER(INPUTCONTAINER); '0001' is 1 HURSLEY PARK, WINCHESTER, UK / SO21 2JN, any other 123 HIGH STREET, LONDON, UK / S14 4WG; DELAY FOR SECONDS(5); PUT CONTAINER(GETADDRCONTAINER) the 80-byte address and PUT CONTAINER(GETPOSTCODE) the 8-byte postcode; RETURN. Its LINKAGE SECTION is empty: no COMMAREA (\"commarea\": null). The task starts with the channel its caller passes (#4270, oracle_assumptions.md X24): MYCHANNEL holding INPUTCONTAINER, the 4-byte account number ASYNCPNT / SEQPNT PUT there (no DATATYPE: BIT). The containers the task leaves on MYCHANNEL are compared at its end, as the caller sees them after FETCH CHILD / its LINK. Derived from github.com/cicsdev/cics-async-api-credit-card-application-example (Apache-2.0; Copyright IBM Corp. 2016): LICENSE here is the corpus's own, NOTICE names the source and what was derived.",
+ "scenarios": [
+  {
+   "name": "account-0001",
+   "commarea": null,
+   "channel": {
+    "name": "MYCHANNEL",
+    "containers": {
+     "INPUTCONTAINER": {
+      "text": "0001"
+     }
+    }
+   },
+   "why": "'0001': the Hursley address and SO21 2JN into GETADDRCONTAINER / GETPOSTCODE"
+  },
+  {
+   "name": "other-account",
+   "commarea": null,
+   "channel": {
+    "name": "MYCHANNEL",
+    "containers": {
+     "INPUTCONTAINER": {
+      "text": "9999"
+     }
+    }
+   },
+   "why": "'9999': the ELSE branch, the London address and S14 4WG"
+  },
+  {
+   "name": "no-channel",
+   "commarea": null,
+   "why": "no channel: GET CONTAINER without CHANNEL has no current channel -- INVREQ RESP2 4 (caught by RESP), ACCOUNT-NUMBER-IN keeps its initial value (no VALUE clause: oracle_assumptions.md L3) so the ELSE branch runs; PUT CONTAINER is INVREQ RESP2 4 too, then RETURN; there is no channel, so nothing more to compare"
+  },
+  {
+   "name": "delay-invreq",
+   "commarea": null,
+   "channel": {
+    "name": "MYCHANNEL",
+    "containers": {
+     "INPUTCONTAINER": {
+      "text": "0001"
+     }
+    }
+   },
+   "why": "first scenario's input, but the DELAY fails INVREQ (X72) with no RESP / HANDLE: the default action, an AEIP abend (#5862)",
+   "faults": [
+    {
+     "cmd": "DELAY",
+     "nth": 1,
+     "resp": "INVREQ",
+     "resp2": 4
+    }
+   ]
+  },
+  {
+   "name": "link-commarea-4",
+   "aid": "DFHENTER",
+   "commarea": null,
+   "commarea_hex": "F0F0F0F1",
+   "channel": {
+    "name": "MYCHANNEL",
+    "containers": {
+     "INPUTCONTAINER": {
+      "text": "0001"
+     }
+    }
+   },
+   "why": "entered by a LINK that passes a 4-byte COMMAREA the program never names (LINKAGE is empty): EIBCALEN 4, the channel work as in account-0001 (#9630 survivor attack)"
+  },
+  {
+   "name": "put-container-fault",
+   "aid": "DFHENTER",
+   "commarea": null,
+   "channel": {
+    "name": "MYCHANNEL",
+    "containers": {
+     "INPUTCONTAINER": {
+      "text": "0001"
+     }
+    }
+   },
+   "faults": [
+    {
+     "cmd": "PUT-CONTAINER",
+     "nth": 1,
+     "resp": "INVREQ",
+     "resp2": 4
+    }
+   ],
+   "why": "the first PUT CONTAINER (GETADDRCONTAINER) answers INVREQ RESP2 4 and the program, which tests no RESP, carries on to the second PUT (#9630 survivor attack)"
+  }
+ ]
+}

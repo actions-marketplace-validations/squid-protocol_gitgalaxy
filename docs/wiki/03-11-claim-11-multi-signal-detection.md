@@ -1,3 +1,6 @@
+---
+description: "Most language detectors answer one question — 'what language is this file?' — and return one thing: a label."
+---
 # Claim 11: Multi-Signal Language Detection (Inference With Provenance, Not a Waterfall)
 
 Most language detectors answer one question — *"what language is this file?"* — and return one thing: a label. GitGalaxy answers a different question — *"what language is this file, how do we know, and how much should you trust that?"* — and returns three things: a language, a **trust tier**, and a human-readable **proof of how it was reached**.
@@ -12,7 +15,7 @@ This page argues the design. For the mechanical tier-by-tier reference, see **[L
 
 All of these are computed with **no trained model and no sample corpus** — pure structure, resolvable on an air-gapped box:
 
-* **Exact filename anchors** — `Makefile`, `Dockerfile`, `setup.py`, `SConstruct` are their language regardless of extension.
+* **Exact filename anchors** — `Makefile`, `Dockerfile`, `SConstruct` are their language regardless of extension.
 * **Extension**, with multi-suffix unwrapping for wrapper extensions — `script.sh.template` resolves through `.template` to `.sh`, but only when the inner suffix is a known safe wrapper (so `malware.exe.txt` is *not* unwrapped into an executable).
 * **Shebang**, matched on the interpreter basename as a token — never an unanchored substring (the #3116 fix: a canonical `#!/usr/bin/tclsh` is no longer defeated by, nor confused with, an unrelated line that merely contains those characters).
 * **Prose anchors** — README / LICENSE / CONTRIBUTING-family files, with affix matching.

@@ -3,21 +3,19 @@ name: Full Suite Gate (All OS x Python)
 # Backup safety net for the full OS x Python-version matrix, now that
 # smoke-test.yml only runs the full pytest suite once per push (see that
 # file's comments for why). This workflow restores matrix coverage of the
-# entire suite at three checkpoints instead of every push:
-#   - Any label added to a pull request (an explicit "give this the full
-#     validation pass" signal -- not filtered to a specific label name, so
-#     applying ANY label triggers it).
+# entire suite at these checkpoints instead of every push:
+#   - Nightly (the `schedule` below).
+#   - On main after merges: post-merge.yml dispatches it when no PR job is
+#     waiting for a runner, at most once per CADENCE_HOURS (#4825, #5136).
 #   - Any release tag push (`v*`), matching publish.yml's own release
 #     trigger, as a pre-release confidence check across every supported
 #     environment.
-#   - A manual `workflow_dispatch` (#3209). The label trigger fires once, on
-#     the SHA that carried the label, so a commit pushed afterwards never runs
-#     the matrix -- #3207's Windows fix merged that way. Re-run it on a PR's
-#     current head with:
+#   - A manual `workflow_dispatch` (#3209), including the shepherd's
+#     `shepherd:matrix` label (tests/tools/shepherd_gh.py), which dispatches it
+#     on a PR's current head. By hand:
 #       gh workflow run "Full Suite Gate (All OS x Python)" --ref <branch>
-#     Add `-f full_matrix=true` for the untrimmed 12-way grid. Keeping this
-#     manual preserves the queue saving the label-only rule bought; triggering
-#     on `synchronize` would hand it back.
+#     Add `-f full_matrix=true` for the untrimmed grid. A PR label no longer
+#     triggers it directly (#4518, below).
 #
 # The matrix is sized per checkpoint (see the `matrix` job below). Measured
 # 2026-09-09: the 12-way matrix's jobs RAN for 10-18 min but QUEUED for
@@ -25,24 +23,31 @@ name: Full Suite Gate (All OS x Python)
 # macOS, the scarcest pool) into the queue for a single SHA. Deduplication
 # is handled by `concurrency` below; this trims what one run costs.
 #
-# On a PR label: all four Python versions still run, on ubuntu; windows and
+# On a PR label: all three Python versions still run, on ubuntu; windows and
 # macOS cover the version floor and ceiling only. That keeps the thing the
 # matrix exists to catch -- a version-specific syntax/stdlib break that the
 # every-push ubuntu/3.12 full-suite cannot see -- while cutting macOS from
-# four jobs to two.
-# On a `v*` tag: the untrimmed 12-way matrix, unchanged.
+# three jobs to two.
+# On a `v*` tag, a push to main or the nightly run: the untrimmed matrix.
 # On a manual run: the trimmed grid, or the untrimmed one with
 # `-f full_matrix=true`.
 on:
-  pull_request:
-    types: [labeled]
+  # #4518: no longer a pull_request trigger. `gh pr create --label` fired the
+  # 7-leg matrix on EVERY PR (labels are always attached), which on a 2-3
+  # runner pool starved the whole PR queue. PRs keep the lean smoke set and the
+  # ubuntu full-suite in smoke-test.yml; this grid runs nightly, on release
+  # tags and on demand.
+  # #4825: no main push trigger any more. Post-merge runs of this grid are dispatched by post-merge.yml
+  # when no PR job is queued. Release tags still run it here.
   push:
     tags:
       - "v*"
+  schedule:
+    - cron: "43 4 * * *"  # nightly
   workflow_dispatch:
     inputs:
       full_matrix:
-        description: "Run the untrimmed 12-way grid instead of the trimmed PR grid"
+        description: "Run the untrimmed grid instead of the trimmed PR grid"
         type: boolean
         default: false
 
@@ -69,58 +74,66 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Emits the matrix for this checkpoint. A tag push gets the full 12-way
-  # grid; a PR label gets the trimmed grid described in the header comment.
+  # #5919, #5156: the legs (parts, `even`, timeout, step_timeout) come from the measured durations
+  # (suite_shard_plan.py --gate over the committed .test_durations), not from YAML: the suite grows every day. Every
+  # trigger runs the same grid (since 3.10 was dropped, #3322, the trimmed and untrimmed grids were equal), so
+  # `full_matrix=true` only keeps the ubuntu / 3.12 leg on a main dispatch. The queue depth is read on a pull request or manual run only (empty = calm).
+  # A plan that fails (no durations) fails this job, so no leg starts.
   matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read  # the queued PR jobs (ci_layout.py --print-waiting)
     outputs:
       include: ${{ steps.pick.outputs.include }}
     steps:
-      - name: Pick matrix for this trigger
+      - name: Check out the planner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            tests/tools/suite_shard_plan.py
+            tests/tools/ci_shard_plan.py
+            tests/tools/ci_layout.py
+            tests/tools/gate_leg_margin.py
+            tests/tools/ci_rerun_stats.py
+            tests/tools/post_merge_dispatch.py
+            .test_durations
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Plan the legs for this trigger
         id: pick
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          FULL_MATRIX: ${{ inputs.full_matrix }}
         run: |
-          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.full_matrix }}" = "true" ]; then
-            # Release tag, or a manual run that asked for it: every supported
-            # environment, untrimmed.
-            include='[
-              {"os":"ubuntu-latest","python-version":"3.9"},
-              {"os":"ubuntu-latest","python-version":"3.10"},
-              {"os":"ubuntu-latest","python-version":"3.11"},
-              {"os":"ubuntu-latest","python-version":"3.12"},
-              {"os":"windows-latest","python-version":"3.9"},
-              {"os":"windows-latest","python-version":"3.10"},
-              {"os":"windows-latest","python-version":"3.11"},
-              {"os":"windows-latest","python-version":"3.12"},
-              {"os":"macos-latest","python-version":"3.9"},
-              {"os":"macos-latest","python-version":"3.10"},
-              {"os":"macos-latest","python-version":"3.11"},
-              {"os":"macos-latest","python-version":"3.12"}
-            ]'
-          else
-            # PR label, or a plain manual re-run: full Python coverage on
-            # ubuntu, floor+ceiling elsewhere.
-            include='[
-              {"os":"ubuntu-latest","python-version":"3.9"},
-              {"os":"ubuntu-latest","python-version":"3.10"},
-              {"os":"ubuntu-latest","python-version":"3.11"},
-              {"os":"ubuntu-latest","python-version":"3.12"},
-              {"os":"windows-latest","python-version":"3.9"},
-              {"os":"windows-latest","python-version":"3.12"},
-              {"os":"macos-latest","python-version":"3.9"},
-              {"os":"macos-latest","python-version":"3.12"}
-            ]'
+          waiting=""
+          if [ "$GITHUB_EVENT_NAME" != "push" ] && [ "$GITHUB_EVENT_NAME" != "schedule" ]; then waiting=$(python3 tests/tools/ci_layout.py --print-waiting || true); fi
+          python3 tests/tools/suite_shard_plan.py --gate --history-runs 20 ${waiting:+--waiting "$waiting"} | tee plan.out
+          include=$(sed -n 's/^matrix=//p' plan.out)
+          # #5953: smoke-test.yml runs the same suite on ubuntu / 3.12 nightly and on every main push (the gate leg only adds
+          # test_evidence_components, run by mainframe-ground-truth.yml): the nightly and post-merge (main) dispatch drop that leg
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || { [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "$GITHUB_REF" = "refs/heads/main" ] && [ "$FULL_MATRIX" != "true" ]; }; then
+            include=$(echo "$include" | jq -c 'map(select(.os != "ubuntu-latest" or .["python-version"] != "3.12"))')
           fi
-          echo "include=$(echo "$include" | tr -d '\n ')" >> "$GITHUB_OUTPUT"
+          echo "include=$include" >> "$GITHUB_OUTPUT"
 
   full-suite-matrix:
     needs: matrix
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # #5919: the leg count and its timeout come from the plan job (measured durations x a per-OS slowdown), not from YAML.
+    # The `|| 30` is only the fallback for a leg that carries no timeout.
+    timeout-minutes: ${{ matrix.timeout || 30 }}
     env:
       PYTHONUTF8: "1"
       GITGALAXY_LICENSE_KEY: "COMMUNITY_FREE_TIER"
+      OMP_NUM_THREADS: "1"
+      OBJC_DISABLE_INITIALIZE_FORK_SAFETY: "YES"
+      # #4703: advisory for PRs / manual runs; a release tag keeps the current-report test blocking
+      EVIDENCE_REPORT_ADVISORY: ${{ startsWith(github.ref, 'refs/tags/') && '0' || '1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -133,21 +146,74 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 #
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 #
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Install macOS dependencies (OpenMP for XGBoost)
-        if: runner.os == 'macOS'
-        run: brew install libomp
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            ci/requirements/*.txt
 
       - name: Install dependencies
         shell: bash
+        timeout-minutes: 10
         run: |
-          python -m pip install --upgrade pip setuptools wheel
-          if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
-          pip install PyYAML networkx tiktoken pandas xgboost pytest pytest-xdist
-          pip install --no-build-isolation -e .
+          tests/tools/ci_retry.sh 4 10 -- python -m pip install --require-hashes -r ci/requirements/bootstrap.txt
+          tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r ci/requirements/test.txt
+          # the COBOL translator's parser: without it every det-translator test importorskips and the
+          # suite passes without running them (a stale emitter expectation reached main that way)
+          tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r ci/requirements/treesitter.txt
+          tests/tools/ci_retry.sh 4 10 -- pip install --no-build-isolation -e .
 
+      - name: Cache tree-sitter language pack
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/tree-sitter-language-pack
+            ~/Library/Caches/tree-sitter-language-pack
+            ~\AppData\Local\tree-sitter-language-pack
+          key: tree-sitter-${{ runner.os }}-${{ hashFiles('ci/requirements/treesitter.txt') }}
+          restore-keys: |
+            tree-sitter-${{ runner.os }}-
+
+      # Sharding (pytest-split over the committed .test_durations, like smoke-test.yml's full-suite parts, #4836): a leg
+      # with a part and a splits count runs one duration-balanced group. The plan job sizes each leg (#5919). The Python 3.10 legs are gone (#3322).
       - name: Full Suite (${{ matrix.os }}, Python ${{ matrix.python-version }})
-        run: pytest tests/ -n auto -q -ra --durations=25
+        shell: bash
+        # #5764: a stall outside any test (--timeout never fires) failed as a job-level "cancelled" with its log lost; a step
+        # timeout ends the step by name, log kept, before the job cap (step_timeout = leg timeout - 3; expressions have no arithmetic)
+        timeout-minutes: ${{ matrix.step_timeout }}
+        env:
+          PART: ${{ matrix.part }}
+          SPLITS: ${{ matrix.splits }}
+          EVEN: ${{ matrix.even }}
+          GITGALAXY_TEST_TIMES: ${{ runner.temp }}/times-gate-${{ matrix.os }}-${{ matrix.python-version }}-${{ matrix.part }}.json  # #5257: tests/conftest.py writes each test's seconds
+        run: |
+          split=()
+          # #10552: least_duration, not pytest-split's default duration_based_chunks (as smoke-test.yml, #5133). Contiguous
+          # slices give every test the committed file does not know to its neighbours: ubuntu 3.11 part 3/3 got half the suite.
+          if [ -n "$PART" ]; then split=(--splits "$SPLITS" --splitting-algorithm least_duration --group "$PART"); fi
+          # "even": ignore the committed .test_durations (measured on Linux; on windows they put the slow tests in one
+          # part: 9 min vs a 30-min timeout, #4906). With no durations every test weighs the same and least_duration
+          # deals them out round-robin, so the slow ones spread evenly across the parts.
+          if [ -n "$EVEN" ]; then split+=(--durations-path /nonexistent-durations.json); fi
+          # --timeout: a hung test fails by name after 10 min (the slowest real test is ~60 s) instead of eating the
+          # job's time limit as a "cancelled" leg (#4840: the macOS box-tools hang, #4862)
+          pytest tests/ -n auto -q -ra --durations=25 --timeout=600 "${split[@]}"
+
+      # #5257 (sibling of #5166): the per-test time gate, on the Linux legs only. The baseline's seconds are Linux CI times, so
+      # Windows and macOS (slower, different) cannot be held to them.
+      - name: Per-test time ratchet (#5257)
+        if: runner.os == 'Linux'
+        run: python tests/tools/time_ratchet.py check --times "$RUNNER_TEMP/times-gate-${{ matrix.os }}-${{ matrix.python-version }}-${{ matrix.part }}.json"
+
+      # the name stays out of smoke-test's test-times-part-* glob, which the nightly suite budget merges
+      - name: Upload this leg's test times (#5257)
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        continue-on-error: true  # #8328: timing telemetry; an artifact-service outage must not fail or hang the job
+        timeout-minutes: 3
+        with:
+          name: test-times-gate-${{ matrix.os }}-${{ matrix.python-version }}-${{ matrix.part }}
+          path: ${{ runner.temp }}/times-gate-${{ matrix.os }}-${{ matrix.python-version }}-${{ matrix.part }}.json
+          retention-days: 7

@@ -1,0 +1,54 @@
+{
+  "format": "infeasible-outcomes/2",
+  "case": "cbsa-bnk1cra",
+  "entries": [
+    {
+      "unit": "A010",
+      "line": 271,
+      "kind": "IF",
+      "outcome": "false",
+      "family": "R",
+      "reason": "Same test (271): a RETURN that succeeds ends the task, so the arm where RESP is NORMAL is never executed."
+    },
+    {
+      "unit": "SM010",
+      "line": 722,
+      "kind": "IF",
+      "outcome": "true",
+      "family": "C",
+      "reason": "`IF SEND-DATAONLY` tests the 88 on the flag value '2' (line 51), set by no statement: only `SET SEND-ERASE` (188) and `SET SEND-DATAONLY-ALARM` (244, 354) write the flag."
+    },
+    {
+      "unit": "SM010",
+      "line": 731,
+      "kind": "IF",
+      "outcome": "false",
+      "family": "C",
+      "reason": "The RESP test inside the `IF SEND-DATAONLY` block (722), which is never entered."
+    },
+    {
+      "unit": "SM010",
+      "line": 731,
+      "kind": "IF",
+      "outcome": "true",
+      "family": "C",
+      "reason": "The RESP test inside the `IF SEND-DATAONLY` block (722), which is never entered."
+    },
+    {
+      "unit": "SM010",
+      "line": 796,
+      "kind": "IF",
+      "outcome": "false",
+      "family": "G",
+      "reason": "`IF SEND-DATAONLY-ALARM` is reached only with the flag '3': '1' (SEND-ERASE) leaves SM010 after the first SEND MAP and '2' is never set (see 722), so the test is always true."
+    },
+    {
+      "unit": "VA010",
+      "line": 988,
+      "kind": "IF",
+      "outcome": "true",
+      "family": "G",
+      "reason": "Unreachable under X54 (the harness gives a field of typed blanks length 0, IBM silent on <f>L): the \"entirely spaces\" tally arm needs AMTL above 0 with every byte a leading space, but a blank amount arrives with AMTL = 0 and is rejected earlier by the AMTL = ZERO guard (VA010). A real 3270 may send typed blanks with a length; not modelled."
+    }
+  ]
+}

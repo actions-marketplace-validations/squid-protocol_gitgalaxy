@@ -1,3 +1,6 @@
+---
+description: "> **One hit is an operation that moves data between the program and a system"
+---
 # The `io` rule contract (#2841)
 
 > **One hit is an operation that moves data between the program and a system
@@ -30,8 +33,9 @@ language's I/O facility itself and the crucible shows no non-I/O collisions
 ordinary identifier, string, or comment fires only anchored to its operative
 form: javascript's bare `path` matched probeIo's own `path` *parameter* (the
 `identifier-name-token-collision` ledger entry) and bare `https` matched
-string-literal URLs — both now require the module/call form
-(`require('path')`, `path.join`, `https.get`); c's bare `read` matched
+string-literal URLs — `https` still requires its call form (`https.get`), and since the
+2026-12-02 owner rulings `path` is not io at all (Q8: `path.join` / `path.resolve` / `path.basename` are string
+arithmetic on a file name, no data moves; see C2b); c's bare `read` matched
 `if (read)` and `stat` matched `#include <sys/stat.h>` — the c calls are now
 paren-anchored; assembly's bare `in`/`out` matched comment prose — now
 line-anchored with an operand; groovy's lowercase `file`/`copy`/`sync`/`uri`/
@@ -54,6 +58,14 @@ away" are authored away exactly here). Executing a command stays
 forms stay io's: `rename(`, fortran `REWIND`, cobol `DELETE` (a record write
 against an external file, unlike sqlite's in-engine `DELETE FROM`, which is
 cleanup's).
+
+**C2b · A `require(...)` is the import's hit, never io (owner ruling 2026-12-02, Q17).** javascript's rule used to count
+`require('http')` / `require('net')` / `require('tls')` / `require('dgram')` / `require('dns')` / `require('path')` as io
+(an operative form under C1) while the import rule counted the same statement (C2): the dual is resolved to the import.
+What io counts of those modules is their operation (`https.get`, `fetch`), the same as for any imported name. The bare
+facility names of C1 (`fetch`, `axios`, `fs`) keep firing as the name of the facility, but not as a PROPERTY of another
+object (`o.fetch = null`, `this.fs`, `api.fetch(id)` name a member, #9930); `window.fetch` / `globalThis.fetch` / `self.fetch`
+reach the facility through its global object and count.
 
 **C3 · The boundary is the program's runtime.** A language whose program
 executes *inside* the data store counts only operations that leave the
@@ -102,6 +114,59 @@ SPEC's three io constructs like every other language.
 - jcl DD statements whose external `DSN=` sits past the *second* continuation
   line are not counted (the lookahead spans one continuation); no crucible DD
   does this today.
+
+## Translated programs: the det port's runtime
+
+A COBOL program translated by the deterministic porter (`gitgalaxy/tools/cobol_to_java/det/`) names no
+`File`, `Connection` or `Repository` in its own body: every READ, WRITE, EXEC CICS and EXEC SQL becomes a
+call into its runtime (cobolrt). Without a rule for that surface a scan reads the port as having no I/O
+at all (median 0 against the COBOL's 4 on the 49 programs of the scan-parity study). Java's io rule
+therefore also counts, in the shapes the emitter writes:
+
+- the CICS file, browse, queue and counter operations on the task (`task.read(`, `task.readForUpdate(`,
+  `task.rewrite(`, `task.delete(`, `task.startbr(`, `task.readnext(`, `task.endbr(`, `task.writeqTs(`,
+  `task.writeqTd(`, `task.getCounter(` ...) and `task.write(` except a file store's wiring
+  (`task.write("F", () -> repo.save(e))`, a declaration as COBOL's FILE-CONTROL is, not an operation);
+- the SQL statements DetSql runs (`selectOne`, `update`, `updateCurrent`, `fetch`, `open`);
+  `close` / `closeAll` / `reset` are cleanup, as COBOL's CLOSE is (C2);
+- a batch FD's operations on its constant-named handle: `open("INPUT" | "OUTPUT" | "I-O" | "EXTEND")`,
+  `readNext()`, `readKey(`, `write(<length>)`, `rewrite(<length>)`. The open mode and the numeric record
+  length are the C1 anchor: `VALUE_SCHEMA.write(buffer, struct)` and `LIBC.open(path)` do not count.
+
+Measured: 0 hits on 47,701 ordinary Java files (gradle, jenkins, kafka, elasticsearch, spock); on the
+49 det ports the COBOL-vs-Java Spearman for io rises from 0.24 to 0.87. The same task API carries
+program control into `ipc_rpc_bridges` (`task.link(`, `task.xctl(`, `task.returnTransid(`, cobol.py's
+LINK / XCTL / RETURN; not `task.start(`, which kafka and elasticsearch use for their own worker tasks),
+and an untranslated statement (`if (true) throw new Hole("...")`) into `planned_debt`.
+[port_invariance_contract.md](port_invariance_contract.md) holds io and ipc, with the structural readings, to the
+same rank across a port.
+
+## Java's file-opening classes (#4191)
+
+Java's type-name alternative (`File`, `InputStream`, `Reader`, `Writer`, `Path`, ...) matches whole
+tokens, and the `java.io` classes that actually open a file are single compound tokens: `FileInputStream`
+is not `File`. A program doing all its file I/O through them read as having none. SENTINEL IDE's
+translation of AWS CardDemo opens every dataset as
+`new BufferedReader(new InputStreamReader(new FileInputStream(path), UTF_8))`, and all 28 of its CardDemo
+program classes scanned with io = 0 (COBOL median 4).
+
+**One hit is the call that opens the resource.** `new FileInputStream(`, `new FileOutputStream(`,
+`new FileReader(`, `new FileWriter(`, `new RandomAccessFile(`, a `PrintWriter` / `PrintStream` constructed
+on a path literal (`new PrintWriter("report.txt")`), and `FileChannel.open(` /
+`AsynchronousFileChannel.open(`. The decorators around an open (`BufferedReader`, `InputStreamReader`,
+`BufferedWriter`, `OutputStreamWriter`, a `PrintWriter` over a writer) open nothing, so the usual chain is
+one hit, not three (C4: one statement is one hit). Declarations, imports and generic arguments
+(`FileReader r;`, `import java.io.FileInputStream;`, `List<FileInputStream>`) are not opens and do not
+count. `Files.newBufferedReader(` / `newInputStream(` and the rest of `java.nio.file.Files` were already
+counted by the `Files.` token.
+
+Accepted residue: Java's io rule is not literal-scoped (its det-runtime alternatives anchor on string
+contents such as `open("INPUT")`), so `"new FileReader("` inside a string literal counts, as `"File not
+found"` already did through the `File` token. A translator's own runtime facade is not covered either: the rest of
+SENTINEL's CardDemo classes read and write through its runtime (`xrefFile.read(`, `dalyTranFile.readNext(`,
+`fileIO.rewrite(`, `screenIO.sendMap(`), a surface with no C1 anchor; a bare `.read(` would match ordinary code.
+This is the situation the det port's cobolrt was in before the section above; with this change 5 of SENTINEL's
+28 classes (its batch programs that open files directly) read as doing I/O, 14 remain at 0.
 
 ## The 46-language audit
 
@@ -163,6 +228,24 @@ ledgered `markdown-lit-plane-morphology`).
 open defects (javascript 4, jcl 5, sqlite 9, tcl 7) and the two grey
 probe-idiom surpluses (c 4, lua 4). `rosetta_audit.py` against the re-blessed
 corpus: 46/46.
+
+## Go filesystem forms (#8868, 2026-11-24)
+
+Go's rule named only `os.Open`, `os.Create` and `os.ReadFile`, and `os.Open` had no boundary-safe form for
+`os.OpenFile`. The oracle run on prometheus (recall 0.33) found `os.ReadDir`, `os.RemoveAll`, `os.MkdirAll`,
+`os.WriteFile` and `os.OpenFile` missed. The rule now also counts `os.Mkdir`, `os.Remove`, `os.Rename`, `os.Stat`,
+`os.Lstat`, `ioutil.` and `filepath.Walk(Dir)`: each moves data to or from the file system, and `rename` is a transfer
+form (C2). Go's `Close` stays `cleanup`'s (C2), so the oracle's `close` reading is not an io gap.
+
+## C and C++ libc transfer calls (#8868, 2026-11-24)
+
+The oracle run on redis (C `io` recall 0.77) found `mmap`, `fgets` and `close` missed. `close` is not a gap: it is
+`cleanup`'s (C2), as for every language above. The C rule now also counts the call forms `fgets`, `fputs`, `fgetc`,
+`fputc`, `getline`, `getdelim`, `mmap`, `pread`, `pwrite`, `recvfrom`, `sendto`, `recvmsg` and `sendmsg`, each of which
+moves data to or from a file, device or socket. They fire only as a call: a member call (`x.fgets(`, `p->mmap(`) or a
+longer name (`myfgets(`) does not. `connect` and `accept` stay out (C1: ordinary identifiers). C++'s rule takes the same call forms except `getline`/`getdelim` (C++
+reads lines with `std::getline`, a stream call).  `mmap` is also `memory_alloc`'s, a deliberate dual as for `socket(` (a mapping is both an allocation and a read of
+the file behind it).
 
 ## Ledger dispositions this contract settles
 

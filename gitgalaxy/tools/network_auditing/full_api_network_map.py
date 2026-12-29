@@ -26,6 +26,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from gitgalaxy.core.source_text import read_source
+
 # ==============================================================================
 # 1. ROUTER STRUCTURAL SIGNATURES (EXPANDED FRAMEWORK REGEX PATTERNS)
 # ==============================================================================
@@ -143,14 +145,14 @@ def auto_discover_swagger(target_dir: Path) -> list:
         # maintaining extreme pipeline velocity.
         # ==============================================================================
         try:
-            with open(filepath, encoding="utf-8", errors="ignore") as f:
-                head = f.read(1000)
-                # Extra validation to ensure it's a real spec, not just a package.json mentioning swagger
-                if re.search(
-                    r'("swagger"\s*:\s*"2\.\d"|"openapi"\s*:\s*"3\.\d\.\d"|swagger\s*:\s*["\']?2\.\d|openapi\s*:\s*["\']?3\.\d\.\d)',
-                    head,
-                ):
-                    candidates.add(filepath)
+            # #3813: decoded without dropping a byte
+            head = read_source(filepath, limit=4000).text[:1000]
+            # Extra validation to ensure it's a real spec, not just a package.json mentioning swagger
+            if re.search(
+                r'("swagger"\s*:\s*"2\.\d"|"openapi"\s*:\s*"3\.\d\.\d"|swagger\s*:\s*["\']?2\.\d|openapi\s*:\s*["\']?3\.\d\.\d)',
+                head,
+            ):
+                candidates.add(filepath)
         except Exception as e:
             logging.getLogger("full_api_network_map").debug(f"Failed to probe candidate spec '{filepath}': {e}")
 
@@ -208,7 +210,7 @@ def map_physical_codebase(target_dir: Path) -> tuple:
         for framework, config in FRAMEWORK_SIGNATURES.items():
             if filepath.suffix.lower() in config["ext"]:
                 try:
-                    content = filepath.read_text(encoding="utf-8", errors="ignore")
+                    content = read_source(filepath).text
                     hits = config["regex"].findall(content)
                     if hits:
                         frameworks_detected.add(framework)
@@ -257,6 +259,7 @@ def calculate_api_drift(physical_endpoints: set, approved_apis: set) -> tuple:
 
 def main():
     from gitgalaxy.licensing import enforce_licensing_guard
+    from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
     enforce_licensing_guard("Full API Network Map")
 
@@ -272,7 +275,9 @@ def main():
         action="store_true",
         help="Merge all discovered Swagger files together (useful for Microservice Monorepos)",
     )
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     source_path = Path(args.source).resolve()
 
@@ -332,7 +337,7 @@ def main():
                 try:
                     routes = parse_official_swagger(c)
                     preview_stats.append((c, len(routes), c in test_cands))
-                except Exception:  # noqa: PERF203 -- per-iteration isolation: skip a corrupt/unparsable spec, keep processing the others
+                except Exception:
                     preview_stats.append((c, 0, c in test_cands))
 
             preview_stats.sort(key=lambda x: x[1], reverse=True)
@@ -350,7 +355,7 @@ def main():
             for c in candidates:
                 try:
                     approved_apis.update(parse_official_swagger(c))
-                except RuntimeError as e:  # noqa: PERF203 -- per-iteration isolation: skip a corrupt/unparsable spec, keep processing the others
+                except RuntimeError as e:
                     print(f" ⚠️  [SKIP] Failed to parse discovered specification '{c.relative_to(source_path)}': {e}")
         else:
             swagger_path = candidates[0]

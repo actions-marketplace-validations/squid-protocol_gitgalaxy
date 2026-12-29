@@ -16,11 +16,21 @@
 #          alternate_keys  comma-joined, `+DUP` marking WITH DUPLICATES
 #          fd_copies     the COPY members inside the file's FD entry -- where its
 #                        record (and so its keys) live when not in the program
+#          rerun         the I-O-CONTROL RERUN clause naming the file, when one does
+#                        (#7065): {assign (the checkpoint data set), every (the record
+#                        count of EVERY n RECORDS; None for an END OF REEL / UNIT form)}
+#          fd_clauses    the record-size clauses of the file's FD entry, only the ones
+#                        written (#4890): {record_contains: [min, max] (RECORD CONTAINS
+#                        n [TO m]), varying: {from, to, depending} (RECORD [IS] VARYING
+#                        [IN SIZE] [FROM n] [TO m] [DEPENDING ON name]), recording_mode:
+#                        F | V | U | S (RECORDING MODE [IS])}. Facts as written: whether
+#                        an FD length is the DD's LRECL is the reader's call.
 #   JCL    one row per IDCAMS DEFINE CLUSTER / ALTERNATEINDEX / PATH in an
 #          in-stream SYSIN (vsam_define_data):
 #          kind CLUSTER | AIX | PATH, name, organization (INDEXED / NUMBERED /
 #          NONINDEXED / LINEAR), key_length / key_offset (KEYS(l o)),
-#          record_avg / record_max (RECORDSIZE(a m)), related (an AIX's RELATE
+#          record_avg / record_max (RECORDSIZE(a m)) -- on the object, else on its
+#          DATA(...) component -- related (an AIX's RELATE
 #          base, a PATH's PATHENTRY), unique_key (AIX UNIQUEKEY / NONUNIQUEKEY),
 #          upgrade (AIX UPGRADE / NOUPGRADE), step (the EXEC step).
 #
@@ -38,15 +48,51 @@
 # ==============================================================================
 import bisect
 import re
-from typing import Any, Callable, Optional
+from typing import Any
+from collections.abc import Callable
 
 from gitgalaxy.core.db2_declare_table import _blank_sequence_fields
+from gitgalaxy.standards.language_standards.identifiers import NATIONAL, WIDE_DIGITS, WIDE_HYPHENS
 
-_FILE_CONTROL = re.compile(r"(?<![A-Z0-9-])FILE-CONTROL[ \t]{0,20}\.", re.I)
-_WS = r"[ \t\n]{1,200}"
-_FC_END = re.compile(r"(?<![A-Z0-9-])(?:I-O-CONTROL|DATA" + _WS + "DIVISION|PROCEDURE" + _WS + "DIVISION)", re.I)
-_SELECT = re.compile(r"(?<![A-Z0-9-])SELECT(?![A-Z0-9-])", re.I)
-_TOKEN = re.compile(r"'[^'\n]{0,120}'|\"[^\"\n]{0,120}\"|[A-Z0-9][A-Z0-9-]{0,62}|\.", re.I)
+_FILE_CONTROL = re.compile(
+    r"(?<![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-])FILE-CONTROL[ \t\u3000]{0,20}\.", re.I
+)
+_WS = r"[ \t\n\u3000]{1,200}"
+_FC_END = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])(?:I-O-CONTROL|DATA"
+    + _WS
+    + "DIVISION|PROCEDURE"
+    + _WS
+    + "DIVISION)",
+    re.I,
+)
+_SELECT = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])SELECT(?![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])",
+    re.I,
+)
+_TOKEN = re.compile(
+    r"'[^'\n]{0,120}'|\"[^\"\n]{0,120}\"|[A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + r"0-9][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-]{0,62}|\.",
+    re.I,
+)
 _FC_LIMIT = 200000
 _SELECT_LIMIT = 4000
 _ORGS = ("INDEXED", "RELATIVE", "SEQUENTIAL")
@@ -90,7 +136,7 @@ def _one_select(toks: list[str], line: int) -> dict[str, Any]:
         row["select_name"] = toks[i]
         i += 1
 
-    def after(j: int) -> tuple[Optional[str], int]:
+    def after(j: int) -> tuple[str | None, int]:
         """The next word after the clause words at j, skipping IS / MODE / KEY / TO."""
         while j < len(toks) and toks[j] in _NOISE:
             j += 1
@@ -109,9 +155,18 @@ def _one_select(toks: list[str], line: int) -> dict[str, Any]:
             value, i = after(i + 1)
             if value == "LINE" and i < len(toks) and toks[i] == "SEQUENTIAL":
                 value, i = "LINE SEQUENTIAL", i + 1
+            elif value == "RECORD" and i < len(toks) and toks[i] == "SEQUENTIAL":
+                value, i = "SEQUENTIAL", i + 1
             row["organization"] = value
         elif t in _ORGS and row["organization"] is None and toks[i - 1] not in ("MODE", "IS", "ACCESS"):
-            row["organization"] = t
+            # #3898: ORGANIZATION is optional -- `ASSIGN TO 'b.txt' LINE SEQUENTIAL` -- and Micro Focus
+            # spells SEQUENTIAL `RECORD SEQUENTIAL`.
+            if t == "SEQUENTIAL" and toks[i - 1] == "LINE":
+                row["organization"] = "LINE SEQUENTIAL"
+            elif t == "SEQUENTIAL" and toks[i - 1] == "RECORD":
+                row["organization"] = "SEQUENTIAL"
+            else:
+                row["organization"] = t
             i += 1
         elif t == "ACCESS":
             row["access_mode"], i = after(i + 1)
@@ -141,7 +196,9 @@ def _one_select(toks: list[str], line: int) -> dict[str, Any]:
 
 # ---- IDCAMS (JCL in-stream SYSIN) ---------------------------------------------
 _IDCAMS_VERBS = re.compile(
-    r"^[ \t]*(DEFINE|DEF|DELETE|DEL|LISTCAT|LISTC|REPRO|PRINT|ALTER|VERIFY|IF|SET|EXPORT|IMPORT|BLDINDEX|BIX)(?![A-Z0-9-])",
+    r"^[ \t\u3000]*(DEFINE|DEF|DELETE|DEL|LISTCAT|LISTC|REPRO|PRINT|ALTER|VERIFY|IF|SET|EXPORT|IMPORT|BLDINDEX|BIX)(?![A-Z"
+    + NATIONAL
+    + r"0-9-])",
     re.I,
 )
 _DEFINE_KINDS = {
@@ -151,7 +208,7 @@ _DEFINE_KINDS = {
     "AIX": "AIX",
     "PATH": "PATH",
 }
-_PARAM = re.compile(r"[A-Z][A-Z0-9-]{0,40}", re.I)
+_PARAM = re.compile(r"[A-Z" + NATIONAL + r"][A-Z" + NATIONAL + r"0-9-]{0,40}", re.I)
 _COMMAND_LIMIT = 6000
 
 
@@ -167,9 +224,9 @@ def _balanced(text: str, open_at: int) -> int:
     return len(text)
 
 
-def _params(text: str) -> list[tuple[str, Optional[str]]]:
+def _params(text: str) -> list[tuple[str, str | None]]:
     """Top-level `KEYWORD(value)` / `KEYWORD` pairs of one IDCAMS parameter list."""
-    out: list[tuple[str, Optional[str]]] = []
+    out: list[tuple[str, str | None]] = []
     i = 0
     while i < len(text):
         m = _PARAM.search(text, i)
@@ -188,21 +245,31 @@ def _params(text: str) -> list[tuple[str, Optional[str]]]:
     return out
 
 
-def _pair(value: Optional[str]) -> tuple[Optional[int], Optional[int]]:
+def _pair(value: str | None) -> tuple[int | None, int | None]:
     nums = re.findall(r"[0-9]{1,9}", value or "")
     return (int(nums[0]) if nums else None), (int(nums[1]) if len(nums) > 1 else None)
 
 
-def _define_row(kind: str, body: str, step: Optional[str], line: int) -> dict[str, Any]:
+def _define_row(kind: str, body: str, step: str | None, line: int) -> dict[str, Any]:
     top = _params(body)
     # CLUSTER( ... ) DATA( ... ) INDEX( ... ): the object's own block comes first.
     own = next((v for k, v in top if k in _DEFINE_KINDS and v is not None), None)
     params = dict(_params(own or "")) if own is not None else dict(top)
+    # KEYS and RECORDSIZE may be given on the data component instead of the object
+    # (`DATA(NAME(X.DATA) KEYS(10 0) RECORDSIZE(225 225))`, GenApp's adef121.jcl): IDCAMS
+    # takes them as the cluster's (or the AIX's) then. IDCAMS accepts neither on INDEX(...).
+    keys = params.get("KEYS")
+    size = params.get("RECORDSIZE") or params.get("RECSZ")
+    if own is not None:
+        block = next((v for k, v in top if k == "DATA" and v is not None), None)
+        data = dict(_params(block)) if block is not None else {}
+        keys = keys or data.get("KEYS")
+        size = size or data.get("RECORDSIZE") or data.get("RECSZ")
     org = next((w for w in ("INDEXED", "NUMBERED", "NONINDEXED", "LINEAR") if w in params), None)
     if kind == "CLUSTER" and org is None and ("IXD" in params):
         org = "INDEXED"
-    key_len, key_off = _pair(params.get("KEYS"))
-    rec_avg, rec_max = _pair(params.get("RECORDSIZE") or params.get("RECSZ"))
+    key_len, key_off = _pair(keys)
+    rec_avg, rec_max = _pair(size)
     related = params.get("RELATE") or params.get("PATHENTRY") or params.get("PENT")
     unique = (
         "UNIQUE"
@@ -236,12 +303,14 @@ def jcl_vsam_defines(code_stream: str) -> list[dict[str, Any]]:
         return []
     lines = code_stream.split("\n")
     rows: list[dict[str, Any]] = []
-    step: Optional[str] = None
+    step: str | None = None
     i = 0
     while i < len(lines):
         raw = lines[i]
         if raw.startswith("//"):
-            m = re.match(r"^//([A-Z0-9@#$]{1,8})[ \t]+EXEC(?![A-Z0-9])", raw, re.I)
+            m = re.match(
+                r"^//([A-Z" + NATIONAL + r"0-9@#$]{1,8})[ \t\u3000]+EXEC(?![A-Z" + NATIONAL + r"0-9])", raw, re.I
+            )
             if m:
                 step = m.group(1).upper()
             i += 1
@@ -266,19 +335,51 @@ def jcl_vsam_defines(code_stream: str) -> list[dict[str, Any]]:
             if not cont:
                 break
         text = " ".join(parts)
-        m = re.match(r"^[ \t]*DEF(?:INE)?[ \t]+([A-Z]+)", text, re.I)
+        m = re.match(r"^[ \t\u3000]*DEF(?:INE)?[ \t\u3000]+([A-Z" + NATIONAL + r"]+)", text, re.I)
         kind = _DEFINE_KINDS.get(m.group(1).upper()) if m else None
         if kind and m:
             rows.append(_define_row(kind, text[m.end() - len(m.group(1)) :], step, start + 1))
     return rows
 
 
-_FD = re.compile(r"(?<![A-Z0-9-])[FS]D[ \t\n]{1,200}([A-Z0-9][A-Z0-9-]{0,62})", re.I)
-_FD_END = re.compile(
-    r"(?<![A-Z0-9-])(?:[FS]D[ \t\n]|WORKING-STORAGE|LOCAL-STORAGE|LINKAGE[ \t\n]{1,200}SECTION|PROCEDURE[ \t\n]{1,200}DIVISION)",
+_FD = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])[FS]D[ \t\n\u3000]{1,200}([A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + r"0-9][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-]{0,62})",
     re.I,
 )
-_COPY = re.compile(r"(?<![A-Z0-9-])COPY[ \t\n]{1,200}['\"]?([A-Z0-9@#$][A-Z0-9@#$-]{0,30})", re.I)
+_FD_END = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])(?:[FS]D[ \t\n\u3000]|WORKING-STORAGE|LOCAL-STORAGE|LINKAGE[ \t\n\u3000]{1,200}SECTION|PROCEDURE[ \t\n\u3000]{1,200}DIVISION)",
+    re.I,
+)
+_COPY = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])COPY[ \t\n\u3000]{1,200}['\"]?([A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + r"0-9@#$][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9@#$-]{0,30})",
+    re.I,
+)
 _FD_LIMIT = 20000
 
 
@@ -295,6 +396,89 @@ def _fd_copies(text: str) -> dict[str, str]:
     return out
 
 
+def _fd_clauses(text: str) -> dict[str, dict[str, Any]]:
+    """FD / SD name -> the record-size clauses of its entry, up to the entry's period (IBM Enterprise COBOL
+    Language Reference, FD entry: RECORD CONTAINS / RECORD IS VARYING / RECORDING MODE). Only a clause that is
+    written appears; the first FD of a name wins. `RECORD CONTAINS n CHARACTERS` is [n, n]."""
+    out: dict[str, dict[str, Any]] = {}
+    for fd in _FD.finditer(text):
+        end = _FD_END.search(text, fd.end())
+        stop = min(end.start() if end else len(text), fd.end() + _FD_LIMIT)
+        toks: list[str] = []
+        for tm in _TOKEN.finditer(text, fd.end(), stop):
+            if tm.group(0) == ".":
+                break
+            toks.append(tm.group(0).upper())
+        clause: dict[str, Any] = {}
+        n = len(toks)
+        for i, t in enumerate(toks):
+            if t == "RECORD" and i + 1 < n:
+                j = i + 1
+                if toks[j] == "CONTAINS" and j + 1 < n and toks[j + 1].isdigit():
+                    lo = int(toks[j + 1])
+                    hi = int(toks[j + 3]) if j + 3 < n and toks[j + 2] == "TO" and toks[j + 3].isdigit() else lo
+                    clause.setdefault("record_contains", [lo, hi])
+                else:
+                    if toks[j] == "IS":
+                        j += 1
+                    if j < n and toks[j] == "VARYING":
+                        var: dict[str, Any] = {"from": None, "to": None, "depending": None}
+                        k = j + 1
+                        while k < n and toks[k] in ("IN", "SIZE", "FROM", "TO", "CHARACTERS", "DEPENDING", "ON"):
+                            if toks[k] in ("FROM", "TO") and k + 1 < n and toks[k + 1].isdigit():
+                                var[toks[k].lower()] = int(toks[k + 1])
+                                k += 1
+                            elif toks[k] == "DEPENDING":
+                                k += 2 if k + 1 < n and toks[k + 1] == "ON" else 1
+                                if k < n:
+                                    var["depending"] = toks[k]
+                            k += 1
+                        clause.setdefault("varying", var)
+            elif t == "RECORDING" and i + 1 < n and toks[i + 1] == "MODE":
+                j = i + 2
+                if j < n and toks[j] == "IS":
+                    j += 1
+                if j < n and toks[j] in ("F", "V", "U", "S"):
+                    clause.setdefault("recording_mode", toks[j])
+        if clause:
+            out.setdefault(fd.group(1).upper(), clause)
+    return out
+
+
+_IO_CONTROL = re.compile(
+    r"(?<![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-])I-O-CONTROL[ \t\u3000]{0,20}\.", re.I
+)
+_IO_LIMIT = 20000
+
+
+def _rerun_clauses(text: str) -> dict[str, dict[str, Any]]:
+    """File name -> its RERUN clause of I-O-CONTROL: `RERUN [ON assign] EVERY n RECORDS OF file`
+    (IBM Enterprise COBOL Language Reference, I-O-CONTROL paragraph). The first clause for a file wins."""
+    out: dict[str, dict[str, Any]] = {}
+    for m in _IO_CONTROL.finditer(text):
+        end = _FC_END.search(text, m.end())
+        stop = min(end.start() if end else len(text), m.end() + _IO_LIMIT)
+        toks: list[str] = []
+        for t in _TOKEN.finditer(text, m.end(), stop):
+            if t.group(0) == ".":
+                break
+            toks.append(t.group(0) if t.group(0)[0] in "'\"" else t.group(0).upper())
+        starts = [i for i, t in enumerate(toks) if t == "RERUN"]
+        for n, a in enumerate(starts):
+            seg = toks[a + 1 : starts[n + 1] if n + 1 < len(starts) else len(toks)]
+            if "OF" not in seg or seg[-1] == "OF":
+                continue
+            file_name = seg[len(seg) - seg[::-1].index("OF")]
+            clause: dict[str, Any] = {"assign": None, "every": None}
+            if seg[0] == "ON" and len(seg) > 1:
+                clause["assign"] = seg[1].strip("'\"")
+            for j in range(len(seg) - 2):
+                if seg[j] == "EVERY" and seg[j + 1].isdigit() and seg[j + 2] in ("RECORD", "RECORDS"):
+                    clause["every"] = int(seg[j + 1])
+            out.setdefault(file_name, clause)
+    return out
+
+
 def cobol_file_control(code_stream: str) -> list[dict[str, Any]]:
     """Every FILE-CONTROL SELECT of one COBOL file with its organisation, access
     mode and keys (see the module header)."""
@@ -304,6 +488,13 @@ def cobol_file_control(code_stream: str) -> list[dict[str, Any]]:
     newlines = [i for i, ch in enumerate(text) if ch == "\n"]
     rows = _select_rows(text, lambda off: bisect.bisect_left(newlines, off) + 1)
     copies = _fd_copies(text)
+    reruns = _rerun_clauses(text) if "RERUN" in text.upper() else {}
+    fd_clauses = _fd_clauses(text) if "RECORD" in text.upper() else {}
     for r in rows:
         r["fd_copies"] = copies.get((r["select_name"] or "").upper())
+        # Added only when present: an always-present empty key breaks exact-equality tests.
+        if (r["select_name"] or "").upper() in reruns:
+            r["rerun"] = reruns[r["select_name"].upper()]
+        if (r["select_name"] or "").upper() in fd_clauses:
+            r["fd_clauses"] = fd_clauses[r["select_name"].upper()]
     return [r for r in rows if r["select_name"]]

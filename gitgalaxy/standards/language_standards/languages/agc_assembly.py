@@ -8,9 +8,11 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .. import agc_syntax
 from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
 DEFINITION: dict[str, Any] = {
@@ -32,16 +34,27 @@ DEFINITION: dict[str, Any] = {
     # UPGRADED: Maps to Family 3 (Pure Hash)
     # Rationale: Digitized source uses '#' for line-level Commented / Non-Executable Text.
     "lexical_family": "line_exclusive",
+    "scarcity_bounds_dialect": "agc_assembly",
+    "temporal_verbs_dialect": "agc_assembly",
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": re.compile(r"(?m)\bTC\s+([A-Z][A-Z0-9]*)"),
+        # #9968: a whole label token (`TC 2PHSCHNG`, `TC -1CHK`, `TC P34/P74A` -- the old `[A-Z][A-Z0-9]*`
+        # dropped the first two and cut the third to `P34`, a wrong link). `_calls_out_scan` below is what
+        # the detector uses; this pattern stays for readers of the plain rule.
+        "calls_out": re.compile(rf"(?m)\bTCR?[ \t]+({agc_syntax.LABEL_CHARS}+)"),
+        # #9968-#9970: the calls a regex cannot read -- interpretive CALL/STCALL/RTB/CALRB whose target is
+        # on a following operand line, and the CADR/2CADR after BANKCALL, POSTJUMP, WAITLIST, NOVAC ...
+        # -- and register returns (`TC L`, `TC A`) skipped.
+        "_calls_out_scan": agc_syntax.scan_calls,
+        # TCF/BZF/BZMF and interpretive GOTO/BPL/BON... reach a routine without calling it (contract C4).
+        "_transfers_out": agc_syntax.scan_transfers,
         # #3359 (contract C4): `TC Q` transfers control through the Q register --
         # the return idiom, not a call. Upper-case: agc is not declared
         # `identifier_case: insensitive`, so this set is compared exactly.
-        "_calls_out_ignore": frozenset({"Q"}),
+        "_calls_out_ignore": frozenset(agc_syntax.RETURN_REGISTERS),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch (Control Flow / Branching)
-        # Decisions only. EXCLUDES fatal alarms (bailout_hits) and, since #2764,
+        # Decisions only. EXCLUDES fatal alarms (Error Exits) and, since #2764,
         # every UNCONDITIONAL control transfer.
         #
         # BUG FIX #2764 (sibling of assembly's, same issue): this alternation used
@@ -59,7 +72,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(BZF|BZMF|BZE|BMN|BPL|BMI|CCS|OVSK|BVBZ)\b",
             re.I,
         ),
-        # 2. args (Parameters / Coupling)
+        # 2. args (Calls & Signatures With Arguments)
         # Safely captures hardware registers (A, Q, L, Z) ONLY when they are
         # explicitly coupled to an AGC mathematical/memory opcode.
         # Also captures the Bank assignment declarations.
@@ -74,7 +87,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:CA|CS|TS|AD|SU|MULT|DV|MASK|DXCH|LXCH|QXCH|XCH|INDEX|AUG|DIM|INCR|CCS)[ \t]+(?:A|Q|L|Z)\b",
             re.I,
         ),
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Standard instruction flow, data markers, and unconditional control
         # transfer (#2764: TC/TCF/TCR/CALL/GOTO calls-and-jumps and
         # RESUME/RETURN returns moved here out of `branch` -- structure, not
@@ -115,23 +128,26 @@ DEFINITION: dict[str, Any] = {
         # positives against data/constant pseudo-ops (OCT/OCTAL/DEC/
         # 2DEC/ADRES/CADR/EQUALS/etc. all correctly stay excluded --
         # those mark data declarations, not subroutine entries).
-        "func_start": re.compile(
-            r"^([A-Z0-9_-]+)(?=[ \t]+(?:TC|TCF|CA|CAF|CS|TS|DXCH|LXCH|QXCH|XCH|CCS|DLOAD|STORE|CALL|INDEX|"
-            r"EXTEND|INHINT|RELINT|EDRUPT|BZF|BZMF|BPL|BMI|BZE|BMN|RESUME|RETURN|TCR|GOTO|OVSK|BVBZ|"
-            r"AD|ADS|SU|MULT|DV|MASK|INCR|AUG|DIM|DAS|RVQ)\b)",
-            re.M | re.I,
-        ),
+        # #9965 / #9966 (Apollo-11 read 1, epic #9972): the hand-kept 41-opcode list missed every
+        # interpretive entry (`SETINTG STQ`, `INTGRCAL STQ` -- ~800 labelled interpretive lines) and
+        # basic CAE/DOUBLE/ZL/COM/NDX, and the `[A-Z0-9_-]+` label class missed real labels with
+        # `+ / . * = ?` (`M/SOUT`, `CRS61.1`, `CM/DAPON`, `R61C+L01`). Both now come from the full
+        # instruction set and the assembler's label syntax in agc_syntax.py. A column-1 signed number
+        # (`-1 CAE BANKSET`) is a location offset, not a label.
+        "func_start": re.compile(agc_syntax.func_start_pattern(), re.M | re.I),
+        # #9971 (owner ruling 2026-12-02, option B): only a called or address-named label is a routine.
+        "_scope_filters": {"func_start": "agc_program_entry"},
         # 5. class_start
         # AGC lacks native objects.
         "class_start": None,
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming / Validation)
+        # 6. safety (Defensive Checks: assert/try/guards, validation)
         # Real-time safety guards and interrupt control.
         "safety": re.compile(
             r"\b(INHINT|RELINT|TC\s+DOWNRUPT|CS\s+ERESTORE|MUST\s+RESTORE|EDRUPT)\b",
             re.I,
         ),
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
+        # 7. safety_bypasses (Unsafe Constructs: job sleep/wake, TASKOVER and alarm jumps)
         # Bypassing predictable flow or task management risks.
         "safety_bypasses": re.compile(r"\b(TC\s+JOBSLEEP|TC\s+JOBWAKE|TCF\s+2|TASKOVER|TCF\s+ADRERR)\b", re.I),
         # 8. danger (High-Risk Execution / System Calls)
@@ -140,7 +156,7 @@ DEFINITION: dict[str, Any] = {
         # 9. io (I/O & Network Boundaries)
         # Hardware I/O bridging to the Command/Lunar Module.
         "io": re.compile(r"\b(DSKY|CHANNEL|READ|WRITE|V\d+N\d+|OUT\d+|IN\d+)\b", re.I),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Global labels and externally visible entry points.
         # BUG FIX #2730 (api contract): the second alternative counted
         # `EXTEND` and `BEXT`, which are AGC *instructions* (the extracode
@@ -213,7 +229,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(VAD|VSUB|BDSU|DDV|DMP|DSU|SQRT|NORM|SIGN|ABS|SIN|COS|ASIN|ACOS|SPCOS|SPSIN|DOT|CROSS|UNIT|ABVAL|VXV|VXM|MXV)\b",
             re.I,
         ),
-        # 23. heat_triggers (Metaprogramming & Reflection)
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto).
         # Self-modifying logic and VM entry.
         "reflection_metaprogramming": re.compile(r"\b(INDEX|TC\s+INTPRET|DXCH\s+0000|RVQ)\b", re.I),
         # 24. import (Dependency Inclusions)
@@ -230,7 +246,7 @@ DEFINITION: dict[str, Any] = {
         # 25. ownership (Authorship Metadata)
         # #2882 contract: C1 MOD BY / AUTHOR / Contact keyed lines on `#`; every alternative captures (C3)
         "ownership": re.compile(
-            r"^[ \t]*#+[ \t]*MOD[ \t]+BY[ \t]*[:\-]+[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*#+[ \t]*MOD[ \t]+BY[ \t]*[:\-]+[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.M | re.I,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -241,7 +257,7 @@ DEFINITION: dict[str, Any] = {
         # 29. spec_exposure (Spec / Audit Traceability)
         # Linkage to MIT GSOP or mission versions.
         "spec_exposure": re.compile(
-            r"\b(GSOP|LUMINARY|COMANCHE|COLOSSUS|SUNDISK|SUNBURST|PCR\s*\d+|PCN\s*\d+|SPEC\s*-\s*\d+|#\s*REF:)\b",
+            r"(?:\b(GSOP|LUMINARY|COMANCHE|COLOSSUS|SUNDISK|SUNBURST|PCR\s*\d+|PCN\s*\d+|SPEC\s*-\s*\d+)\b|(?<![\w-])(#\s*REF:))",  # #7863: `#` is non-word, so the REF member takes a lookbehind, not \b
             re.I,
         ),
         # 31. ssr_boundaries
@@ -272,21 +288,21 @@ DEFINITION: dict[str, Any] = {
         # #2898: contract-level absence. EXTEND is an opcode-mode prefix, not a type
         # conversion -- AGC assembly has no cast construct.
         "explicit_casts": None,
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort)
         "panics_and_aborts": re.compile(r"\b(POODOO|BAILOUT|TC\s+ALARM|ABORT)\b", re.I),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         "thread_sleeps": re.compile(r"\b(TC\s+JOBSLEEP|VARDELAY)\b", re.I),
         # 43. bitwise_ops (Bitwise Operations)
         "bitwise_ops": re.compile(r"\b(MASK|AD|SU|MULT|DV)\b", re.I),
         # 44. sync_locks (Resource Management & Stability)
         "sync_locks": re.compile(r"\b(INHINT|RELINT|LOCK|UNLOCK)\b", re.I),
-        # 45. immutability_locks (Immutability Constraints)
+        # 45. immutability_locks (Immutability (const/readonly/final))
         "immutability_locks": re.compile(r"\bFIXED\s+MEMORY\b", re.I),
         # 46. cleanup (Resource Cleanup / Teardown)
         "cleanup": re.compile(
             r"\b(ENDOFJOB|RESUME)\b", re.I
         ),  # #2888 C2: EXIT is a control transfer; ENDOFJOB releases the job core set, RESUME the interrupt context
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # Internal task-local labels or non-global tags.
         # BUG FIX: required a lowercase-starting label, but authentic
         # AGC assembly source is uppercase-only (per this section's own

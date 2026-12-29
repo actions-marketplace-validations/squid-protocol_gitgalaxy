@@ -1,0 +1,1256 @@
+{
+ "kind": "cics",
+ "corpus": "aws-mainframe-modernization-carddemo",
+ "program": "COPAUS0C",
+ "program_source": "app/app-authorization-ims-db2-mq/cbl/COPAUS0C.cbl",
+ "copy_dirs": [
+  "app/cpy",
+  "app/app-authorization-ims-db2-mq/cpy",
+  "app/app-authorization-ims-db2-mq/cpy-bms"
+ ],
+ "transid": "CPVS",
+ "clock": "2022/07/18 10:30:15.00",
+ "datasets": {
+  "AWS.M2.CARDDEMO.ACCTDATA.VSAM.KSDS": {
+   "input": "app/data/ASCII/acctdata.txt",
+   "entity": "AccountRecord",
+   "copybook": "app/cpy/CVACT01Y.cpy",
+   "record": "ACCOUNT-RECORD"
+  },
+  "AWS.M2.CARDDEMO.CUSTDATA.VSAM.KSDS": {
+   "input": "app/data/ASCII/custdata.txt",
+   "entity": "CustomerRecord",
+   "copybook": "app/cpy/CVCUS01Y.cpy",
+   "record": "CUSTOMER-RECORD"
+  },
+  "AWS.M2.CARDDEMO.CARDXREF.VSAM.KSDS": {
+   "input": "app/data/ASCII/cardxref.txt",
+   "entity": "CardXrefRecord",
+   "copybook": "app/cpy/CVACT03Y.cpy",
+   "record": "CARD-XREF-RECORD"
+  }
+ },
+ "commarea": {
+  "segments": [
+   {
+    "copybook": "app/app-authorization-ims-db2-mq/cbl/COPAUS0C.cbl",
+    "record": "CARDDEMO-COMMAREA"
+   }
+  ]
+ },
+ "screens": {
+  "COPAU0A": {
+   "copybook": "app/app-authorization-ims-db2-mq/cpy-bms/COPAU00.cpy",
+   "input": "COPAU0AI",
+   "output": "COPAU0AO"
+  }
+ },
+ "ims": {
+  "dbd": [
+   "app/app-authorization-ims-db2-mq/ims/DBPAUTP0.dbd"
+  ],
+  "psb": "app/app-authorization-ims-db2-mq/ims/PSBPAUTB.psb",
+  "seed": {
+   "DBPAUTP0": {
+    "unload": "app/app-authorization-ims-db2-mq/data/EBCDIC/AWS.M2.CARDDEMO.IMSDATA.DBPAUTP0.dat",
+    "skip": [
+     223
+    ]
+   }
+  },
+  "segments": {
+   "PAUTSUM0": {
+    "copybook": "app/app-authorization-ims-db2-mq/cbl/COPAUA0C.cbl",
+    "record": "PENDING-AUTH-SUMMARY"
+   },
+   "PAUTDTL1": {
+    "copybook": "app/app-authorization-ims-db2-mq/cbl/COPAUA0C.cbl",
+    "record": "PENDING-AUTH-DETAILS"
+   }
+  },
+  "compare": [
+   "DBPAUTP0"
+  ]
+ },
+ "notes": "CardDemo's pending-authorization summary screen (transaction CPVS, program COPAUS0C, app-authorization-ims-db2-mq): pseudo-conversational. Given an account it reads the card cross-reference (through the CXACAIX alternate index), the account and the customer, schedules PSB PSBPAUTB (EXEC DLI SCHD), reads the account's PAUTSUM0 summary segment (GU qualified by ACCNTID) and lists its PAUTDTL1 details five to a page (GNP, a sixth probes for a next page); PF8 / PF7 page forward and back by repositioning (GNP WHERE the page's key), an 'S' beside a row XCTLs to COPAUS1C, PF3 XCTLs to the caller. The PSB is released by SYNCPOINT before each SEND. The database is the corpus's own HD unload (22 roots, the last with a blank key left out), the VSAM files are CardDemo's data; the screen, the COMMAREA, every EXEC DLI / CICS event and the final database are compared. Derived from CardDemo (Apache-2.0; Copyright Amazon.com, Inc. or its affiliates): LICENSE and NOTICE here are the source's own.",
+ "scenarios": [
+  {
+   "name": "first-entry-no-commarea",
+   "aid": "DFHENTER",
+   "commarea": null,
+   "why": "EIBCALEN 0: INITIALIZE the COMMAREA, send the empty screen (no account, no PSB scheduled)"
+  },
+  {
+   "name": "entered-from-menu-no-account",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 0
+   },
+   "why": "CDEMO-PGM-CONTEXT 0 (not re-entered) and CDEMO-ACCT-ID not numeric: ACCTIDO blank, WS-ACCT-ID LOW-VALUES, GATHER-DETAILS does nothing"
+  },
+  {
+   "name": "entered-from-menu-with-account",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 0,
+    "CDEMO-ACCT-ID": 5
+   },
+   "why": "CDEMO-PGM-CONTEXT 0 with a numeric CDEMO-ACCT-ID (5): the account's xref, account and customer are read, the PSB scheduled, the summary read by GU and its one detail listed"
+  },
+  {
+   "name": "enter-no-account",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": ""
+    }
+   },
+   "why": "ENTER with the account field blank: 'Please enter Acct Id...'"
+  },
+  {
+   "name": "enter-account-not-numeric",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "ABC"
+    }
+   },
+   "why": "ENTER with a non-numeric account: 'Acct Id must be Numeric ...'"
+  },
+  {
+   "name": "enter-account-one-page",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000017"
+    }
+   },
+   "why": "account 17: a summary and 2 details; the probe GNP after them ends the account (GE), no next page"
+  },
+  {
+   "name": "enter-account-single-detail",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000005"
+    }
+   },
+   "why": "account 5: one detail"
+  },
+  {
+   "name": "enter-account-two-pages",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "account 1: 6 details, a full page of 5 and a probe that finds a sixth: NEXT-PAGE-YES, the page's first key kept"
+  },
+  {
+   "name": "enter-account-without-summary",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000002"
+    }
+   },
+   "why": "account 2 is in the xref, account and customer files but holds no PAUTSUM0: GU answers GE, the counts and balances show zero"
+  },
+  {
+   "name": "enter-account-not-in-xref",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000099"
+    }
+   },
+   "why": "account 99 is in no xref record: NOTFND is reported, the screen sent (the program goes on to read with the stale xref)"
+  },
+  {
+   "name": "enter-account-fifty-details",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000007"
+    }
+   },
+   "why": "account 7: 50 details (the largest chain)"
+  },
+  {
+   "name": "select-row-1",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "SEL0001I": "S"
+    }
+   },
+   "why": "'S' beside row 1: XCTL to COPAUS1C with that row's key"
+  },
+  {
+   "name": "select-row-3",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "SEL0003I": "S"
+    }
+   },
+   "why": "'S' beside row 3: XCTL to COPAUS1C with that row's key"
+  },
+  {
+   "name": "select-row-5",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "SEL0005I": "S"
+    }
+   },
+   "why": "'S' beside row 5: XCTL to COPAUS1C with that row's key"
+  },
+  {
+   "name": "select-lowercase",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "SEL0002I": "s"
+    }
+   },
+   "why": "'s' is a selection too"
+  },
+  {
+   "name": "select-invalid-code",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "SEL0001I": "X"
+    }
+   },
+   "why": "any code but S: 'Invalid selection. Valid value is S'"
+  },
+  {
+   "name": "pf3-to-menu",
+   "aid": "DFHPF3",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-TO-PROGRAM": "COMEN01C"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "PF3 with a caller: XCTL to the program it was entered from"
+  },
+  {
+   "name": "pf3-no-caller",
+   "aid": "DFHPF3",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "PF3 with CDEMO-TO-PROGRAM spaces: XCTL to COSGN00C"
+  },
+  {
+   "name": "pf3-linked-entry-no-area",
+   "aid": "DFHPF3",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-TO-PROGRAM": "COMEN01C"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "link_entry": true,
+   "dto_entry": true,
+   "why": "#11193: PF3 entered by handleLink(request, byte[]) with the typed request and no area: lastLinkBytes() of COPAUS0C must answer null"
+  },
+  {
+   "name": "pf7-at-top",
+   "aid": "DFHPF7",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "PF7 on page 1: 'You are already at the top of the page...'"
+  },
+  {
+   "name": "pf8-to-page-two",
+   "aid": "DFHPF8",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "PF8 on page 1 of account 1: GU, GNP WHERE key = the page's last, then the sixth detail"
+  },
+  {
+   "name": "pf8-at-bottom",
+   "aid": "DFHPF8",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 17,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\f\u0083WI\u0018\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "N",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vp\f\u0083Q\u00829\\",
+    "CDEMO-CPVS-AUTH-KEYS": "vp\f\u0083Q\u00829\\",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vp\f\u0083WI\u0018\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000017"
+    }
+   },
+   "why": "PF8 on the last page (NEXT-PAGE-NO): 'You are already at the bottom of the page...'"
+  },
+  {
+   "name": "pf8-no-last-key",
+   "aid": "DFHPF8",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "N"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "PF8 with CDEMO-CPVS-PAUKEY-LAST blank: no GU, the flag decides"
+  },
+  {
+   "name": "pf7-from-page-two",
+   "aid": "DFHPF7",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 2,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\f\u0083s\u0091'\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "N",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vp\f\u0083s\u0091'\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "PF7 on page 2: back to page 1 from PREV-PG(1): GU, then GNP WHERE key = that key and 4 more"
+  },
+  {
+   "name": "pf5-invalid-key",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "any other key: CCDA-MSG-INVALID-KEY"
+  },
+  {
+   "name": "read-xref-io-error",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000005"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CXACAIX",
+     "resp": "IOERR",
+     "why": "WHEN OTHER"
+    }
+   ],
+   "why": "WHEN OTHER of GETCARDXREF-BYACCT"
+  },
+  {
+   "name": "read-acct-io-error",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000005"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "ACCTDAT",
+     "resp": "IOERR",
+     "why": "WHEN OTHER"
+    }
+   ],
+   "why": "WHEN OTHER of GETACCTDATA-BYACCT"
+  },
+  {
+   "name": "read-cust-io-error",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000005"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CUSTDAT",
+     "resp": "IOERR",
+     "why": "WHEN OTHER"
+    }
+   ],
+   "why": "WHEN OTHER of GETCUSTDATA-BYCUST"
+  },
+  {
+   "name": "enter-gu-system-error",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000017"
+    }
+   },
+   "why": "DL/I fault: GU of the summary answers AC: WHEN OTHER, 'System error while reading AUTH Summary'",
+   "dli_faults": [
+    {
+     "op": "GU",
+     "nth": 1,
+     "status": "AC"
+    }
+   ]
+  },
+  {
+   "name": "enter-gnp-system-error",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000017"
+    }
+   },
+   "why": "DL/I fault: the first GNP of the details answers AC: WHEN OTHER, 'System error while reading AUTH Details'",
+   "dli_faults": [
+    {
+     "op": "GNP",
+     "nth": 1,
+     "status": "AC"
+    }
+   ]
+  },
+  {
+   "name": "enter-gnp-end-of-db-mid-page",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "DL/I fault: the third GNP answers GB (END-OF-DB): the page ends at two rows, AUTHS-EOF",
+   "dli_faults": [
+    {
+     "op": "GNP",
+     "nth": 3,
+     "status": "GB"
+    }
+   ]
+  },
+  {
+   "name": "pf8-reposition-system-error",
+   "aid": "DFHPF8",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "DL/I fault: PF8's repositioning GNP (WHERE the page's key) answers AC: WHEN OTHER, 'System error while repos. AUTH Details'",
+   "dli_faults": [
+    {
+     "op": "GNP",
+     "nth": 1,
+     "status": "AC"
+    }
+   ]
+  },
+  {
+   "name": "pf8-reposition-gnp-ge",
+   "aid": "DFHPF8",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "DL/I fault: the repositioning GNP answers GE (planned by the harness, not a real qualified miss, which stays refused): SEGMENT-NOT-FOUND arm, AUTHS-EOF",
+   "dli_faults": [
+    {
+     "op": "GNP",
+     "nth": 1,
+     "status": "GE"
+    }
+   ]
+  },
+  {
+   "name": "pf8-page-gnp-system-error",
+   "aid": "DFHPF8",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "DL/I fault: the GNP after the reposition answers AC: WHEN OTHER, 'System error while reading AUTH Details'",
+   "dli_faults": [
+    {
+     "op": "GNP",
+     "nth": 2,
+     "status": "AC"
+    }
+   ]
+  },
+  {
+   "name": "select-row-4",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "SEL0004I": "S"
+    }
+   },
+   "why": "'S' beside row 4: the SEL0004I arm (the fourth WHEN of PROCESS-ENTER-KEY's EVALUATE) takes that row's key and XCTLs to COPAUS1C"
+  },
+  {
+   "name": "enter-account-probe-gnp-ends",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000007"
+    }
+   },
+   "why": "account 7: five details fill the page, then the probe GNP (the sixth call) answers GE (the harness plans it): AUTHS-EOF, NEXT-PAGE-NO although the page was full",
+   "dli_faults": [
+    {
+     "op": "GNP",
+     "nth": 6,
+     "status": "GE"
+    }
+   ]
+  },
+  {
+   "name": "enter-schd-tc-once",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000017"
+    }
+   },
+   "why": "DL/I fault: the first SCHD answers TC (the PSB is already held): SCHEDULE-PSB TERMs and schedules again, the second SCHD is clean and the page is shown as in enter-account-one-page",
+   "dli_faults": [
+    {
+     "op": "SCHD",
+     "nth": 1,
+     "status": "TC"
+    }
+   ]
+  },
+  {
+   "name": "enter-schd-fails",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000017"
+    }
+   },
+   "why": "DL/I fault: every SCHD answers TC (still held after the TERM): STATUS-OK is false, 'System error while scheduling PSB' is sent",
+   "dli_faults": [
+    {
+     "op": "SCHD",
+     "nth": "*",
+     "status": "TC"
+    }
+   ]
+  },
+  {
+   "name": "enter-account-declined-detail",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000005"
+    }
+   },
+   "ims_seed": {
+    "DBPAUTP0": {
+     "insert": [
+      {
+       "after": 8,
+       "segment": "PAUTDTL1",
+       "fields": {
+        "PA-AUTH-TIME-9C": 835153124,
+        "PA-AUTH-RESP-CODE": "05"
+       }
+      }
+     ]
+    }
+   },
+   "why": "account 5 with a second detail whose PA-AUTH-RESP-CODE is '05' (declined): the list shows it 'D', the first (approved '00') 'A'"
+  },
+  {
+   "name": "entered-with-account-id-letters",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 0,
+    "CDEMO-ACCT-ID": {
+     "hex": "4142434445464748494A4B"
+    }
+   },
+   "why": "CDEMO-PGM-CONTEXT 0 with letters in CDEMO-ACCT-ID (raw bytes): IS NUMERIC is false, the account field is blanked and WS-ACCT-ID gets LOW-VALUES"
+  },
+  {
+   "name": "dto-invalid-key",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "AB12",
+    "CDEMO-FROM-PROGRAM": "PROGFROM",
+    "CDEMO-USER-ID": "USERIDXX",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 12345678901,
+    "CDEMO-TO-TRANID": "CD34",
+    "CDEMO-TO-PROGRAM": "PROGTO01",
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "FIRSTNAMEFIRSTNAMEFIRSTN",
+    "CDEMO-CUST-MNAME": "MIDDLENAMEMIDDLENAMEMIDDL",
+    "CDEMO-CUST-LNAME": "LASTNAMELASTNAMELASTNAMEL",
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": 1234567890123456,
+    "CDEMO-LAST-MAP": "LASTMAP",
+    "CDEMO-LAST-MAPSET": "LASTSET"
+   },
+   "dto_entry": true,
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "PF5 entered with the typed COMMAREA only (#11193): CUST-ID and ACCT-STATUS come back unchanged, then 'Invalid key pressed'"
+  },
+  {
+   "name": "select-row-without-key",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "SEL0002I": "S"
+    }
+   },
+   "why": "'S' on a row whose saved authorization key is blank (#11193): no XCTL, the account is gathered again"
+  },
+  {
+   "name": "invalid-key-typed-outputs",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "ACCSTATI": "Z",
+     "PAMT001I": "123.45",
+     "CREDLIMI": "7",
+     "TRNID02I": "TYPEDTRAN",
+     "ERRMSGI": "typed message"
+    }
+   },
+   "why": "Invalid key with ACCSTAT, PAMT001, CREDLIM, TRNID02 and ERRMSG typed (#11193): the resent screen keeps them"
+  },
+  {
+   "name": "invalid-key-typed-date-balance",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001",
+     "PDATE01I": "01/02/03",
+     "CURTIMEI": "11:22:33",
+     "CREDBALI": "987654321",
+     "CURDATEI": "09/09/09"
+    }
+   },
+   "why": "Invalid key with a row date, the credit balance, the header date and the header time typed (#11193): the resent screen keeps the row date and the balance, and the header is the program's own"
+  },
+  {
+   "name": "dto-pf8-last-page-key",
+   "aid": "DFHPF8",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y"
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "dto_entry": true,
+   "why": "A typed caller's PF8 (#11193): the page after the COMMAREA's last page key"
+  },
+  {
+   "name": "dto-plain-entry-tables",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "AB12",
+    "CDEMO-FROM-PROGRAM": "PROGFROM",
+    "CDEMO-USER-ID": "USERIDXX",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 12345678901,
+    "CDEMO-TO-TRANID": "CD34",
+    "CDEMO-TO-PROGRAM": "PROGTO01",
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "FIRSTNAMEFIRSTNAMEFIRSTN",
+    "CDEMO-CUST-MNAME": "MIDDLENAMEMIDDLENAMEMIDDL",
+    "CDEMO-CUST-LNAME": "LASTNAMELASTNAMELASTNAMEL",
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": 1234567890123456,
+    "CDEMO-LAST-MAP": "LASTMAP",
+    "CDEMO-LAST-MAPSET": "LASTSET",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "PREV0001",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(2)": "PREV0002",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(3)": "PREV0003",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(4)": "PREV0004",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(5)": "PREV0005",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(6)": "PREV0006",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(7)": "PREV0007",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(8)": "PREV0008",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(9)": "PREV0009",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(10)": "PREV0010",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(11)": "PREV0011",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(12)": "PREV0012",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(13)": "PREV0013",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(14)": "PREV0014",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(15)": "PREV0015",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(16)": "PREV0016",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(17)": "PREV0017",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(18)": "PREV0018",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(19)": "PREV0019",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(20)": "PREV0020",
+    "CDEMO-CPVS-AUTH-KEYS": "AUTH0001",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "AUTH0002",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "AUTH0003",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "AUTH0004",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "AUTH0005"
+   },
+   "dto_entry": true,
+   "plain_entry": true,
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "A typed caller of handleTransaction with no bytes (#11193): all 20 previous-page keys and 5 authorization keys come back in the caller's object, then 'Invalid key pressed'"
+  },
+  {
+   "name": "dto-short-prev-page",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "AB12",
+    "CDEMO-FROM-PROGRAM": "PROGFROM",
+    "CDEMO-USER-ID": "USERIDXX",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 12345678901,
+    "CDEMO-TO-TRANID": "CD34",
+    "CDEMO-TO-PROGRAM": "PROGTO01",
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "FIRSTNAMEFIRSTNAMEFIRSTN",
+    "CDEMO-CUST-MNAME": "MIDDLENAMEMIDDLENAMEMIDDL",
+    "CDEMO-CUST-LNAME": "LASTNAMELASTNAMELASTNAMEL",
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": 1234567890123456,
+    "CDEMO-LAST-MAP": "LASTMAP",
+    "CDEMO-LAST-MAPSET": "LASTSET",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "PREV0001",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(2)": "PREV0002",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(3)": "PREV0003",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(4)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(5)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(6)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(7)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(8)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(9)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(10)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(11)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(12)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(13)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(14)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(15)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(16)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(17)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(18)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(19)": " ",
+    "CDEMO-CPVS-PAUKEY-PREV-PG(20)": " ",
+    "CDEMO-CPVS-AUTH-KEYS": "AUTH0001",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "AUTH0002",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "AUTH0003",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "AUTH0004",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "AUTH0005"
+   },
+   "dto_entry": true,
+   "dto_short": {
+    "CDEMO-CPVS-PAUKEY-PREV-PG": 3
+   },
+   "receive": {
+    "COPAU0A": {
+     "ACCTIDI": "00000000001"
+    }
+   },
+   "why": "A typed caller that lists only 3 previous-page keys (#11193): the 17 it leaves out are spaces in the record, then 'Invalid key pressed'"
+  },
+  {
+   "name": "clear-key-sends-uncleared-map",
+   "aid": "DFHCLEAR",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 1,
+    "CDEMO-CPVS-PAGE-NUM": 1,
+    "CDEMO-CPVS-PAUKEY-LAST": "vp\fv\u0090\u0091F\u009c",
+    "CDEMO-CPVS-NEXT-PAGE-FLG": "Y",
+    "CDEMO-CPVS-PAUKEY-PREV-PG": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS": "vi\u009c\u0099\u0087GDL",
+    "CDEMO-CPVS-AUTH-KEYS(2)": "vi\u009c\u0099\u0087H8\u008c",
+    "CDEMO-CPVS-AUTH-KEYS(3)": "vp\fv\u0090\u0089\u0011\\",
+    "CDEMO-CPVS-AUTH-KEYS(4)": "vp\fv\u0090\u00904|",
+    "CDEMO-CPVS-AUTH-KEYS(5)": "vp\fv\u0090\u0091F\u009c"
+   },
+   "why": "#11193: CLEAR sends no data, so RECEIVE MAP is MAPFAIL and COPAU0AI is never cleared; the invalid-key SEND carries its colour and highlight bytes as WORKING-STORAGE started, no VALUE clause (register L3: X'40', a value, not X'00')"
+  }
+ ]
+}

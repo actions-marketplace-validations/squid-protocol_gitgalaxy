@@ -1,91 +1,77 @@
-# The Architecture of DOOM: A Structural Physics Teardown of a Gaming Legend
-
-**Executive Summary:** We performed a deep **static code analysis** on the original DOOM (linuxdoom-1.10) source code. By mapping its structural physics, we uncover the low-level **software architecture**, tight C coupling, and foundational "God Nodes" that revolutionized real-time 3D rendering. This teardown exposes the **technical debt**, memory mechanics, and raw procedural efficiency of a 29,000-line masterpiece that defined an entire industry long before modern **microservices** or object-oriented frameworks.
-
-### Welcome to the Museum of Code
-
-Released by id Software in 1993 and later open-sourced, DOOM is a seminal artifact in software engineering history. John Carmack and John Romero’s engine didn’t just pioneer the first-person shooter genre; it demonstrated how to extract maximum performance from constrained 486 processors. By utilizing binary space partitioning (BSP trees), fixed-point arithmetic, and a custom zone memory allocator, the engine achieved unprecedented speed and fluidity.
-
-But how does the code that gave us Deathmatch hold up to modern architectural scrutiny? We ran the DOOM repository through the **GitGalaxy blAST engine**—an AST-free structural physics scanner—to strip away the nostalgia and visualize its raw code complexity, coupling, and fragility. Here is the physical reality of a 29,000-line C monolith.
-
-> [!NOTE]
-> *Insert WebGL/Video rotation of the galaxy here*
-
-### The 3D Cartography: Macro State
-
-Mapping DOOM reveals an incredibly compact and laser-focused procedural C ecosystem. It is a masterclass in strict, bare-metal execution.
-
-| Macro State Metric | Value | Architectural Interpretation |
-| :--- | :--- | :--- |
-| **Total LOC** | **29,164** | Highly compact. A complete game engine, renderer, and networking stack in under 30k lines. |
-| **Language Profile** | **93.2% C** | Pure native C execution, prioritizing raw performance over higher-level abstractions. |
-| **Network Modularity** | **0.3155** | Moderate modularity. Platform-specific layers are somewhat separated from core logic, but domain boundaries still overlap significantly. |
-| **Cyclic Density** | **1.4%** | Low static friction. There are a few dependency loops (typical in game state handling), but the compile path remains highly stable. |
-| **Articulation Pts** | **13** | High resilience. Only 13 files act as single points of failure that would shatter the network topology if removed. |
-
-### The "House of Cards": Architectural Choke Points
-
-In software architecture, we identify structural health by separating **Structural Pillars** (the foundational files everything relies on) from **Fragile Orchestrators** (the complex controllers pulling everything together).
-
-Here is how DOOM distributes its architectural weight:
-
-**Top 5 Structural Pillars (Highest Inbound Blast Radius):**
-These files act as core load-bearing infrastructure. Because DOOM is heavily procedural, global state and definition headers anchor the entire repository.
-* **`linuxdoom-1.10/doomdef.h`** — **48 inbound connections**
-* **`linuxdoom-1.10/doomstat.h`** — **35 inbound connections**
-* **`linuxdoom-1.10/i_system.h`** — **33 inbound connections**
-* **`linuxdoom-1.10/z_zone.h`** — **27 inbound connections**
-* **`sndserv/sounds.h`** — **23 inbound connections**
-
-**Top 5 Orchestrators (Highest Outbound Coupling):**
-These files pull in massive amounts of external dependencies. They are highly coupled to drive the game loop and interface with the operating system.
-* **`linuxdoom-1.10/d_main.c`** — **30 outbound dependencies**
-* **`linuxdoom-1.10/g_game.c`** — **28 outbound dependencies**
-* **`linuxdoom-1.10/m_menu.c`** — **23 outbound dependencies**
-* **`linuxdoom-1.10/i_video.c`** — **21 outbound dependencies**
-* **`linuxdoom-1.10/i_sound.c`** — **20 outbound dependencies**
-
-*Architectural Insight:* The architecture is a classic C monolith reliant on global state. Headers like `doomdef.h` and `doomstat.h` act as universal data dictionaries. Orchestration is deeply centralized in `d_main.c` (the main entry point and setup loop) and `g_game.c` (the tick-by-tick game state manager), which must import nearly the entire system to function.
-
-### Technical Debt & The "God Nodes"
-
-Game engines require intense state management and rapid decision-making, which leads to massive, centralized functions with significant cognitive load.
-
-**The Heaviest Functions (Impact Score):**
-* **`P_UseSpecialLine`** (in `p_switch.c`): Impact Score **194.9** (379 LOC). A massive logic gate handling map triggers, switches, and environmental interactions.
-* **`D_DoomMain`** (in `d_main.c`): Impact Score **172.2** (361 LOC). The God Node that initializes the entire engine, memory, and subsystems.
-* **`G_Ticker`** (in `g_game.c`): Impact Score **163.1** (144 LOC). The beating heart of the game loop, orchestrating player commands and world updates.
-
-**Cumulative Risk Outliers:**
-The highest multi-dimensional technical debt is found in the AI and engine initialization modules:
-* **`p_enemy.c`**: Cumulative Risk **506.69**. Responsible for monster AI (`A_Chase`, `P_NewChaseDir`). It carries 76.5% Tech Debt Exposure due to the complex, hardcoded nature of its state machines.
-* **`p_saveg.c`**: Cumulative Risk **488.81**. The save-game state serializer, carrying high cognitive load to safely archive dynamic world data.
-* **`z_zone.c`**: Cumulative Risk **483.22**. The custom memory allocator (`Z_Malloc`, `Z_Free`).
-
-**The Key Person Risk (Silos):**
-Unlike massive modern enterprise repositories plagued by "Bus Factor" risks, GitGalaxy detected **0.0% Silo Risk** across DOOM's heaviest files. This is a hallmark of id Software's tight-knit, collaborative engineering environment in the 1990s—there are no modern "Key Person" bottlenecks where only one developer understands a critical module.
-
-### The Security Perimeter (Zero-Trust & X-Ray)
-
-Applying modern zero-trust security lenses to a 1993 game engine highlights the raw, unrestricted nature of early PC development.
-
-* **Autonomous AI Threats & Malware:** **0 detected**. The codebase is perfectly clean of malicious structural DNA.
-* **Supply Chain Firewall:** **0 Blacklisted / 0 Unknown Dependencies**. An immaculate perimeter. DOOM relies entirely on native C and POSIX APIs, avoiding the vulnerability of third-party package ecosystems.
-* **Binary Anomalies (X-Ray):** **0 hits**.
-* **Weaponizable Surface Exposures:** The engine flagged `d_net.c` (multiplayer networking) with **3.5% Raw Memory Manipulation**. DOOM relies entirely on a custom memory allocator (`z_zone.c`) rather than safe abstractions. This low-level pointer arithmetic and manual buffering was essential for 1993 performance but represents a classic memory corruption surface if exposed to modern, untrusted network inputs.
-
-### Conclusion
-
-DOOM remains a masterclass in pragmatic, performance-driven software engineering. Despite its age, it boasts a remarkably clean dependency chain and moderate modularity (0.3155) that successfully separates platform-specific I/O (`i_video.c`, `i_sound.c`) from the core game simulation (`g_game.c`). While its reliance on global state headers and manual memory allocation carries inherent technical debt by today's standards, these were the exact, deliberate architectural decisions that allowed it to run at 35 frames per second on a 386 processor. 
-
 ---
-### See Your Own Code in 3D
-This architectural teardown was generated using **GitGalaxy**, an AST-free structural physics engine that treats codebases like gravitational networks.
-
-* 🌌 **Explore the 3D WebGPU Galaxy:** Upload your own repo's JSON payload securely in your browser at [gitgalaxy.io](https://gitgalaxy.io/).
-* ⚙️ **View the Source:** GitGalaxy is open-source. Check out the blAST engine at [github.com/squid-protocol/gitgalaxy](https://github.com/squid-protocol/gitgalaxy).
-* 🚀 **Automate your Security:** Deploy the GitGalaxy Supply Chain Firewall and X-Ray Inspector directly into your CI/CD pipeline using our [GitHub Actions](#).
-
+title: "DOOM's DNA: What Survives When Code Is Copied, Translated and Rebuilt"
+description: "53 programs descended from DOOM's 1997 source, in 17 languages: a function's identity comes in layers that come off in stages, borrowed code shows up…"
 ---
+# DOOM's DNA
 
-**[⬅️ Back to Master Index](../index.md)**
+**What survives when code is copied, translated and rebuilt**
+
+*How many ways can you build DOOM? People have rebuilt it in C, Go, Java, Kotlin, Crystal, Fortran, SQL, COBOL and more. We measured 53 of those programs against the 1997 original to see what of the original is still inside each one.*
+
+*By Joe Esquibel · November 2026 · made with the [GitGalaxy](https://github.com/squid-protocol/gitgalaxy) code-scanning engine · full study: [doom-dna](https://github.com/squid-protocol/doom-dna)*
+
+In 1997 id Software released DOOM's source code: about 780 functions of C. The programs measured here fall into five groups:
+* **29** ports and forks that kept the C;
+* **9** translations into another language;
+* **9** engines rebuilt from scratch;
+* **3** DOOM-like games written by people;
+* **2** DOOM-like games written by AI coding agents.
+
+Twelve unrelated programs (Quake, Lua, nginx, curl and others) serve as controls. Many of these programs play the same game from the same files, and several claim to replay the original's recorded demos exactly. So the question is not *whether* they do the same thing. It is **what of the original's code they still carry**.
+
+![The family tree the programs claim](doom-dna/family_tree.png)
+*The family tree the programs claim, from what each one's README says about its parent. The measurements below test it.*
+
+## 1. A function comes in layers, and they come off in stages
+
+A function is more than its code. It has a **name**, its **code text**, a **shape** (size, branches, loops), **comments**, the **names of the functions it calls**, and the **data fields it reads and writes** (a monster's `momx`, a floor's `floorheight`). We measured each of these separately, with a cutoff set by shuffled decoys rather than by hand.
+
+![Average share of the original's functions whose layer was kept, by kind of descendant](doom-dna/layer_stages.png)
+
+As a descendant drifts further from the original, the layers come off in stages:
+* **Close forks** keep nearly everything.
+* **Translations** lose the code text and shape: there is no C left to compare. They keep the names, and about half of the comments, calls and fields.
+* **Re-architected engines** keep names and little else.
+* **Engines rebuilt from scratch** keep little beyond reused names, and the AI-written games keep nothing at all, even when they play the same game.
+
+Comments travel surprisingly far. The Java port still carries 81% of the original's comment paragraphs, its Kotlin offspring 78%, the Crystal port 73%. Rewrites sit near zero. room4doom, built from the 3DO source, keeps 14%. Unrelated programs sit at 0 to 2%.
+
+> Code you can see working the same can carry none of the original's code. Inheritance is about copying, not behaviour.
+
+**One honest caveat:** the stages describe kinds of descendants, not a fixed order inside every function. When we tested whether each function loses its code text, then its comments, then its fields, in that order, the pattern held on the programs we built the method on. It did **not** hold on 30 programs we had never measured. Layers mostly go together; when they come apart, it can be in either direction.
+
+## 2. Borrowed code shows up between cousins
+
+Family trees assume code passes from parent to child. Ports also copy *sideways*, from cousins, and the layers catch it:
+* **Chocolate Doom's text-mode menu library** turns up inside Eternity (210 of 276 functions matched) and Odamex (178 of 212). Neither is a Chocolate Doom descendant, and the match was found without reading any names.
+* **id's own iPhone port (doom-ios)** carries hundreds of functions from PrBoom+, a community port it never mentions.
+* **Quake's code sits inside two DOOM ports** (doom-ios and Odamex). It was found by its comments and call names, across files no name search would flag.
+
+Against unrelated programs, the comment, call-name and field layers find **zero** matches. Shape alone is looser: it is more precise than names at spotting sideways copies (0.39 against 0.19), but it also flags some unrelated functions. That is why every shape match must beat shuffled decoys before it counts. Shape still finds a copy after it has been renamed (0.95, against 0.00 for names).
+
+## 3. Each port's real parents, part by part
+
+The original's call graph (which function calls which) splits by itself into **16 parts**: monsters, the 3D renderer, doors and lifts, the automap, the sound daemon and so on. The parts are stable: 100 reruns give the same groups. Close copies keep them almost intact. Sort a port's functions into those 16 parts and colour each by **where it was copied from**, and the real family shows:
+
+![Each port's functions by subsystem, coloured by the progenitor they trace to](doom-dna/progenitors.png)
+
+* **Crispy Doom** traces 1,203 functions to Chocolate Doom, its parent, against 516 straight from the original.
+* **Nugget Doom** is mostly Woof, its parent (1,556 functions).
+* **doom-ios** carries nearly as much PrBoom+ (318 functions) as original code (398), across nearly every part of the game.
+* **gore**, the Go translation, comes straight from the original in every part.
+* **The controls:** Quake traces 37 of its 5,351 functions to DOOM, and Lua none.
+
+**[Explore every port, part by part →](doom-dna/subsystem-map.html)**
+
+## What it can't tell you
+* **Where the code came from, not whether it works.** Behaviour is a separate test: swapping a port's function into Chocolate Doom and replaying demos works only between near-copies.
+* **The family tree is declared, not discovered.** The links come from each project's README; the measurements test them.
+* **One family of programs.** Whether the same holds outside DOOM is the next test.
+
+## How we know it's not luck
+* **Against unrelated programs:** controls give zero matches on the calibrated layers.
+* **Against chance:** every cutoff is set by shuffled decoys.
+* **Against people:** blind readers judged sampled matches; the comment layer was 96–100% correct.
+* **Against ourselves:** every test was registered before it ran and reviewed twice. The failures are published.
+
+**Check my work.** The [full study and every experiment](https://github.com/squid-protocol/doom-dna/blob/main/docs/EXPERIMENTS.md); the [pinned list of programs](https://github.com/squid-protocol/doom-dna/tree/main/manifest); the figures are drawn by [`measure/readme_figures.py`](https://github.com/squid-protocol/doom-dna/blob/main/measure/readme_figures.py). The earlier long-form interactive edition: [DOOM's DNA (interactive)](doom-dna/index.html).

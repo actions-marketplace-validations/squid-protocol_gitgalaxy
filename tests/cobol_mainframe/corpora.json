@@ -190,6 +190,88 @@
           "src/R001TK62.pli"
         ]
       }
+    },
+    {
+      "name": "dbb-mortgage-application",
+      "url": "https://github.com/IBM/dbb",
+      "branch": "main",
+      "ref": "ce2c1be58eb049e000c6627bd8273263fef0c606",
+      "license": "Apache-2.0",
+      "languages": [
+        "cobol",
+        "bms"
+      ],
+      "answer_key": "tests/cobol_mainframe/answer_key/dbb-mortgage-application.json",
+      "excerpt": {
+        "why": "IBM's DBB MortgageApplication sample: the payment calculator EPSMPMT (CALLed by EPSCSMRT, dynamically), the number validator EPSNBRVL, the CICS/DB2 screen program EPSCMORT (which CALLs EPSNBRVL and LINKs), and the browse program EPSMLIST.",
+        "files": [
+          "zBuilder/MortgageApplication/cobol/epsmpmt.cbl",
+          "zBuilder/MortgageApplication/cobol/epsnbrvl.cbl",
+          "zBuilder/MortgageApplication/cobol/epscsmrt.cbl",
+          "zBuilder/MortgageApplication/cobol/epscmort.cbl",
+          "zBuilder/MortgageApplication/cobol/epsmlist.cbl",
+          "zBuilder/MortgageApplication/copybook/epsmtcom.cpy",
+          "zBuilder/MortgageApplication/copybook/epsmtinp.cpy",
+          "zBuilder/MortgageApplication/copybook/epsmtout.cpy",
+          "zBuilder/MortgageApplication/copybook/epsnbrpm.cpy",
+          "zBuilder/MortgageApplication/copybook/epspdata.cpy",
+          "zBuilder/MortgageApplication/copybook/epsmortf.cpy",
+          "zBuilder/MortgageApplication/bms/epsmort.bms",
+          "zBuilder/MortgageApplication/bms/epsmlis.bms"
+        ]
+      },
+      "notes": "IBM Dependency Based Build's MortgageApplication (zBuilder/MortgageApplication): a small CICS/DB2 estate from a different IBM team than CBSA/GenApp -- CALLed computation subprograms (EPSMPMT, EPSNBRVL), a dynamic CALL driver (EPSCSMRT), a BMS/DB2 CICS program (EPSCMORT) and a VSAM browse (EPSMLIST). EPSCSMRD is a generated web-service wrapper (channels/containers, SOAPFAULT, LE condition handlers). The repository is the whole DBB samples repo; only zBuilder/MortgageApplication is COBOL."
+    },
+    {
+      "name": "cics-async-api-credit-card-application-example",
+      "url": "https://github.com/cicsdev/cics-async-api-credit-card-application-example",
+      "branch": "main",
+      "ref": "c32c52fcfd8d587b352f67959a5dfb0d11dbd8bb",
+      "license": "Apache-2.0",
+      "languages": [
+        "cobol"
+      ],
+      "answer_key": "tests/cobol_mainframe/answer_key/cics-async-api-credit-card-application-example.json",
+      "excerpt": {
+        "why": "IBM's CICS asynchronous API credit-card application: two front-end programs that fan out to the same eight CICS services, ASYNCPNT in parallel (EXEC CICS RUN TRANSID / FETCH CHILD / FETCH ANY, channels and containers) and SEQPNT in sequence (LINK), plus the services GETNAME, GETADDR, GETPOL, GETSPND, CRDTCHK, CSSTATUS, CSSTATS2 and UPDCSDB. The repository ships no copybooks, BMS maps or CSD deck; the CICS resources are bundle definitions.",
+        "files": [
+          "src/ASYNCPNT.cbl",
+          "src/SEQPNT.cbl",
+          "src/CRDTCHK.cbl",
+          "src/CSSTATS2.cbl",
+          "src/CSSTATUS.cbl",
+          "src/GETADDR.cbl",
+          "src/GETNAME.cbl",
+          "src/GETPOL.cbl",
+          "src/GETSPND.cbl",
+          "src/UPDCSDB.cbl"
+        ]
+      },
+      "notes": "cicsdev's CICS asynchronous API credit-card application example (Apache-2.0, IBM Corp. 2016 sources): a fifth CICS estate in the corpus, promoted from a counts-only census clone to a pinned development (burned) estate on 2026-10-07 (#4270). Parallel (ASYNCPNT) versus sequential (SEQPNT) composition of the same services with the CICS asynchronous API (RUN TRANSID, FETCH, channels/containers). No copybooks, BMS or JCL; the CICS resources are in etc/CICS_bundles."
+    },
+    {
+      "name": "example-health-apis",
+      "url": "https://github.com/ibm/example-health-apis",
+      "branch": "main",
+      "ref": "9cfe321e2028f4f91a780bbb7d4cbb8393565f76",
+      "license": "Apache-2.0",
+      "languages": [
+        "cobol"
+      ],
+      "answer_key": "tests/cobol_mainframe/answer_key/example-health-apis.json",
+      "excerpt": {
+        "why": "IBM's example health APIs: CICS COBOL programs behind a z/OS Connect patient, medication, blood-pressure, heart-rate and threshold API. Seven small programs: the error writer HCAZERRS, the menu HCAZMENU, the insert program HCAPDB01 (EXEC SQL INSERT), and the four HCxxPL01 / HCMAPL01 front ends whose dead NO-UPD / NO-DELETE / NO-DATA paragraphs are the key's non-trivial dead-unit verdicts.",
+        "files": [
+          "HCAZ_Source/IBMUSER.ZMOBILE.COBOL/HCAZERRS.cbl",
+          "HCAZ_Source/IBMUSER.ZMOBILE.COBOL/HCAZMENU.cbl",
+          "HCAZ_Source/IBMUSER.ZMOBILE.COBOL/HCAPDB01.cbl",
+          "HCAZ_Source/IBMUSER.ZMOBILE.COBOL/HCMAPL01.cbl",
+          "HCAZ_Source/IBMUSER.ZMOBILE.COBOL/HCP1PL01.cbl",
+          "HCAZ_Source/IBMUSER.ZMOBILE.COBOL/HCT1PL01.cbl",
+          "HCAZ_Source/IBMUSER.ZMOBILE.COBOL/HCV1PL01.cbl"
+        ]
+      },
+      "notes": "IBM's example health APIs (Apache-2.0): CICS COBOL programs. The first blind estate (#8073): 0 of 29 whole at first contact, Amendment 3 of the pre-registration (#8119) took it to a development estate, promoted to a pinned burned estate on 2026-11-09 (#8120)."
     }
   ]
 }

@@ -55,8 +55,6 @@ _RUBY_SIMPLE_CASES = [
     ("ui_framework", "render :index", "rendering_pipeline = true"),
     ("closures", "arr.each { |x| x }", "x = { a: 1, b: 2 }"),
     ("globals", "ENV['PATH']", "environment = 'production'"),
-    ("decorators", "validates :name, presence: true", "has_and_belongs_to_many :tags"),
-    ("generics", "Array[Integer]", "array[0]"),
     ("comprehensions", "arr.map { |x| x * 2 }", "arr.map(&:to_s)"),
     ("scientific", "Math.sqrt(4)", "mathematical_model = build"),
     ("reflection_metaprogramming", "define_method(:foo) { }", "def initialize; end"),
@@ -68,24 +66,27 @@ _RUBY_SIMPLE_CASES = [
     ("ssr_boundaries", "respond_to do |format|", "format.xml"),
     ("events", "broadcast(:event, data)", "broadcasting_enabled = true"),
     ("dependency_injection", "include Import[:foo]", "include Comparable"),
-    ("macros", "attr_accessor :name", "attribute :name, :string"),
     ("pointers", "FFI::Pointer.new(:int)", "FFI::Struct.new"),
     ("memory_alloc", "GC.start", "GC.stat"),
     ("telemetry", "Rails.logger.info('msg')", "Rails.logger.level"),
-    ("debug_prints", "puts 'debug'", "printf('%d', x)"),
+    ("debug_prints", "puts 'debug'", "format('%d', x)"),
     ("explicit_casts", "Integer(x)", "Integer === x"),
     ("panics_and_aborts", "raise 'error'", "failure_count += 1"),
-    ("thread_sleeps", "sleep 5", "sleep(timeout)"),
+    ("thread_sleeps", "sleep 5", "sleep_timeout = 5"),
     ("bitwise_ops", "a ^ b", "a =~ b"),
-    ("sync_locks", "Mutex.new", "unlocked_state = true"),
+    ("sync_locks", "mutex.synchronize { work }", "Mutex.new"),
     ("immutability_locks", "freeze", "unfrozen_value = compute"),
-    ("cleanup", "conn.close()", "file.close"),
+    ("cleanup", "file.close", "file.closed?"),
     ("encapsulation", "private", "privately_owned = true"),
     ("listeners", "bus.subscribe(topic)", "list.subscribers.count"),
     ("test_skip", "skip 'reason'", "double_check_value = true"),
-    ("serialization_parsing", "JSON.parse(str)", "JSON.generate(data)"),
+    (
+        "serialization_parsing",
+        "JSON.parse(str)",
+        "JSON::VERSION",
+    ),  # 2026-12-27 (#12209): JSON.generate encodes, so it is a site now
     ("regex_execution", "Regexp.new(pattern)", "str.strip.downcase"),
-    ("time_date_logic", "Time.now", "Time.at(epoch)"),
+    ("time_date_logic", "Time.now", "timestamp = epoch"),
     ("ipc_rpc_bridges", "Open3.capture3('ls')", "system_status = check_health"),
 ]
 
@@ -168,12 +169,10 @@ def test_ruby_ipc_rpc_bridges_boundary_regression():
 def test_ruby_ambiguity_sweep_shared_literals_are_not_bugs():
     """
     Documents the automated ambiguity sweep's findings for ruby:
-    class_start<->dead_code and dead_code<->generics (sharing "class"),
-    class_start<->generics (sharing "class"). All confirmed non-bugs:
+    class_start<->dead_code (sharing "class"), a confirmed non-bug:
     dead_code's `#` comment-prefix requirement disambiguates it from
-    class_start, and generics's "class" hit is actually the distinct,
-    capitalized Sorbet type `Class[...]` (case-sensitive, no re.I flag),
-    which never collides with the lowercase `class` keyword in practice.
+    class_start. The capitalized Sorbet type `Class[...]` matches neither
+    (case-sensitive, no re.I flag).
 
     Also documents a raw-regex-level collision the sweep didn't flag but
     was found during manual review: `doc`'s YARD `@raise` tag and
@@ -189,7 +188,6 @@ def test_ruby_ambiguity_sweep_shared_literals_are_not_bugs():
     """
     class_start = RUBY_RULES["class_start"]
     dead_code = RUBY_RULES["dead_code"]
-    generics = RUBY_RULES["generics"]
     doc = RUBY_RULES["doc"]
     panics = RUBY_RULES["panics_and_aborts"]
 
@@ -202,7 +200,6 @@ def test_ruby_ambiguity_sweep_shared_literals_are_not_bugs():
     assert not class_start.search(commented_class)
 
     sorbet_class_type = "sig { params(x: Class[Foo]).void }"
-    assert generics.search(sorbet_class_type)
     assert not class_start.search(sorbet_class_type)
     assert not dead_code.search(sorbet_class_type)
 
@@ -260,24 +257,25 @@ def test_ruby_api_contract_2730():
     api = RUBY_RULES["api"]
 
     # Declarations that publish a name -- must match.
-    assert api.search('public :probe_globals'), 'public :name'
-    assert api.search('public_class_method :new'), 'public_class_method :name'
-    assert api.search('module_function :probe_io'), 'module_function (kept)'
+    assert api.search("public :probe_globals"), "public :name"
+    assert api.search("public_class_method :new"), "public_class_method :name"
+    assert api.search("module_function :probe_io"), "module_function (kept)"
 
     # Not declarations -- must not match.
-    assert not api.search('def probe_globals(env)'), 'top-level def is private on Object'
+    assert not api.search("def probe_globals(env)"), "top-level def is private on Object"
+
 
 def test_ruby_calls_out_strict():
     """Epic #3264 Phase 3: Ruby calls_out extraction and ignore tuning."""
     from _strict_harness import assert_redos_immune
     from gitgalaxy.core.detector import StructuralExtractor
     from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
-    
+
     ruby = LANGUAGE_DEFINITIONS["ruby"]
     calls_out = ruby["rules"]["calls_out"]
-    
+
     assert calls_out.groups == 1
-    
+
     code = """
 def test_method()
     elsif (condition)
@@ -297,19 +295,19 @@ end
     extractor = StructuralExtractor("ruby", {"ruby": ruby})
     res = extractor.splice(code, "")
     calls = res["functions"][0]["calls_out_to"]
-    
+
     assert "probe_branch" in calls
     assert "probe_io" in calls
     assert "abort" in calls
     assert "spawn" in calls
     assert "describe" in calls
-    
+
     assert "elsif" not in calls
     assert "module_function" not in calls
     assert "attr_accessor" not in calls
     assert "raise" not in calls
     # #3361 (#3327 C2): built-ins are calls, labelled `external` by the resolver.
     assert "puts" in calls
-    
+
     payload = "puts" + (" " * 10000) + "("
     assert_redos_immune(calls_out, payload)

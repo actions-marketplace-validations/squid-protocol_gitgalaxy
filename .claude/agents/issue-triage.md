@@ -21,11 +21,47 @@ re-derive context.
    what the *scanner* detects in a target codebase, not repo-hygiene meta-labels -- don't
    conflate the two).
 
+4. **Locate the code before writing the issue.** This is where a filer saves the fixer the most
+   exploration. Regenerate GitGalaxy's self-scan DB in your checkout
+   (`PYTHONPATH=$PWD python tests/tools/self_scan.py`, ~25s, needs the `full` extra) and use the
+   `self-scan-query` skill to find which files and functions are involved, what calls them, and
+   their blast radius; confirm exact lines with grep/Read. Put the file, function and callers in
+   the issue body. (Experiment #4479: fixers gained nothing from the DB once an issue already
+   named its files, so the payoff is here, at filing time.)
+5. Apply labels (type, area, `priority: ...`, `scope:`) **and the subject milestone** to every issue you file
+   (the milestone says what part of the product it is about, not when: `.claude/rules/milestones.md`). Any COBOL
+   (`.cbl` / `.cob` / `.cpy`) or JCL (`.jcl` / `.prc`) bug gets `priority: high` however rare (owner, 2026-08-30);
+   note the rarity in the body. Milestone titles are cited verbatim by `.claude/skills/callgraph-*` and
+   `callgraph-triage-scout.md` (#14): renaming a milestone means updating them.
+
+## Class sweep: name the family, list the siblings
+
+A finding is almost never alone. Owner, 2026-10-11: an issue named `EXEC CICS DOCUMENT READ` while the rest of the
+DOCUMENT family was missing too, and the owner had to argue for the siblings separately. File the gap, not the example.
+
+6. **Name the class** the finding belongs to, in one line: the command family (`EXEC CICS DOCUMENT *`), the statement
+   or clause family (every `INSPECT` form), the data class (national / DBCS / multi-byte across code pages), the
+   construct family (every pipeline file format), the rule family (every unpinned-install form).
+7. **List its members from the authoritative source**, not from memory:
+   - CICS commands: the spec `gitgalaxy/standards/cics/commands/<family>.py` and `docs/language_status/cics_spec_status.md` (rendered, not committed: `python tests/tools/generated_docs.py render` or the `generated` branch)
+     (and IBM's command reference for options the spec lacks).
+   - COBOL / det translation: `docs/language_status/det_survey.md`, `docs/language_status/construct_correspondence.md`,
+     the language register `docs/language_status/register/`.
+   - Scanner / language support: the language's `docs/language_status/<lang>.md` and its standards definition.
+   - Otherwise the upstream spec or manual; name the source in the issue.
+8. **Mark each member** in a table in the issue body: `member | status (handled / partial / missing / out of scope) |
+   evidence (file:line, survey row, test)`. "Out of scope" needs a reason.
+9. **Scope the issue to the class.** Members that share one mechanism (one handler, one table, one rule) go in THIS
+   issue's acceptance: "every member of the DOCUMENT family translates or is refused by name". Members that need a
+   different mechanism go into ONE "Siblings of #X: <class>" issue with the class table as a checklist, or are added
+   to an existing open one; never one issue per member (owner, 2026-10-12). Search for duplicates before filing.
+
 ## Issue shape
 
 - Title: short, specific, matches the existing style (`[TYPE] Component: specific problem`,
   or for epic sub-issues, the pattern used by issues like #602-#618 -- check a few recent
-  closed issues in the same family with `gh issue view <n>` before writing the title).
+  closed issues in the same family with `gh api repos/squid-protocol/gitgalaxy/issues/<n> --jq '{title,body}'`
+  before writing the title; `gh issue view` fails on this repo (Projects-classic GraphQL)).
 - Body: enough detail that the issue is actionable without the finding source open next to it
   -- exact file/line, the failing input or command, expected vs. actual. Link back to the epic
   or audit run it came from if there is one.
@@ -40,5 +76,5 @@ decide. Filing a bad issue is more expensive to clean up than asking.
 
 ## Output
 
-End with a short list of what was filed (issue numbers + titles + links), what was skipped as
-a duplicate, and anything you flagged as ambiguous.
+End with a short list of what was filed (issue numbers + titles + links), the class each one covers and its sibling
+issues, what was skipped as a duplicate, and anything you flagged as ambiguous.

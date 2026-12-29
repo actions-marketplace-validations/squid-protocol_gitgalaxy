@@ -1,3 +1,6 @@
+---
+description: "A rendering configuration translates static analysis metrics into 3D geometric attributes."
+---
 # Visual Code Complexity Mapping Specifications
 
 > **File Reference:** [`gitgalaxy/recorders/gpu_recorder.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/recorders/gpu_recorder.py)

@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "setuptools_scm[toml]>=8.0"]
+requires = ["setuptools>=84.2.1", "setuptools_scm[toml]>=10.3.4"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,9 +8,9 @@ dynamic = ["version"]
 authors = [
   { name="Joe Esquibel" },
 ]
-description = "An AST-free, LLM-free zero-trust static analysis engine for mapping architectural risk, securing CI/CD pipelines, and modernizing legacy monoliths."
+description = "Structural code scanner for whole repositories: reads mixed-language code down to the function with no build, offline and dependency-free, with an AI architecture brief, SQLite knowledge graph, SARIF and SBOM output. Also the engine behind a CICS/COBOL-to-Java translator that reports per-program evidence levels."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 
 keywords = [
     "static-analysis", 
@@ -43,7 +43,7 @@ dependencies = []
 # See #1104: it was a hard install-time dependency by accident, never
 # revisited after being added, which broke the "0 dependencies" README claim.
 [project.optional-dependencies]
-yaml = ["PyYAML>=6.0"]
+yaml = ["PyYAML>=6.0.5"]
 
 # Full precision: every optional engine galaxyscope can use. Without any one of
 # them a scan runs in Zero-Dependency Mode -- see docs/zero_dependency_mode.md
@@ -51,7 +51,8 @@ yaml = ["PyYAML>=6.0"]
 # unpinned, the same set CI installs ("Install GitGalaxy & Full Precision
 # Engines" in .github/workflows/gitgalaxy.yml). Opt-in like every other extra:
 # a plain `pip install gitgalaxy` still installs nothing.
-full = ["PyYAML>=6.0", "tiktoken", "xgboost", "pandas", "numpy"]
+# #8430: the XGBoost malware classifier is removed, so xgboost, scikit-learn, pandas and numpy are gone.
+full = ["PyYAML>=6.0.5", "tiktoken"]
 
 # Unlike `yaml` above, this extra is never imported by anything under gitgalaxy/ and changes no
 # behavior of the shipped engine -- it exists purely so a contributor can
@@ -62,7 +63,17 @@ full = ["PyYAML>=6.0", "tiktoken", "xgboost", "pandas", "numpy"]
 # can't be listed here -- see tests/tools/ctags_reader.py's own module docstring for install
 # instructions. Still opt-in like every other extra: a plain `pip install gitgalaxy` installs
 # neither, so this doesn't touch the "0 dependencies" claim in README.md's proof strip.
-tri-comparison = ["tree-sitter-language-pack"]
+tri-comparison = ["tree-sitter-language-pack>=1.0,<2"]
+
+# The deterministic COBOL-to-Java translator (gitgalaxy/tools/cobol_to_java/det) parses COBOL with
+# tree-sitter's grammar. Imported lazily on first translation, never by a scan; deliberately not in
+# `full`, which is the scan engines only.
+# #11988: tree-sitter-language-pack 2.x removed `get_parser`, so bound to the 1.x line.
+translator = ["tree-sitter-language-pack>=1.0,<2"]
+
+# tests/tools/branch_solver.py (#4175): z3 over the det translator's reading of a COBOL program, to check stated
+# infeasible branch outcomes and find inputs that reach an outcome. A test tool only, never imported by a scan.
+solver = ["tree-sitter-language-pack>=1.0,<2", "z3-solver"]
 
 [project.urls]
 "Homepage" = "https://gitgalaxy.io"
@@ -71,40 +82,9 @@ tri-comparison = ["tree-sitter-language-pack"]
 "Tracker" = "https://github.com/squid-protocol/gitgalaxy/issues"
 
 [project.scripts]
-# --- THE HUB (Core Orchestrators) ---
-galaxyscope = "gitgalaxy.galaxyscope:main" 
-blast = "gitgalaxy.galaxyscope:main"
-
-# --- THE SPOKES (DevSecOps Tooling) ---
-vault-sentinel = "gitgalaxy.tools.supply_chain_security.vault_sentinel:main"
-supply-chain-firewall = "gitgalaxy.tools.supply_chain_security.supply_chain_firewall:main"
-xray-inspector = "gitgalaxy.tools.supply_chain_security.binary_anomaly_detector:main"
-# NOTE: there is deliberately no `zero-trust-sbom` script here. SBOM generation
-# stopped being a standalone tool in 638c8a2 (#83), which moved
-# gitgalaxy/tools/compliance/sbom_generator.py to
-# gitgalaxy/recorders/sbom_recorder.py and turned it into a passive Phase 12
-# exit stage, so the manifest is tied to the same finalized in-RAM state as the
-# forensic audits. Use `galaxyscope <target> --sbom-only`. The entry point
-# outlived the module it pointed at and shipped broken until #1179.
-pii-leak-hunter = "gitgalaxy.tools.terabyte_log_scanning.pii_leak_hunter:main"
-terabyte-log-scanner = "gitgalaxy.tools.terabyte_log_scanning.terabyte_log_scanner:main"
-api-network-map = "gitgalaxy.tools.network_auditing.full_api_network_map:main"
-
-# --- THE SPOKES (Legacy Modernization Controllers) ---
-cobol-refractor = "gitgalaxy.cobol_refractor_controller:main"
-cobol-to-java = "gitgalaxy.cobol_to_java_controller:main"
-batch-test-harness = "gitgalaxy.tools.cobol_to_java.batch_test_harness:main"
-
-# --- THE SPOKES (Individual Legacy Forges) ---
-cobol-compiler-forge = "gitgalaxy.tools.cobol_to_cobol.cobol_compiler_forge:main"
-cobol-dag-architect = "gitgalaxy.tools.cobol_to_cobol.cobol_dag_architect:main"
-cobol-etl-unpacker = "gitgalaxy.tools.cobol_to_cobol.cobol_etl_unpacker:main"
-cobol-graveyard-finder = "gitgalaxy.tools.cobol_to_cobol.cobol_graveyard_finder:main"
-cobol-jcl-forge = "gitgalaxy.tools.cobol_to_cobol.cobol_jcl_forge:main"
-cobol-microservice-slicer = "gitgalaxy.tools.cobol_to_cobol.cobol_microservice_slicer:main"
-cobol-schema-forge = "gitgalaxy.tools.cobol_to_cobol.cobol_schema_forge:main"
-cobol-system-limits = "gitgalaxy.tools.cobol_to_cobol.cobol_system_limits_reporter:main"
-
+# One command (#12084). Every tool is a subcommand registered in gitgalaxy/cli.py; do not add a second script here
+# (tests/tools/test_one_command_12084.py). SBOM output is `gitgalaxy scan <target> --sbom-only`, a mode of the scan.
+gitgalaxy = "gitgalaxy.cli:main"
 
 # --- THE FIX: Explicitly allow only the package, block the heavy folders ---
 [tool.setuptools.packages.find]
@@ -122,6 +102,13 @@ exclude = [
 # Ship the frozen archetype brains (JSON) so non-editable installs can classify.
 [tool.setuptools.package-data]
 "gitgalaxy.standards" = ["archetype_brains/*.json", "fact_channel_confidence.json"]
+"gitgalaxy.core" = ["ebcdic_dbcs/*.json"]  # #3816: the mixed CJK EBCDIC tables
+# det-port: the Java runtime a deterministic port is overlaid with, and the CICS copybooks it lays out
+"gitgalaxy.tools.cobol_to_java.det" = ["cobolrt/*.java", "cobolrt/*/*.java", "copy/*.cpy"]
+# #4270 spec PR 4: the CICS spec's generated tables, emitted beside CicsTask
+"gitgalaxy.tools.cobol_to_java" = ["CicsSpec.java"]
+# #8716: self-contained offline HTML template for `gitgalaxy evolution`
+"gitgalaxy.tools.sensors" = ["evolution_template.html"]
 
 [tool.setuptools_scm]
 # This tells it to expect tags like "v2.0.5" instead of just "2.0.5"
@@ -133,7 +120,10 @@ exclude = [
     "tests/fixtures/*",
 ]
 line-length = 120
-target-version = "py39"
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
 
 [tool.ruff.lint]
 # Deliberately scoped, not `ALL` -- see #469 for the measured rationale behind
@@ -158,6 +148,11 @@ select = [
     "A",        # flake8-builtins
     "RSE",      # flake8-raise
     "RUF",      # ruff-specific rules
+    # flake8-implicit-str-concat: CodeQL flagged an implicit concatenation inside a list (a missing
+    # comma) only after push (#4241). ISC003 (explicit `+`) is style noise, so not selected.
+    # There is no ruff rule for a missing super().__init__() call (pylint W0231 has no port);
+    # CodeQL's py/missing-call-to-init remains the only catch (#4236).
+    "ISC001", "ISC002", "ISC004",
 ]
 # E741 (ambiguous short variable names like `l`, `I`) is a long-accepted
 # convention in this codebase's math-heavy code (spatial_mapper.py, etc.).
@@ -174,7 +169,12 @@ testpaths = [
 ]
 markers = [
     "smoke: quick core engine tests for CI/CD pipelines",
+    "nightly: slow all-corpora check, skipped unless GITGALAXY_NIGHTLY is set (the scheduled ground-truth run sets it)",
+    "slow(reason): a test over 10 s that is meant to be; the reason is required (test-time ratchet, tests/tools/time_ratchet.py)",
+    "redos_sweep: an extraction ReDoS sweep (tests/extraction, name has redos / linear_on_pathological), applied by tests/conftest.py; a pull request that changes no sweep input deselects it (tests/tools/sweep_plan.py, #5166)",
     "golden_crucible: opt-in end-to-end regression test against the language-crucible corpus; needs a local checkout. Run explicitly via `pytest -m golden_crucible`.",
+    "e2e: needs Docker (GnuCOBOL) and a JDK + Maven, which the Smoke job does not set up; the CICS Crucible runner-tests job runs only these (`pytest tests/cics_crucible -m e2e`, #5952)",
+    "doom_rosetta: opt-in zero-drift scan of the pinned DOOM ports against tests/golden_doom_rosetta (#5619); fetches clones at the manifest SHA and needs Universal Ctags. Run explicitly via `pytest -m doom_rosetta`.",
 ]
 addopts = "-m 'not golden_crucible'"
 norecursedirs = ["tests/fixtures"]

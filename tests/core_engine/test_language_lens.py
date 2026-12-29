@@ -214,6 +214,31 @@ def test_prose_and_metadata_anchors(isolated_detector):
     assert result["lock_tier"] == 1
 
 
+PROSE_NOTE = (
+    "\nREADME - DOOM assembly code\n\nOkay, I add the DOS assembly module for the historically\n"
+    "inclined here. If anyone feels the urge to port these, be my guest.\n\n"
+    "Module tmap.S includes the inner loops for texture mapping,\nthe interesting one being the floor span.\n"
+    "It contained implementations both for i386 and M68k.\n"
+    "For brevity, I include only the i386 fixed point stuff below.\n"
+)
+
+
+@pytest.mark.parametrize("name", ["README.asm", "NOTES.c", "READ.ME.py", "docs/README.sh"])
+def test_prose_note_with_code_extension_is_prose(isolated_detector, name):
+    """#5466: a README.<code-ext> that opens as prose is not classified by its extension."""
+    isolated_detector.PROSE_ANCHORS = {"README", "NOTES"}
+    content = PROSE_NOTE + "\n\t.text\n_R_DrawSpan:\n\tpushad\n"
+    result = isolated_detector.inspect(file_path=name, content_sample=content)
+    assert result["lang_id"] in ("markdown", "plaintext")
+
+
+def test_readme_that_is_code_keeps_its_extension(isolated_detector):
+    """#5466: the shield still holds for a README.py that is code."""
+    code = "import os\n\ndef main():\n    return os.getcwd()\n\nmain()\n"
+    result = isolated_detector.inspect(file_path="README.py", content_sample=code)
+    assert result["lang_id"] == "python"
+
+
 # ==============================================================================
 # TEST 9: Hardware Failure & OS Exceptions
 # ==============================================================================
@@ -343,13 +368,8 @@ def test_hybrid_string_ignorance(isolated_detector):
 # ==============================================================================
 # TEST 14: Tier 4 Macro Blindspot Fix & ABAP Handicap
 # ==============================================================================
-@patch("gitgalaxy.standards.language_lens.time.time")
-def test_tier_4_macro_and_handicaps(mock_time, isolated_detector):
+def test_tier_4_macro_and_handicaps(isolated_detector):
     """Proves C-family macros provide a density boost, and ABAP gets handicapped."""
-
-    # Make time.time() step by exactly 1.0s every call.
-    # This guarantees the 'friction_ratio' tie-breaker is always perfectly 1.0 (Safe)
-    mock_time.side_effect = [float(i) for i in range(50)]
 
     # Inject ABAP into the isolated detector
     isolated_detector.languages["abap"] = {
@@ -366,7 +386,7 @@ def test_tier_4_macro_and_handicaps(mock_time, isolated_detector):
     abap_payload = "// ABAP file\n" * 15 + "REPORT ZTEST.\n" * 5
     res_abap = isolated_detector.inspect("no_extension_file2", abap_payload)
 
-    assert res_c["lang_id"] == "c", "Failed to apply macro density boost and tie-breaker!"
+    assert res_c["lang_id"] == "c", "Failed to apply macro density boost!"
     assert res_abap["lang_id"] == "abap", "Failed to identify ABAP despite handicap!"
 
 
@@ -432,8 +452,7 @@ def test_corrupted_intent_vector_survival(isolated_detector):
 # ==============================================================================
 # TEST 18: TIER 4 DENSITY CONFIDENCE CLAMP (ISSUE #257)
 # ==============================================================================
-@patch("gitgalaxy.standards.language_lens.time.time")
-def test_tier_4_density_confidence_is_clamped(mock_time, isolated_detector):
+def test_tier_4_density_confidence_is_clamped(isolated_detector):
     """
     Proves Tier 4's `regex_hits / loc` density score is clamped to 1.0 before
     being returned as a confidence value.
@@ -444,8 +463,6 @@ def test_tier_4_density_confidence_is_clamped(mock_time, isolated_detector):
     regularly exceeds 1.0 -- this payload deliberately hits "int main" three
     times per line to drive raw density to ~2x, well past 1.0.
     """
-    mock_time.side_effect = [float(i) for i in range(50)]
-
     # 5 comment lines (to establish the standard_block lexical family) + 20
     # lines with 3 "int main" hits each -> 60 hits over ~26 physical lines,
     # a raw density of ~2.3 -- unclamped, this would flow straight into

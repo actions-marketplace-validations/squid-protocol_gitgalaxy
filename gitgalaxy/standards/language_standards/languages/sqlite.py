@@ -8,8 +8,9 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
+
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
 
 from .._shared_patterns import CALLS_OUT_UNSUPPORTED, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
@@ -62,7 +63,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(CASE|WHEN|ELSE|IFNULL|NULLIF|COALESCE|IIF|FILTER|WHERE|HAVING)\b",
             re.I,
         ),
-        # 2. args (Parameters / Coupling)
+        # 2. args (Calls & Signatures With Arguments)
         # Parameter blocks and input coupling. Bounded to prevent ReDoS on massive IN clauses.
         # Now explicitly captures CTE scoped arguments: cte_name (col1, col2)
         # BUG FIX (epic #813/#836), two findings:
@@ -92,14 +93,15 @@ DEFINITION: dict[str, Any] = {
             r"(?:^[ \t]*|\bWITH(?:[ \t\n]+RECURSIVE)?[ \t\n]+)[a-zA-Z_]\w*[ \t\n]*\([^)]{0,2000}\)[ \t\n]*AS[ \t\n]*\(",
             re.I | re.M,
         ),
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Structural boundaries defining query execution flow.
         "structural_boundaries": re.compile(
             r"\b(SELECT|FROM|JOIN|(?:INNER|LEFT|RIGHT|FULL|CROSS|NATURAL)(?:\s+OUTER)?\s+JOIN|GROUP\s+BY|ORDER\s+BY|LIMIT|OFFSET|UNION|INTERSECT|EXCEPT|RETURNING|AS|INTO|WINDOW|STRICT|WITHOUT\s+ROWID|PARTITION\s+BY|PRECEDING|FOLLOWING|UNBOUNDED|CURRENT\s+ROW|THEN|END)\b",
             re.I,
         ),
         # 4. func_start (Executable Logic Anchors)
-        # Executable logic wrappers. EXCLUDES tables to avoid False Positives.
+        # Executable logic wrappers: a trigger only, as PostgreSQL and Db2 count only stored routines (#11122).
+        # A view is a structure (class_start's reading) and an index names nothing executable.
         "func_start": re.compile(
             # =====================================================================
             # [ THE VERTICAL MODIFIER SHIELD (SQLITE) ]
@@ -134,7 +136,7 @@ DEFINITION: dict[str, Any] = {
             #    languages -- adding new numbered groups here would have
             #    silently shifted that convention.
             # =====================================================================
-            r"^[ \t]*CREATE[ \t\n]+(?:(?:TEMP|TEMPORARY)[ \t\n]+)?(?:UNIQUE[ \t\n]+)?(?:TRIGGER|VIEW|INDEX)[ \t\n]+"
+            r"^[ \t]*CREATE[ \t\n]+(?:(?:TEMP|TEMPORARY)[ \t\n]+)?(?:UNIQUE[ \t\n]+)?(?:TRIGGER)[ \t\n]+"
             r"(?:IF[ \t\n]+NOT[ \t\n]+EXISTS[ \t\n]+)?(?:[a-zA-Z_]\w*\.)?"
             r"((?:\"[^\"]+\"|`[^`]+`|\[[^\]]+\]|[a-zA-Z_]\w*))(?=[ \t\(\n;]|$)",
             re.I | re.M,
@@ -165,12 +167,12 @@ DEFINITION: dict[str, Any] = {
             re.I | re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming / Validation)
+        # 6. safety (Defensive Checks: assert/try/guards)
         "safety": re.compile(
             r"\b(TRANSACTION|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|CONSTRAINT|CHECK|UNIQUE|PRIMARY\s+KEY|FOREIGN\s+KEY|STRICT|IF\s+NOT\s+EXISTS|ON\s+DELETE\s+CASCADE|PRAGMA\s+foreign_keys[ \t]*=\s*(?:1|ON))\b",
             re.I,
         ),
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
+        # 7. safety_bypasses (Unsafe Constructs: disabled checks and structural removals)
         # Bypassing safety checks and structural removals.
         "safety_bypasses": re.compile(
             r"\b(DROP\s+TABLE|DROP\s+VIEW|DROP\s+INDEX|PRAGMA\s+foreign_keys[ \t]*=\s*(?:0|OFF)|PRAGMA\s+writable_schema[ \t]*=\s*(?:1|ON)|PRAGMA\s+ignore_check_constraints[ \t]*=\s*(?:1|ON)|IF\s+EXISTS)\b",
@@ -193,10 +195,10 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:readfile|writefile)\s*\(|^[ \t]*\.(?:output|once|dump|backup)\b",
             re.I | re.M,
         ),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Exposed surface area (Views and Virtual Tables).
         "api": re.compile(
-            r"^[ \t]*CREATE\s+(?:TEMP|TEMPORARY)?\s*(?:VIEW|VIRTUAL\s+TABLE)\s+",
+            r"^[ \t]*CREATE\s+(?:(?:TEMP|TEMPORARY)\s*)?(?:VIEW|VIRTUAL\s+TABLE)\s+",  # blanks read once (#3641)
             re.I | re.M,
         ),
         # 11. flux (State Mutation)
@@ -239,13 +241,9 @@ DEFINITION: dict[str, Any] = {
             re.I,
         ),
         # 19. decorators (Decorators / Annotations)
-        # Optimizer hints.
-        "decorators": re.compile(
-            r"\b(?:INDEXED\s+BY|NOT\s+INDEXED|MATERIALIZED|NOT\s+MATERIALIZED)\b",
-            re.I,
-        ),
+        "decorators": None,  # #12095: `INDEXED BY` / `MATERIALIZED` are query-planner hints, not declaration metadata. Stated absence.
         # 20. generics (Generics / Type Parameters)
-        "generics": re.compile(r"\bANY\b|\bCAST\s*\([^)]{0,500}\)", re.I),
+        "generics": None,  # #12095: `ANY` is a column type and `CAST` a conversion; sqlite has no type parameters. Stated absence.
         # 21. comprehensions (Iterators / Comprehensions)
         # JSON iterations and windowing.
         "comprehensions": re.compile(
@@ -257,7 +255,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(abs|acos|asin|atan|ceil|cos|degrees|exp|floor|ln|log|pi|pow|radians|sin|sqrt|tan|random|match|bm25|snippet|highlight|rtree|geopoly_[a-z_]+)\b",
             re.I,
         ),
-        # 23. heat_triggers (Metaprogramming & Reflection)
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto).
         # Recursive logic and JSON paths.
         "reflection_metaprogramming": re.compile(
             r"\bWITH\s+RECURSIVE\b|\bGENERATED\s+ALWAYS\s+AS\b[^,;()]{0,20}\([^()]{0,300}\)[ \t]*(?:STORED|VIRTUAL)\b|->>|->|\b(?:json_extract|jsonb_extract)\b",
@@ -307,7 +305,7 @@ DEFINITION: dict[str, Any] = {
         # 25. ownership (Authorship Metadata)
         # #2882 contract: C2 `Copyright:` out; `/** @author */` blocks join
         "ownership": re.compile(
-            r"^[ \t]*(?:--+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:--+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -330,10 +328,7 @@ DEFINITION: dict[str, Any] = {
             re.I | re.M,
         ),
         # 34. macros (Preprocessor Directives / Macros)
-        "macros": re.compile(
-            r"\b(PRAGMA\s+compile_options|sqlite_compileoption_used)\b|^[ \t]*\.parameter\s+(?:set|init)\b",
-            re.I | re.M,
-        ),
+        "macros": None,  # #12095: `PRAGMA compile_options` is a query and `.parameter` a shell command; sqlite has no macros. Stated absence.
         # 35. pointers (Pointer Arithmetic / Memory Addressing)
         "pointers": None,
         # 36. memory_alloc (Manual Memory Management)
@@ -355,12 +350,15 @@ DEFINITION: dict[str, Any] = {
             re.I | re.M,
         ),
         # # 40. explicit_casts (Explicit Type Casting)
+        # #3641: db2_sql's / postgresql's linear form (one flat run, then up to 10 bounded paren groups). The old
+        # `(?:[^()]{0,500}|\([^()]{0,500}\)){0,500}` split one run between iterations every possible way: >2 s per
+        # line on real templated SQL in the corpus. Same matches on every corpus CAST line the old form finished.
         "explicit_casts": re.compile(
-            r"\bCAST[ \t]*\((?:[^()]{0,500}|\([^()]{0,500}\)){0,500}[ \t]+AS[ \t]+[a-zA-Z_]+\s*\)", re.I
+            r"\bCAST[ \t]*\([^()]{0,500}(?:\([^()]{0,300}\)[^()]{0,300}){0,10}[ \t]+AS[ \t]+[a-zA-Z_]+\s*\)", re.I
         ),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
+        # 41. panics_and_aborts (Error Exits: ABORT/RAISE/EXIT/QUIT, .exit/.quit)
         "panics_and_aborts": re.compile(r"\b(ABORT|RAISE|EXIT|QUIT)\b|^[ \t]*\.(?:exit|quit)\b", re.I | re.M),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         "thread_sleeps": re.compile(r"\bPRAGMA\s+busy_timeout\b|^[ \t]*\.pause\b", re.I | re.M),
         # 43. bitwise_ops (Bitwise Operations)
         # (?<!-)>> excludes the `->>` JSON arrow operator (reflection_metaprogramming),
@@ -368,11 +366,12 @@ DEFINITION: dict[str, Any] = {
         "bitwise_ops": re.compile(r"<<|(?<!-)>>|\^|~|(?<!\|)\|(?!\|)"),
         # 44. sync_locks (Resource Management & Stability)
         "sync_locks": re.compile(r"\b(BEGIN\s+EXCLUSIVE|BEGIN\s+IMMEDIATE|PRAGMA\s+synchronous)\b", re.I),
-        # 45. immutability_locks (Immutability Constraints)
-        "immutability_locks": re.compile(r"\b(STRICT|WITHOUT\s+ROWID|CONSTANT|READONLY)\b", re.I),
+        # 45. immutability_locks (Immutability (const/readonly/final))
+        # #12132: `STRICT` checks column types and `WITHOUT ROWID` picks a storage layout; rows stay writable. Stated absence.
+        "immutability_locks": None,
         # 46. cleanup (Resource Cleanup / Teardown)
         "cleanup": re.compile(r"\b(DROP\s+TABLE|VACUUM|DETACH|CLOSE|CLEAR|DELETE\s+FROM)\b", re.I),
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # Temporary/Local scopes and hidden columns.
         "encapsulation": re.compile(r"\b(TEMP|TEMPORARY|HIDDEN)\b", re.I),
         # 48. listeners (Event Listeners / Observers)

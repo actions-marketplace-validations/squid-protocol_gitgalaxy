@@ -1,0 +1,43 @@
+name: ReDoS Recheck Sweep
+
+# #10127: small-audits.yml runs the static ReDoS analysis (recheck, pinned in ci/recheck/) only on the patterns a PR
+# changes, so a pattern nobody touches is never looked at again. This sweeps every existing pattern weekly and fails on
+# an exact exponential / polynomial (degree 2+, quadratic; 3+ before #3641) verdict that tests/redos_recheck_baseline.json does not list, or on a
+# listed one that no longer fails (the baseline only shrinks). A failure opens a `ci-red-main` issue (main-watch.yml).
+# Read-only; no pull_request trigger (it reads no PR input and would hold a runner for the whole analysis).
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90  # #12390: a run took 59m35s
+    steps:
+      - name: Checkout GitGalaxy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # #11021: the PR gate's version (small-audits.yml). The runner image's own python3 moves with ubuntu-latest, and
+      # the patterns (their identifier classes come from unicodedata) and Python's regex parser move with it.
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # --ignore-scripts: no install script of the dependency (or of what it pulls in) runs on the runner.
+      - name: Install recheck (pinned)
+        run: tests/tools/ci_retry.sh 4 10 -- npm ci --ignore-scripts --prefix ci/recheck
+
+      - name: Sweep every existing regex pattern
+        run: python tests/tools/redos_recheck.py --sweep

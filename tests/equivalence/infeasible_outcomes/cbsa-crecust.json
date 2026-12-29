@@ -1,0 +1,110 @@
+{
+  "format": "infeasible-outcomes/2",
+  "case": "cbsa-crecust",
+  "entries": [
+    {
+      "unit": "ENC010",
+      "line": 453,
+      "kind": "IF",
+      "outcome": "true",
+      "family": "R",
+      "reason": "ENQ RESOURCE(NCS-CUST-NO-NAME) LENGTH(16) carries no NOSUSPEND, so a held resource suspends the task instead of returning ENQBUSY (the model refuses a planned-busy ENQ without NOSUSPEND), and the 16-byte length equals the name's size (CBSACUST + 6-byte sort code + 2 filler), so LENGERR and INVREQ are not raised either: RESP is always NORMAL."
+    },
+    {
+      "unit": "DNC010",
+      "line": 478,
+      "kind": "IF",
+      "outcome": "true",
+      "family": "R",
+      "reason": "DEQ RESOURCE(NCS-CUST-NO-NAME) LENGTH(16) follows the ENQ of the same 16-byte name in the same task, so the resource is held and the length matches: the DEQ always completes NORMAL. IBM (EXEC CICS DEQ, Conditions) lists only LENGERR (RESP2 1: LENGTH outside 1 through 255) and INVREQ (RESP2 2: MAXLIFETIME with an incorrect CVDA); this DEQ has LENGTH(16) and no MAXLIFETIME, so neither is raised, and IBM states no condition for a resource that is not held. Assumption: that is IBM's whole condition list for DEQ."
+    },
+    {
+      "unit": "CC010",
+      "line": 532,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@543",
+      "family": "G",
+      "reason": "The loop at 522 runs WS-CC-CNT from 1 to 5 (UNTIL WS-CC-CNT > 5), so the EVALUATE at 532 only ever sees 1 to 5 and each of those has a WHEN: neither WHEN 6 to 9 nor the no-WHEN arm is reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 532,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@545",
+      "family": "G",
+      "reason": "The loop at 522 runs WS-CC-CNT from 1 to 5 (UNTIL WS-CC-CNT > 5), so the EVALUATE at 532 only ever sees 1 to 5 and each of those has a WHEN: neither WHEN 6 to 9 nor the no-WHEN arm is reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 532,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@547",
+      "family": "G",
+      "reason": "The loop at 522 runs WS-CC-CNT from 1 to 5 (UNTIL WS-CC-CNT > 5), so the EVALUATE at 532 only ever sees 1 to 5 and each of those has a WHEN: neither WHEN 6 to 9 nor the no-WHEN arm is reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 532,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@549",
+      "family": "G",
+      "reason": "The loop at 522 runs WS-CC-CNT from 1 to 5 (UNTIL WS-CC-CNT > 5), so the EVALUATE at 532 only ever sees 1 to 5 and each of those has a WHEN: neither WHEN 6 to 9 nor the no-WHEN arm is reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 532,
+      "kind": "EVALUATE",
+      "outcome": "none",
+      "family": "G",
+      "reason": "The loop at 522 runs WS-CC-CNT from 1 to 5 (UNTIL WS-CC-CNT > 5), so the EVALUATE at 532 only ever sees 1 to 5 and each of those has a WHEN: neither WHEN 6 to 9 nor the no-WHEN arm is reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 853,
+      "kind": "EVALUATE",
+      "outcome": "OTHER",
+      "family": "R",
+      "reason": "FETCH ANY returns COMPSTATUS (WS-CHILD-FETCH-COMPST, line 642) as one of the CVDA values IBM documents for it: NORMAL, ABEND and SECERROR, and each has its own WHEN (NORMAL and ABEND at 853, SECERROR at 951), so WHEN OTHER (COMM-FAIL-CODE 'H') is never reached. Assumption: IBM's documented COMPSTATUS value set is those three; the SECERROR arm is taken by the scenario fetch-any-first-child-secerror (X18, ASSUMED), so this entry does not state it."
+    },
+    {
+      "unit": "CC010",
+      "line": 859,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@876",
+      "family": "G",
+      "reason": "Only five children are RUN (WS-CC-CNT 1 to 5 fills WS-CHILD-TKN(1) to (5)), so a token FETCH ANY returns is one of those five: the first five WHENs match it, and WHEN WS-CHILD-TKN(6) to (9) (never filled) and the no-WHEN arm are not reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 859,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@879",
+      "family": "G",
+      "reason": "Only five children are RUN (WS-CC-CNT 1 to 5 fills WS-CHILD-TKN(1) to (5)), so a token FETCH ANY returns is one of those five: the first five WHENs match it, and WHEN WS-CHILD-TKN(6) to (9) (never filled) and the no-WHEN arm are not reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 859,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@882",
+      "family": "G",
+      "reason": "Only five children are RUN (WS-CC-CNT 1 to 5 fills WS-CHILD-TKN(1) to (5)), so a token FETCH ANY returns is one of those five: the first five WHENs match it, and WHEN WS-CHILD-TKN(6) to (9) (never filled) and the no-WHEN arm are not reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 859,
+      "kind": "EVALUATE",
+      "outcome": "WHEN@885",
+      "family": "G",
+      "reason": "Only five children are RUN (WS-CC-CNT 1 to 5 fills WS-CHILD-TKN(1) to (5)), so a token FETCH ANY returns is one of those five: the first five WHENs match it, and WHEN WS-CHILD-TKN(6) to (9) (never filled) and the no-WHEN arm are not reachable."
+    },
+    {
+      "unit": "CC010",
+      "line": 859,
+      "kind": "EVALUATE",
+      "outcome": "none",
+      "family": "G",
+      "reason": "Only five children are RUN (WS-CC-CNT 1 to 5 fills WS-CHILD-TKN(1) to (5)), so a token FETCH ANY returns is one of those five: the first five WHENs match it, and WHEN WS-CHILD-TKN(6) to (9) (never filled) and the no-WHEN arm are not reachable."
+    }
+  ]
+}

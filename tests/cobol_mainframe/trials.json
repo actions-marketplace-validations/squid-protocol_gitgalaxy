@@ -1,0 +1,552 @@
+{
+  "about": "Fresh-estate trials (#3803, #3805): the first-try proof rate on estates the system has never seen. Generated page: docs/language_status/fresh_estate_trials.md + .svg (tests/tools/trial.py report --write). `estates`: id, kind public (repo + ref) or private (an anonymised `label` only: no repo, ref or path), status fresh | development. A development estate is one the system was built or tuned against -- CardDemo, CBSA, zopeneditor, GENAPP, zECS, DSF -- or one that has been through a trial (`trialled_by`): it never counts as first-try again. `trials`: one per estate, started by `trial.py start` only. `system` is the frozen system: engine commit + version (last tag), the porting-rules hash (sha256 of PORTING_RULES + the ticket version), model + model_version + backend, and the harness commit (the last commit touching tests/tools/equivalence*.py or its image). `eligible` (the programs the equivalence harness can run: trial.py ELIGIBILITY_RULES) and `out_of_scope` ({program: reason}) are declared at start and fingerprinted in `declared`; neither may change afterwards. `programs`: per eligible program, `attempts` [{n, outcome proven|failed|no-port|error, cause model|ticket|generator|engine|harness|null, fix_commit, at, model}] imported from the porting loop's port_log.jsonl by `trial.py sync` -- a cause on our side is a commit carrying `Trial-Cause: <cause> <PROGRAM>`, a retry with no such commit is the model's -- and `final`: proven@N(causes of the failures before it) | not-proven(cause) (set by `trial.py close`) | open. Do not edit by hand.",
+  "estates": [
+    {
+      "id": "zopeneditor-sample",
+      "kind": "public",
+      "status": "development",
+      "repo": "https://github.com/IBM/zopeneditor-sample",
+      "ref": "8f9835308de6159eb54f226041d5f81a780cb8eb",
+      "note": "development: in language-crucible and the #3120 refraction corpora before the ledger existed"
+    },
+    {
+      "id": "cics-banking-sample-application-cbsa",
+      "kind": "public",
+      "status": "development",
+      "repo": "https://github.com/cicsdev/cics-banking-sample-application-cbsa",
+      "ref": "417334533178ab6e753cc64b0e0e5cf0b4952704",
+      "note": "development: the porting loop, tickets, generator and harness were built against it"
+    },
+    {
+      "id": "aws-mainframe-modernization-carddemo",
+      "kind": "public",
+      "status": "development",
+      "repo": "https://github.com/aws-samples/aws-mainframe-modernization-carddemo",
+      "ref": "59cc6c2fd7ebd7ef7925cad552a01a4b8b6e4d5e",
+      "note": "development: the porting loop, tickets, generator and harness were built against it (the equivalence cases)"
+    },
+    {
+      "id": "cics-genapp",
+      "kind": "public",
+      "status": "development",
+      "repo": "https://github.com/cicsdev/cics-genapp",
+      "ref": "f6f3f4b2580d31b7d8dcc31ce3e3676f4cceaaaa",
+      "note": "development: keyed and field-tested for the mainframe fact channels (#3511)"
+    },
+    {
+      "id": "zecs",
+      "kind": "public",
+      "status": "development",
+      "repo": "https://github.com/walmartlabs/zECS",
+      "ref": "6d6bcbbc89c9be086a58cb7ad2ff4d702e873d02",
+      "note": "development: keyed and field-tested for the mainframe fact channels (#3527)"
+    },
+    {
+      "id": "dsf",
+      "kind": "public",
+      "status": "development",
+      "repo": "https://github.com/navikt/DSF",
+      "ref": "faade4961e316c89e8c312456bae411c63f1c482",
+      "note": "development: keyed and field-tested for the mainframe fact channels (#3534)"
+    },
+    {
+      "id": "example-health-apis",
+      "kind": "public",
+      "status": "development",
+      "repo": "https://github.com/ibm/example-health-apis",
+      "ref": "9cfe321e2028f4f91a780bbb7d4cbb8393565f76",
+      "trialled_by": "trial-001"
+    }
+  ],
+  "trials": [
+    {
+      "id": "trial-001",
+      "estate": "example-health-apis",
+      "started": "2026-11-09",
+      "closed": "2026-11-12",
+      "system": {
+        "engine_commit": "5e4575d7738486c9cddec20a0f604b1eb71cb2d8",
+        "engine_version": "v2.12.0",
+        "porting_rules_hash": "23338a4462cb267476a15711126fc61b5a4f1bd6b5f3bde381ee43b5270af4ed",
+        "ticket_version": 1,
+        "model": "claude-sonnet-5-5",
+        "model_version": "claude-sonnet-5-5",
+        "backend": "anthropic",
+        "harness_commit": "c58cb3a69dfefc9090a19b5842d50599e80d3de2"
+      },
+      "eligible": [
+        "HCAPDB01",
+        "HCAPDB02",
+        "HCATDB01",
+        "HCAVDB01",
+        "HCAZERRS",
+        "HCAZMENU",
+        "HCIMDB01",
+        "HCIPDB01",
+        "HCITDB01",
+        "HCIVDB01",
+        "HCM1BI01",
+        "HCM1PL01",
+        "HCMABA01",
+        "HCMADB01",
+        "HCMADB02",
+        "HCMAPL01",
+        "HCMRESTW",
+        "HCP1BA01",
+        "HCP1BI01",
+        "HCP1PL01",
+        "HCPRESTW",
+        "HCT1BA01",
+        "HCT1BI01",
+        "HCT1PL01",
+        "HCTRESTW",
+        "HCV1BA01",
+        "HCV1BI01",
+        "HCV1PL01"
+      ],
+      "out_of_scope": {
+        "HCP1BU01": "source missing from the repo: COPY member LGCMAREA is not in the estate"
+      },
+      "declared": "ffa129cd16a8fe6ba876d61298efc52dd3ca26f11b63a911453c32706ef69560",
+      "programs": {
+        "HCAPDB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCAPDB02": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCATDB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCAVDB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCAZERRS": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCAZMENU": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCIMDB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "failed",
+              "cause": "engine",
+              "fix_commit": "c81d133790915d7ea98a6296c7427d2dd6902932"
+            },
+            {
+              "n": 2,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@2(engine)"
+        },
+        "HCIPDB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "failed",
+              "cause": "engine",
+              "fix_commit": "c81d133790915d7ea98a6296c7427d2dd6902932"
+            },
+            {
+              "n": 2,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@2(engine)"
+        },
+        "HCITDB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "failed",
+              "cause": "engine",
+              "fix_commit": "a6726f5a42b974bb5fab2ac294889332059fd731"
+            },
+            {
+              "n": 2,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@2(engine)"
+        },
+        "HCIVDB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "failed",
+              "cause": "engine",
+              "fix_commit": "c81d133790915d7ea98a6296c7427d2dd6902932"
+            },
+            {
+              "n": 2,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@2(engine)"
+        },
+        "HCM1BI01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCM1PL01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCMABA01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCMADB01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCMADB02": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "failed",
+              "cause": "engine",
+              "fix_commit": "34f19ce25e1d500fad8c60921f5b41c171ca3ca9"
+            },
+            {
+              "n": 2,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@2(engine)"
+        },
+        "HCMAPL01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCMRESTW": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCP1BA01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCP1BI01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCP1PL01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCPRESTW": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCT1BA01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCT1BI01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCT1PL01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCTRESTW": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCV1BA01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCV1BI01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        },
+        "HCV1PL01": {
+          "attempts": [
+            {
+              "n": 1,
+              "at": "2026-11-12T00:00:00+00:00",
+              "model": null,
+              "oracle": "compiled",
+              "outcome": "proven",
+              "cause": null,
+              "fix_commit": null
+            }
+          ],
+          "final": "proven@1"
+        }
+      }
+    }
+  ]
+}

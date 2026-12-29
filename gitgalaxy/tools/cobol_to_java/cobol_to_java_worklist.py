@@ -34,6 +34,8 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from gitgalaxy.core.source_text import read_source
+
 WORKLIST_VERSION = 1
 NATURES = ("conflict", "fact-gap", "review", "port")
 
@@ -65,17 +67,38 @@ CATEGORIES = (
              "real fields."),
     Category("vsam-key", "Keys that are not one field", "fact-gap",
              ("the key (offset", "no key is known", "STARTBR / READNEXT", "alternate index", "start from a key",
-              "reads through path"),
+              "reads through path", "not the code page's bytes"),
              "Name the key: split the record so the key is one field, or keep the String vsamKey in step with "
              "the record; for a browse, add a range query over the key."),
     Category("queue-name", "Data-driven queue names", "fact-gap",
              ("the queue name is data-driven", "is an installation symbol"),
              "Resolve the name (the MOVEs into the operand, or the installation's symbol table) and pass it: "
              "the port takes any queue name."),
+    Category("job-symbol", "Job steps whose program is an unresolved JCL symbol", "fact-gap",
+             ("the program to run is unresolved",),
+             "Write the program's name in the step's PGM= (a SET is not applied to PGM here) and re-run."),
     Category("batch-utility", "Utility job steps to port", "port",
              ("a utility step to port",),
              "Replace the utility with its Spring Batch equivalent (SORT -> a sorting step, IDCAMS REPRO -> a copy, "
              "a TSO / IMS runner -> the program's runBatch), reading its control statements in SYSIN."),
+    Category("batch-sdsf", "SDSF operator command steps", "port",
+             ("an SDSF operator command step",),
+             "Decide what each operator command is for (the TODO names it) and give the migrated job that effect, "
+             "or drop the step if the target platform has no counterpart."),
+    Category("batch-ftp", "FTP transfer steps", "port",
+             ("an FTP transfer step",),
+             "Replace the transfer with the target platform's own (SFTP, a managed file transfer, object storage), "
+             "reading its subcommands in the JCL member; take the logon from a secret store, never from the deck."),
+    Category("batch-db2-sql", "Db2 SQL utility steps", "port",
+             ("a Db2 SQL utility step",),
+             "Read the step's SYSIN in the JCL member. An unload (DSNTIAUL) becomes a query that writes the same "
+             "fixed-length records: check CHAR padding and column formats on the target database. Move DDL and GRANT "
+             "statements into the target's schema scripts, and other statements into a step that runs them."),
+    Category("batch-ims-utility", "IMS database utility steps", "port",
+             ("an IMS database utility step",),
+             "Decide what the step is for on the target database: an unload or reload becomes an export or import of "
+             "the migrated tables, a reorganization or image copy the database's own maintenance and backup. Check "
+             "which later jobs read the data set it writes: its layout is IMS's."),
     Category("open-mode", "DDs without an OPEN mode", "fact-gap",
              ("no OPEN mode",),
              "Add the JCL step that runs the program (or state the mode); the access methods are generated from it."),
@@ -105,7 +128,7 @@ CATEGORIES = (
               "build the response"),
              "Port the cited paragraphs; the skeleton names the COBOL lines and the facts they touch."),
     Category("configuration", "Target configuration", "review",
-             ("Update these credentials",),
+             ("Update these credentials", "declare data.dbcs_code_page"),
              "Point the datasource at the target database; the password comes from SPRING_DATASOURCE_PASSWORD "
              "at run time, never from a file."),
 )  # fmt: skip
@@ -148,7 +171,7 @@ def java_todos(java_dir: Path) -> list[dict]:
     """Every TODO comment in the generated project: file (project-relative), line, text."""
     out = []
     for path in _project_files(java_dir) if (java_dir / "src").is_dir() else []:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = read_source(path).text.splitlines()
         rel = path.relative_to(java_dir).as_posix()
         for i, line in enumerate(lines):
             if "TODO" not in line or not _TODO.search(line):

@@ -23,7 +23,7 @@ as tests/test_golden_crucible.py): set LANGUAGE_CRUCIBLE_PATH, or have it
 as a sibling directory of this repo checkout.
 
 Updates whichever fixture matches the CURRENT environment (full-precision
-if tiktoken/pandas/xgboost are installed, zero-dependency-mode
+if tiktoken is installed, zero-dependency-mode
 otherwise) -- run it once per mode if both fixtures need updating.
 """
 
@@ -37,10 +37,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 import golden_diff
 import golden_store
+import golden_timeout_guard
 from _crucible_pin import PINNED_TAG, pin_mismatch
 
 from gitgalaxy.galaxyscope import HAS_PYYAML, HAS_TIKTOKEN
-from gitgalaxy.security.security_auditor import ML_AVAILABLE
 
 REPO_ROOT = Path(__file__).parent.parent.parent
 CRUCIBLE_DATA_PATH = Path(os.environ.get("LANGUAGE_CRUCIBLE_PATH", REPO_ROOT.parent / "language-crucible")) / "data"
@@ -51,7 +51,7 @@ GOLDEN_SCAN_TIMEOUT = int(os.environ.get("GITGALAXY_GOLDEN_SCAN_TIMEOUT", "600")
 
 
 def zero_dependency_mode() -> bool:
-    return not (HAS_TIKTOKEN and ML_AVAILABLE and HAS_PYYAML)
+    return not (HAS_TIKTOKEN and HAS_PYYAML)
 
 
 def main():
@@ -60,6 +60,11 @@ def main():
         "--yes",
         action="store_true",
         help="Skip the interactive confirmation prompt (the diff summary is still printed either way).",
+    )
+    parser.add_argument(
+        "--allow-timeouts",
+        action="store_true",
+        help="Bless even though a regex timeout excluded files in this run (#4247). Deliberate use only.",
     )
     args = parser.parse_args()
 
@@ -88,12 +93,14 @@ def main():
         print(f"Running galaxyscope against {CRUCIBLE_DATA_PATH}...")
         subprocess.run(
             [
-                "galaxyscope",
+                "gitgalaxy",
+                "scan",
                 str(CRUCIBLE_DATA_PATH),
                 "--output",
                 str(output_dir) + os.sep,
                 "--file-speed",
                 "--splicing-speed",
+                "--emit-gpu",
             ],
             check=True,
             timeout=GOLDEN_SCAN_TIMEOUT,
@@ -121,6 +128,15 @@ def main():
 
         old_data = golden_diff.load_and_sanitize(str(golden_master_path)) if golden_master_path.exists() else {}
         new_data = golden_diff.load_and_sanitize(str(new_output_path))
+
+        # #4247: refuse to bless load-induced phantom diffs.
+        timed_out = golden_timeout_guard.timeout_exclusions(new_data)
+        if timed_out:
+            message = golden_timeout_guard.refusal_message(timed_out, "bless")
+            if not (args.allow_timeouts or golden_timeout_guard.forced()):
+                print(f"❌ {message}")
+                sys.exit(1)
+            print(f"⚠️  FORCED past a timeout exclusion:\n{message}")
 
         if golden_master_path.exists() and golden_diff.generate_deterministic_hash(
             old_data

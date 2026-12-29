@@ -25,37 +25,58 @@ on:
     # the first run of #2703 read zero labels and failed red on a regression
     # the author had already declared -- and no later label change could
     # re-trigger it. `unlabeled` is here for the same reason in reverse.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
     branches: [main, v6-dev]
     paths:
       - "gitgalaxy/**"
+      # #6278 slice 4: this job only scans. The scan never imports the COBOL-to-Java translator or its controllers (the same
+      # exclusions as the ground-truth scan key, test_engine_reach_workflows.py pins them); det/copy stays, a scan reads it.
+      - "!gitgalaxy/tools/cobol_to_java/*"
+      - "!gitgalaxy/tools/cobol_to_java/det/*"
+      - "!gitgalaxy/tools/cobol_to_java/det/cobolrt/**"
+      - "!gitgalaxy/cobol_to_java_controller.py"
+      - "!gitgalaxy/cobol_refractor_controller.py"
+      # #6278 slice 4: the engine package's prose READMEs / how-tos are read by tests, never by this job (pinned in test_engine_reach_workflows.py)
+      - "!gitgalaxy/**/*.md"
       - "pyproject.toml"
       - "tests/tools/rosetta_audit.py"
       - ".github/workflows/rosetta-audit.yml"
+  # 2026-11-23: post-merge.yml also dispatches this on main (at most once per cadence window, when main changed a file in
+  # the `paths` above). A PR run is baseline-gated against engine main, so a corpus that is BEHIND main stays a notice on
+  # every PR and nobody owns it: #8939 split short_circuit out of branch, left clist/short_circuit an unreviewed n/a cell, and
+  # ~13 PRs sat red on it for two days while the corpus's own "owes a re-bless" issue named only tcl, in another repo.
+  # The main run has no baseline (main IS the baseline), so any corpus mismatch or unreviewed n/a cell fails it, Main Watch
+  # opens `main is red: rosetta-audit` here, and the fleet works that issue like any red main.
+  schedule:
+    - cron: "17 7 * * *"  # nightly: the corpus can drift from its own side (a corpus merge starts no engine run)
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  # One run per workflow per PR (or per ref outside a PR). Without this, a PR
-  # that picks up several labels in one `gh pr create` starts a separate,
-  # IDENTICAL run per label event on the same SHA (measured 2026-09-09: four
-  # Full Suite Gate runs and five rosetta-audit runs for one commit), and a
-  # re-push leaves the superseded run occupying the queue. cancel-in-progress
-  # is scoped to pull_request on purpose -- the push/schedule/tag runs are the
-  # ones that commit (docs, history charts, releases), and cancelling one
-  # mid-write is how you get a half-written commit.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   rosetta-audit:
+    # #4270 (pr_check.py): a fresh PR ran this audit once per event -- `opened`, then one `labeled` per label that
+    # `gh pr create --label a,b,c` attaches after the PR exists (measured on #4593's head ab2807081: 4 runs within 3 s,
+    # 3 of them cancelled by the concurrency group, one `rosetta-audit` check left cancelled beside the green one).
+    # Only the `rosetta:rebless-owed` label changes what the audit does, so any other label event skips the job.
+    # #5104: a draft PR skips this (ready_for_review starts it).
+    if: >-
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false) &&
+      ((github.event.action != 'labeled' && github.event.action != 'unlabeled')
+      || github.event.label.name == 'rosetta:rebless-owed')
+    # One run per PR (or per ref outside a PR), at the JOB level: a workflow-level group would let the skipped
+    # label-event runs above cancel the real one. cancel-in-progress is scoped to pull_request on purpose (see the
+    # other workflows): a re-push still supersedes the run it replaces, and adding or removing the
+    # `rosetta:rebless-owed` label still re-runs the audit with it.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout GitGalaxy PR
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: gitgalaxy
           persist-credentials: false
@@ -63,14 +84,15 @@ jobs:
       # The baseline build: the branch this PR targets. Failing languages are re-run against
       # it so the audit can tell "this PR moved the corpus" from "the corpus is behind main".
       - name: Checkout GitGalaxy baseline (PR base branch)
-        uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref || github.ref_name }}
           path: gitgalaxy-baseline
           persist-credentials: false
 
       - name: Checkout keyword-rosetta (main)
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: squid-protocol/keyword-rosetta
           ref: main
@@ -78,10 +100,13 @@ jobs:
           persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: "pip"
+          cache-dependency-path: |
+            gitgalaxy/pyproject.toml
+            gitgalaxy/ci/requirements/*.txt
 
       # Full-precision deps: without all of them galaxyscope silently drops to
       # Zero-Dependency Mode and observed counts drift from what the corpus manifests
@@ -89,16 +114,17 @@ jobs:
       # editable) so the two builds cannot alias each other.
       - name: Install GitGalaxy PR build (full precision)
         run: |
-          python -m pip install --upgrade pip
-          pip install PyYAML tiktoken numpy pandas xgboost
-          pip install -e ./gitgalaxy
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- python -m pip install --require-hashes -r gitgalaxy/ci/requirements/bootstrap.txt
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r gitgalaxy/ci/requirements/engines.txt
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- pip install --no-build-isolation -e ./gitgalaxy
 
       - name: Install GitGalaxy baseline build (full precision, separate venv)
+        if: github.event_name == 'pull_request'
         run: |
           python -m venv baseline-venv
-          baseline-venv/bin/pip install --upgrade pip
-          baseline-venv/bin/pip install PyYAML tiktoken numpy pandas xgboost
-          baseline-venv/bin/pip install ./gitgalaxy-baseline
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- baseline-venv/bin/pip install --require-hashes -r gitgalaxy/ci/requirements/bootstrap.txt
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- baseline-venv/bin/pip install --require-hashes -r gitgalaxy/ci/requirements/engines.txt
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- baseline-venv/bin/pip install --no-build-isolation ./gitgalaxy-baseline
 
       - name: Run all language gates, classify against the baseline
         env:
@@ -109,9 +135,22 @@ jobs:
             allow="--allow-regressions"
             echo "::notice::rosetta:rebless-owed label present -- regressions reported as warnings"
           fi
+          # On a PR: failing languages are re-run against engine main (a corpus that is behind is a notice). On main
+          # (dispatch or nightly) there is no baseline: main is the baseline, so every corpus mismatch fails the run.
+          # #9981: an engine merge and its companion re-plant land minutes apart, so a run on main can check the corpus
+          # out between them. Off a PR, a failing audit therefore fetches corpus main and, only if it moved, runs once more.
+          baseline=""
+          recheck="--recheck-moved-corpus"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            bin="${{ github.workspace }}/baseline-venv/bin"
+            # a base from before #12084 has the scan as its own program
+            if [ -x "$bin/galaxyscope" ]; then baseline="--baseline-bin $bin/galaxyscope"; else baseline="--baseline-bin $bin/gitgalaxy"; fi
+            recheck=""
+          fi
           python gitgalaxy/tests/tools/rosetta_audit.py \
             --corpus keyword-rosetta \
-            --baseline-bin "${{ github.workspace }}/baseline-venv/bin/galaxyscope" \
+            $baseline \
+            $recheck \
             $allow
 
       # Baseline-gated: fails only on unreviewed rule-absent (n/a) cells beyond the corpus's
@@ -131,6 +170,9 @@ jobs:
             if ! python tools/na_check.py --ci; then
               echo "::warning::new n/a absences under rosetta:rebless-owed -- must be ledgered in the companion corpus PR (its own na_check gates the merge)"
             fi
-          else
+          elif ! python tools/na_check.py --ci; then
+            # #9981, same race as the audit step: off a PR, run once more only if corpus main has moved since.
+            if [ "${{ github.event_name }}" = "pull_request" ]; then exit 1; fi
+            python "$GITGALAXY_PATH"/tests/tools/rosetta_audit.py --advance-corpus --corpus . || exit 1
             python tools/na_check.py --ci
           fi

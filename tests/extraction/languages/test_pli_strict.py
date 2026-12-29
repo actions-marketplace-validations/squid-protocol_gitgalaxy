@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+from gitgalaxy.standards.language_standards._lazy_re import is_pattern  # #3914: rules compile lazily
 
 _LANGUAGES_DIR = str(Path(__file__).resolve().parent)
 if _LANGUAGES_DIR not in sys.path:
@@ -173,7 +174,9 @@ def test_pli_schema_completeness():
     missing = set(_BASELINE_KEYS) - set(PLI_RULES)
     assert not missing, f"pli rules dict is missing baseline keys entirely (not even None): {missing}"
     extra = set(PLI_RULES) - set(_BASELINE_KEYS)
-    assert extra == {"_visibility_export_list"}, f"unexpected non-baseline keys: {extra}"
+    assert extra == {"_calls_out_file_pass", "_calls_out_masked_blocks", "_visibility_export_list"}, (
+        f"unexpected non-baseline keys: {extra}"
+    )
 
 
 def test_pli_none_keys_are_the_intended_set():
@@ -241,7 +244,7 @@ def test_pli_call_forms_match_with_zero_and_quoted_first_arguments():
 # TEST 5: RE.M COMPLETENESS AUDIT (Rule 13)
 # ==============================================================================
 def test_pli_caret_anchored_rules_all_set_multiline_flag():
-    caret = [k for k, p in PLI_RULES.items() if isinstance(p, re.Pattern) and re.search(r"(?<!\\)(?<!\[)\^", p.pattern)]
+    caret = [k for k, p in PLI_RULES.items() if is_pattern(p) and re.search(r"(?<!\\)(?<!\[)\^", p.pattern)]
     assert caret, "expected ^-anchored rules (decorators/doc/ownership) -- audit is a no-op otherwise"
     for key in caret:
         assert PLI_RULES[key].flags & re.M, f"pli {key!r} uses ^ without re.M"
@@ -465,6 +468,9 @@ _N = 200000
         ("api", "OPTIONS(" + "A" * _N),
         ("_visibility_export_list", "EXPORTS(" + "A" * _N),
         ("_dependency_capture", "%INCLUDE SYSLIB(" + " " * _N),
+        ("import", "++INCLUDE" + " " * _N),
+        ("_dependency_capture", "-INC" + " " * _N),
+        ("_dependency_capture", ("  " + " " * 70 + "\n") * 20000),
         ("class_start", "DEFINE STRUCTURE " + " " * _N),
         ("globals", "STATIC" + " " * _N),
         ("ownership", "/* Author:" + " " * _N),
@@ -478,6 +484,28 @@ _N = 200000
 )
 def test_pli_redos_immunity(signature, payload):
     assert_redos_immune(PLI_RULES[signature], payload, timeout_sec=3.0)
+
+
+@pytest.mark.parametrize("line", ["++INCLUDE CUSTREC;", "  ++INCLUDE CUSTREC", "-INC CUSTREC"])
+def test_pli_library_directives_load_their_member(line):
+    """#10726: CA Panvalet's `++INCLUDE` and CA Librarian's `-INC` stand in for %INCLUDE."""
+    text = "P: PROC;\n" + line + "\nEND;\n"
+    assert len(PLI_RULES["import"].findall(text)) == 1
+    assert [g for g in PLI_RULES["_dependency_capture"].search(text).groups() if g] == ["CUSTREC"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "X = Y\n  -INC;",  # a subtraction: `-INC` is a directive in column 1 only
+        "X = Y ++INCLUDE;",
+        "-INC\n X = 1;",
+        "-INCLUDE CUSTREC",
+    ],
+)
+def test_pli_text_that_is_no_library_directive_loads_nothing(text):
+    assert not PLI_RULES["import"].search(text)
+    assert not PLI_RULES["_dependency_capture"].search(text)
 
 
 # ==============================================================================

@@ -1,0 +1,232 @@
+{
+  "kind": "cics",
+  "corpus": "cics-crucible",
+  "clock": "2026/10/01 10:30:15.00",
+  "datasets": {},
+  "commarea": {
+    "segments": [
+      {
+        "copybook": "cases/pseudo-conversational/pc-return-immediate/src/PCIMML.cbl",
+        "record": "DFHCOMMAREA"
+      }
+    ]
+  },
+  "screens": {},
+  "termid": "T001",
+  "linked": true,
+  "program": "PCIMML",
+  "program_source": "cases/pseudo-conversational/pc-return-immediate/src/PCIMML.cbl",
+  "copy_dirs": [
+    "cases/pseudo-conversational/pc-return-immediate/copy"
+  ],
+  "transid": "PC51",
+  "notes": "cics-crucible pseudo-conversational / pc-return-immediate (Apache-2.0 corpus, owner OK 2026-10-31 for the ladder, #6072): PCIMML as its own case, entered as a LINKed program, so its coverage is measured (inside cruc-pc-immediate-a it is a callee and not measured). The oracle is GnuCOBOL plus the stub, not z/OS.",
+  "scenarios": [
+    {
+      "name": "no-commarea",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "why": "EIBCALEN 0: RETURN TRANSID IMMEDIATE below the highest logical level, the outcome logged"
+    },
+    {
+      "name": "with-commarea",
+      "aid": "DFHENTER",
+      "commarea": {
+        "CA-STAGE": "1",
+        "CA-TEXT": "LINK-A1"
+      },
+      "why": "EIBCALEN 8: the text is rewritten to LINKED! and the program returns"
+    },
+    {
+      "name": "nc-ret-invreq",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "faults": [
+        {
+          "cmd": "RETURN",
+          "transid": "PC52",
+          "nth": 1,
+          "resp": "INVREQ",
+          "resp2": 1
+        }
+      ],
+      "why": "RETURN IMMEDIATE answers INVREQ resp2 1: logged in WS-LLOG"
+    },
+    {
+      "name": "nc-ret-invreq-wq-fail",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "faults": [
+        {
+          "cmd": "RETURN",
+          "transid": "PC52",
+          "nth": 1,
+          "resp": "INVREQ",
+          "resp2": 2
+        },
+        {
+          "cmd": "WRITEQ-TS",
+          "queue": "PCLOG",
+          "nth": 1,
+          "resp": "INVREQ"
+        }
+      ],
+      "why": "RETURN fails and the log WRITEQ fails"
+    },
+    {
+      "name": "nc-ret-lengerr",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "faults": [
+        {
+          "cmd": "RETURN",
+          "transid": "PC52",
+          "nth": 1,
+          "resp": "LENGERR",
+          "resp2": 11
+        }
+      ],
+      "why": "RETURN LENGERR"
+    },
+    {
+      "name": "nc-ret-invreq4-wq-nospace",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "faults": [
+        {
+          "cmd": "RETURN",
+          "transid": "PC52",
+          "nth": 1,
+          "resp": "INVREQ",
+          "resp2": 4
+        },
+        {
+          "cmd": "WRITEQ-TS",
+          "queue": "PCLOG",
+          "nth": 1,
+          "resp": "NOSPACE"
+        }
+      ],
+      "why": "RETURN INVREQ resp2 4 then the log WRITEQ answers NOSPACE"
+    },
+    {
+      "name": "ca-1",
+      "aid": "DFHENTER",
+      "commarea_hex": "31",
+      "why": "EIBCALEN 1: stage only"
+    },
+    {
+      "name": "ca-7",
+      "aid": "DFHENTER",
+      "commarea_hex": "31414243444546",
+      "why": "EIBCALEN 7 short of layout"
+    },
+    {
+      "name": "ca-9",
+      "aid": "DFHENTER",
+      "commarea_hex": "31414243444546474849",
+      "why": "EIBCALEN 9 long"
+    },
+    {
+      "name": "ca-20-clear",
+      "aid": "DFHCLEAR",
+      "commarea_hex": "3241424344454647484950515253545556575859",
+      "why": "EIBCALEN 20 CLEAR"
+    },
+    {
+      "name": "ca-nul",
+      "aid": "DFHENTER",
+      "commarea_hex": "3100000000000000",
+      "why": "NUL text bytes"
+    },
+    {
+      "name": "ca-ff",
+      "aid": "DFHPF3",
+      "commarea_hex": "FFFFFFFFFFFFFFFF",
+      "why": "high-values area, PF3"
+    },
+    {
+      "name": "ca-len-300",
+      "aid": "DFHENTER",
+      "commarea_hex": "414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141414141",
+      "why": "EIBCALEN 300: a link area far longer than the 8-byte layout, so the bytes beyond it are carried and copied back (kills the beyond-area copy-back mutants, #7955)"
+    },
+    {
+      "name": "nc-ret-invreq-200",
+      "aid": "DFHENTER",
+      "commarea": null,
+      "faults": [
+        {
+          "cmd": "RETURN",
+          "transid": "PC52",
+          "nth": 1,
+          "resp": "INVREQ",
+          "resp2": 200
+        }
+      ],
+      "why": "RETURN IMMEDIATE answers INVREQ resp2 200: three digits moved into the two-digit LLOG-RESP2"
+    },
+    {
+      "name": "nc-ret-lengerr-wq-ioerr",
+      "aid": "DFHPF3",
+      "commarea": null,
+      "faults": [
+        {
+          "cmd": "RETURN",
+          "transid": "PC52",
+          "nth": 1,
+          "resp": "LENGERR",
+          "resp2": 11
+        },
+        {
+          "cmd": "WRITEQ-TS",
+          "queue": "PCLOG",
+          "nth": 1,
+          "resp": "IOERR"
+        }
+      ],
+      "why": "RETURN answers LENGERR and the PCLOG WRITEQ answers IOERR, under PF3"
+    },
+    {
+      "name": "dto-entry-text",
+      "aid": "DFHENTER",
+      "dto_entry": true,
+      "commarea": {
+        "CA-STAGE": "1",
+        "CA-TEXT": "LINK-A1"
+      },
+      "why": "the typed DTO entry: a COMMAREA object with both fields set, so the in_/out_ copies of CA-STAGE and CA-TEXT are compared"
+    },
+    {
+      "name": "dto-entry-overlong",
+      "aid": "DFHENTER",
+      "dto_entry": true,
+      "dto_raw": {
+        "CA-STAGE": "12",
+        "CA-TEXT": "ABCDEFGHIJ"
+      },
+      "why": "the typed DTO carries more text than the record holds: the cut text is what the program sees and what is written back",
+      "commarea": {
+        "CA-STAGE": "1",
+        "CA-TEXT": "LINK-A1"
+      }
+    },
+    {
+      "name": "link-bytes-8",
+      "aid": "DFHENTER",
+      "link_bytes": true,
+      "commarea": {
+        "CA-STAGE": "3",
+        "CA-TEXT": "LINK-B1"
+      },
+      "why": "the LINK caller passes the COMMAREA as bytes: the area it holds afterwards"
+    },
+    {
+      "name": "link-bytes-hex-3",
+      "aid": "DFHENTER",
+      "link_bytes": true,
+      "commarea_hex": "313233",
+      "why": "the LINK caller passes three bytes"
+    }
+  ]
+}

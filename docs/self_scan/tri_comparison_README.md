@@ -1,3 +1,6 @@
+---
+description: "This is the system `docs/self_scan/README.md` promised and never delivered — that file's"
+---
 # Tri-comparison: GitGalaxy vs. tree-sitter vs. ctags
 
 This is the system `docs/self_scan/README.md` promised and never delivered — that file's
@@ -157,6 +160,11 @@ per-file docstrings cited below carry the complete citations.
 - **A macro-permissive kind can produce a placeholder name for an anonymous type**
   (`__anon2570bd640108` for `typedef struct { ... } Foo;`) — bookkeeping ctags needs internally,
   not a real name either GitGalaxy or tree-sitter would ever report.
+- **Convention: lambdas / anonymous functions are not `func_start` definitions in any language** (owner
+  ruling 2026-10-22, #5685). They are counted by the closures signal, and calls inside one belong to the enclosing
+  named unit (`calls_out_rule_contract.md`, graph_accuracy C8). So a ctags anonymous-function tag is dropped from
+  the reference side (`_is_ctags_synthetic_anon_name` in `tri_comparison_gatherer.py`: `__anon<hex>` in every
+  language, JavaScript's `AnonymousFunction<hex>`), never counted as a GitGalaxy miss.
 - **Structural, permanent per-language gaps**, not bugs: no CLASS-ID/INTERFACE-ID-equivalent kind
   for cobol's OOP syntax, no scope/layout-rule awareness in the Haskell parser (misses `where`-
   clause helpers, `instance ... where` methods, `let`-bound names), no kind at all for scheme's
@@ -283,8 +291,9 @@ Two limits on how sharp this signal is:
 ## CI enforcement
 
 This system was skill/human-driven only until it wasn't: any PR touching `detector.py` /
-`prism.py` / `language_standards.py` (or this system's own tool files) now runs
-`.github/workflows/tri-comparison-audit.yml`, a blocking PR-time check that fails if GitGalaxy's
+`prism.py` / `gitgalaxy/standards/language_standards/` (or this system's own tool files) now runs
+`.github/workflows/tri-comparison-audit.yml` (since #6501 a plan job, `tests/tools/accuracy_audit_plan.py`,
+narrows a per-language rule edit to that language's audit), a blocking PR-time check that fails if GitGalaxy's
 own **validated** precision (`func_precision`/`class_precision`, read *after*
 `apply_verified_adjustments()` has applied any ledger verdict — never a raw, unvalidated
 disagreement) regresses against a committed baseline
@@ -299,8 +308,10 @@ chart/ledger/report themselves. A separate push-to-main companion,
 `.github/workflows/tri-comparison-history.yml`, does that automatically after a relevant change
 lands on `main`: re-render `tri_comparison_chart.svg`, refresh `tri_comparison_ledger.json`
 (`last_seen_count`/`last_seen_examples`/`still_reproduces` only — never a validated entry's
-`status`/`verdict`), and regenerate `tri_comparison_points_of_interest.md`, opening an auto-merged
-PR only when something actually changed. This is the same split
+`status`/`verdict`), and regenerate `tri_comparison_points_of_interest.md`, publishing them to the `generated`
+branch (#4847: no PR, no commit to `main`) only when something actually changed. The
+ledger committed on `main` is where verdicts are written and the input of that refresh; the
+chart, the report and the refreshed counts are read from `generated`. This is the same split
 `tree-sitter-accuracy-audit.yml`/`tree-sitter-accuracy-history.yml` already use for the 2-tool
 system, adopted here rather than requiring every PR author to run a full corpus scan + a real
 `ctags` locally just to unblock their own merge.
@@ -346,7 +357,7 @@ caused real CI failures when skipped.
 
 ```bash
 # from the gitgalaxy repo root -- same corpus checkout the 2-tool system uses.
-# check tests/_crucible_pin.py or the LANGUAGE_CRUCIBLE_REF repo variable first;
+# check tests/crucible_pins.toml (`crucible_pins.py get language`) first;
 # the tag below drifts out of date as that pin gets bumped.
 git clone --branch v1.2.0 --depth 1 https://github.com/squid-protocol/language-crucible.git ../language-crucible
 pip install tree-sitter-language-pack

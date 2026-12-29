@@ -40,15 +40,9 @@
 #     that is a consumer's derivation from these rows.
 # ==============================================================================
 import re
-from typing import Any, Optional
+from typing import Any
 
-# Column 72 (index 71) is the continuation indicator; a continued line resumes
-# in column 16 (index 15). Columns 73-80 are sequence numbers and never read.
-_CONTINUATION_COLUMN = 71
-_RESUME_COLUMN = 15
-# A statement longer than this many continuation lines is malformed; stop there
-# rather than walk the rest of the file as one statement.
-_MAX_CONTINUATIONS = 200
+from gitgalaxy.core.hlasm_statements import read_statements
 
 _NAME = re.compile(r"[A-Za-z@#$][A-Za-z0-9@#$_]{0,62}")
 _OPERATION = re.compile(r"[ \t]+([A-Za-z]{1,8})(?![A-Za-z0-9@#$_])")
@@ -60,85 +54,20 @@ _INTEGER = re.compile(r"\d{1,6}")
 _FIELD_COLUMNS = ("POS", "LENGTH", "ATTRB", "PICIN", "PICOUT", "INITIAL", "OCCURS")
 
 
-def _is_continued(line: str) -> bool:
-    return len(line) > _CONTINUATION_COLUMN and line[_CONTINUATION_COLUMN] not in " \t"
-
-
-def _scan_operands(segment: str, text: list[str], state: dict[str, Any]) -> bool:
-    """Append `segment`'s operand characters to `text`. Returns True when the
-    operand field ended on this line at a blank outside quotes (the rest is
-    remarks). `state["quote"]` carries an open literal across lines."""
-    i = 0
-    while i < len(segment):
-        ch = segment[i]
-        if state["quote"]:
-            text.append(ch)
-            if ch == "'":
-                if i + 1 < len(segment) and segment[i + 1] == "'":
-                    text.append("'")
-                    i += 2
-                    continue
-                state["quote"] = False
-        elif ch in " \t":
-            return True
-        else:
-            text.append(ch)
-            if ch == "'":
-                state["quote"] = True
-        i += 1
-    return False
-
-
-def _statements(code_stream: str) -> list[tuple[int, Optional[str], str, str]]:
-    """(line, name, OPERATION, operands) for every DFHMSD/DFHMDI/DFHMDF statement.
+def _statements(code_stream: str) -> list[tuple[int, str | None, str, str]]:
+    """(line, name, OPERATION, operands) for every DFHMSD/DFHMDI/DFHMDF statement via the shared HLASM reader (#11944).
 
     `operands` is the statement's operand field joined across its continuation
     lines, remarks dropped. Every other statement (TITLE, PRINT, COPY, END,
     conditional assembly) is consumed with its continuations and skipped."""
-    lines = code_stream.split("\n")
-    out: list[tuple[int, Optional[str], str, str]] = []
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        start = i
-        i += 1
-        body = line[:_CONTINUATION_COLUMN]
-        if not body.strip():
+    out: list[tuple[int, str | None, str, str]] = []
+    for st in read_statements(code_stream, allow_col73_drift=False, col1_15="col16"):
+        if st.op not in _MACROS:
             continue
-        name_match = _NAME.match(body)
-        name = name_match.group(0) if name_match else None
-        after_name = name_match.end() if name_match else 0
-        # Column 1 holding something that is not a name (a sequence symbol, a
-        # macro-parameter reference) is not a BMS macro statement.
-        column_one_ok = name_match is not None or body[0] in " \t"
-        op_match = _OPERATION.match(body, after_name) if column_one_ok else None
-        operation = op_match.group(1).upper() if op_match else ""
-        continued = _is_continued(line)
-        if op_match is None or operation not in _MACROS:
-            # Skip this statement's continuation lines too.
-            hops = 0
-            while continued and i < len(lines) and hops < _MAX_CONTINUATIONS:
-                continued = _is_continued(lines[i])
-                i += 1
-                hops += 1
+        # Column 1 holding something that is not a valid symbol (a sequence symbol or macro parameter) is not a BMS map.
+        if st.label and not _NAME.fullmatch(st.label):
             continue
-        segment = body[op_match.end() :].lstrip(" \t")
-        text: list[str] = []
-        state: dict[str, Any] = {"quote": False}
-        ended = _scan_operands(segment, text, state)
-        hops = 0
-        while continued and i < len(lines) and hops < _MAX_CONTINUATIONS:
-            nxt = lines[i]
-            i += 1
-            hops += 1
-            continued = _is_continued(nxt)
-            # Operands carry on only inside an open literal or after a trailing
-            # comma; otherwise a continuation line is more remarks.
-            if state["quote"]:
-                ended = _scan_operands(nxt[_RESUME_COLUMN:_CONTINUATION_COLUMN], text, state)
-            elif not ended or (text and text[-1] == ","):
-                ended = _scan_operands(nxt[_RESUME_COLUMN:_CONTINUATION_COLUMN].lstrip(" \t"), text, state)
-        out.append((start + 1, name, operation, "".join(text)))
+        out.append((st.line, st.label or None, st.op, st.operands))
     return out
 
 
@@ -185,7 +114,7 @@ def _unparen(value: str) -> str:
     return value.replace(" ", "").upper()
 
 
-def _as_int(value: str) -> Optional[int]:
+def _as_int(value: str) -> int | None:
     value = value.strip()
     return int(value) if _INTEGER.fullmatch(value) else None
 
@@ -234,8 +163,8 @@ def bms_screen_fields(code_stream: str) -> list[dict[str, Any]]:
     A map outside any mapset, or a field before any map, is a root/partial tree
     rather than an error: the rows still describe what the file declares."""
     rows: list[dict[str, Any]] = []
-    mapset_ordinal: Optional[int] = None
-    map_ordinal: Optional[int] = None
+    mapset_ordinal: int | None = None
+    map_ordinal: int | None = None
     for line, name, operation, operands in _statements(code_stream):
         kind = _MACROS[operation]
         if kind == "mapset" and re.search(r"(?<![A-Za-z0-9])TYPE=FINAL(?![A-Za-z0-9])", operands, re.I):

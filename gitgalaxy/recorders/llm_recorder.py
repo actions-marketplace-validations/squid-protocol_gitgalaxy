@@ -17,11 +17,18 @@
 import logging
 import sqlite3
 import statistics
+from collections import Counter
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 from gitgalaxy.core.call_resolver import RATE_CAVEAT, resolution_rates
+from gitgalaxy.core.fact_channels import FACT_LINES, FACT_SUMMARIES, FactLine, FactSummary
+from gitgalaxy.core.function_population import population_functions
+from gitgalaxy.metrics import archetype_classifier, archetype_parity
 from gitgalaxy.standards import analysis_lens as config
+
+# #4106: relative second-archetype gap for the mixed-responsibility check.
+_MIXED_GAP = float(config.ENGINE_CONSTANTS["MIXED_RESPONSIBILITY_GAP"])
 
 # ==============================================================================
 
@@ -31,6 +38,77 @@ from gitgalaxy.standards import analysis_lens as config
 # ==============================================================================
 
 # galaxyscope:ignore sec_high_risk_execution, sec_db_hooks
+
+
+# ==============================================================================
+# Named System Facts brief (section 13): `FACT_LINES` and `FACT_SUMMARIES` are
+# derived from the fact-channel registry (`gitgalaxy/core/fact_channels/`).
+# A new channel declares its `llm_line` / `llm_summary` in its own channel
+# module instead of editing this file (#3383).
+# ==============================================================================
+__all_fact_brief__ = (FACT_LINES, FACT_SUMMARIES, FactLine, FactSummary)
+
+
+# gitgalaxy#8009: the brief's signature lexicon names each signal the way the
+# Structural Signatures lines do (display name, raw rule key beside it), so a
+# reader can match a lexicon entry to a line. The glosses are the only
+# hand-written part; tests/tools_recorders/test_llm_brief_lexicon_sync_8009.py
+# fails when a keyed signal is missing here or named by a retired alias.
+_LEXICON_GROUPS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    (
+        "Structure & Mass",
+        (
+            ("branch", "splits"),
+            ("structural_boundaries", "not execution paths"),
+            ("args", "call and definition sites with arguments"),
+            ("func_start", "entry points"),
+        ),
+    ),
+    (
+        "Risk & Volatility",
+        (
+            ("high_risk_execution", "dynamic execution"),
+            ("state_mutation", "writes to state"),
+            ("dead_code", "commented-out logic"),
+            ("safety_bypasses", "unsafe constructs"),
+        ),
+    ),
+    (
+        "Architecture & Domain",
+        (
+            ("io", "network latency"),
+            ("concurrency", "async orchestration"),
+            ("api", "public surface"),
+            ("import", "dependencies"),
+        ),
+    ),
+    (
+        "Defensive Guardrails",
+        (
+            ("safety", "error handling"),
+            ("immutability_locks", "const/readonly/final"),
+            ("cleanup", "state destruction"),
+        ),
+    ),
+)
+
+
+def _lexicon_name(key: str) -> str:
+    """`Display Name` (`rule_key`), the form the Structural Signatures lines use."""
+    return f"**{config.signal_display_name(key)}** (`{key}`)"
+
+
+def _weighted_label(key: str) -> str:
+    """Display name of a weighted signal; a key that is no signal keeps the Title Case form (gitgalaxy#8009)."""
+    shown = config.signal_display_name(key)
+    return key.replace("_", " ").title() if shown == key else shown
+
+
+def _lexicon_bullets() -> list[str]:
+    return [
+        f"> * **{title}:** " + ", ".join(f"{_lexicon_name(k)} ({gloss})" for k, gloss in entries) + "."
+        for title, entries in _LEXICON_GROUPS
+    ]
 
 
 class LLMRecorder:
@@ -47,8 +125,8 @@ class LLMRecorder:
 
     def __init__(
         self,
-        parent_logger: Optional[logging.Logger] = None,
-        scan_config: Optional[dict[str, Any]] = None,
+        parent_logger: logging.Logger | None = None,
+        scan_config: dict[str, Any] | None = None,
     ):
         if parent_logger:
             self.logger = parent_logger.getChild("llm_recorder")
@@ -193,14 +271,6 @@ class LLMRecorder:
             parts.append(f"role: {role}")
         return "; ".join(parts)
 
-    def _parse_threat_score(self, artifact: dict) -> tuple[float, str]:
-        """Safely extracts and converts the AI threat score string to a float."""
-        score_str = artifact.get("telemetry", {}).get("domain_context", {}).get("AI Threat Score", "0.0%")
-        try:
-            return float(score_str.replace("%", "")), score_str
-        except ValueError:
-            return 0.0, score_str
-
     def generate_artifacts(
         self,
         parsed_files: list[dict[str, Any]],
@@ -208,16 +278,19 @@ class LLMRecorder:
         summary: dict[str, Any],
         session_meta: dict[str, Any],
         output_dir: str,
-        forensic_report: Optional[dict[str, Any]] = None,
-        call_resolution: Optional[dict[str, Any]] = None,
-        mainframe_completeness: Optional[dict[str, Any]] = None,
+        forensic_report: dict[str, Any] | None = None,
+        call_resolution: dict[str, Any] | None = None,
+        mainframe_completeness: dict[str, Any] | None = None,
+        scan_db: str | None = None,
     ):
         """Generates the dual-output AI artifacts: Markdown and SQLite.
 
         `call_resolution` (#3331) is the call resolver's stats, rendered as the
         brief's function-call resolution section (absent when None/empty).
         `mainframe_completeness` (#3506) is GalaxyIR.completeness(), one line at
-        the end of the mainframe facts section (absent when None)."""
+        the end of the mainframe facts section (absent when None). `scan_db` is the
+        finished `*_master.db`: the reach and library sections (16, 17) read it and
+        are absent when None."""
         if forensic_report is None:
             forensic_report = {}
 
@@ -276,6 +349,7 @@ class LLMRecorder:
             forensic_report,
             call_resolution,
             mainframe_completeness,
+            scan_db,
         )
 
         try:
@@ -415,7 +489,7 @@ class LLMRecorder:
             "> 7. **Mutation Surface** (formerly State Flux Risk Exposure)**:** Measures the frequency of data mutation and variable reassignment."
         )
         lines.append(
-            "> 8. **Dead Code Surface** (formerly Commented Logic (dead code))**:** Measures the presence of abandoned, commented-out logic blocks."
+            "> 8. **Dead Code Surface** (formerly Commented Logic (dead code))**:** Measures the density of genuinely unreferenced, non-public functions across the repository call graph."
         )
         lines.append(
             "> 9. **Spec Alignment** (formerly Spec Match Risk Exposure)**:** Measures how closely code aligns with formal specifications or architectural requirements."
@@ -461,7 +535,7 @@ class LLMRecorder:
         return lines
 
     @staticmethod
-    def _completeness_lines(report: Optional[dict[str, Any]]) -> list[str]:
+    def _completeness_lines(report: dict[str, Any] | None) -> list[str]:
         """#3506: the mainframe skeleton's completeness score and its top three
         missing inputs, in one line (the channel table is in the audit report)."""
         if report is None:
@@ -475,7 +549,7 @@ class LLMRecorder:
             "",
         ]
 
-    def _call_resolution_lines(self, call_resolution: Optional[dict[str, Any]]) -> list[str]:
+    def _call_resolution_lines(self, call_resolution: dict[str, Any] | None) -> list[str]:
         """#3331: how many function calls the resolver linked, and how surely.
 
         Repository shares first, then the ten languages with the most call pairs.
@@ -511,6 +585,168 @@ class LLMRecorder:
             lines.append(
                 f"| {r['language']} | {t} | {pct(r['scoped'], t)} | {pct(r['unique'], t)} | "
                 f"{pct(r['ambiguous'], t)} | {pct(r['external'], t)} |"
+            )
+        lines.append("")
+        return lines
+
+    # How many rows each of the two scan-database sections lists.
+    _REACH_TOP = 5
+    _LIBRARIES_TOP = 8
+
+    def _reach_lines(self, scan_db: str | None) -> list[str]:
+        """Who depends on what: the top of `gitgalaxy reach` (wiki 08-24), read from the finished scan database.
+
+        A count, not a score: for a source file the other files and functions that call into it, for a header the files that include it.
+        Absent when the scan wrote no database, the database lacks the tables, or nothing has a caller; a failure here never stops the brief."""
+        if not scan_db:
+            return []
+        try:
+            from gitgalaxy.tools.sensors import reach
+
+            result = reach.build(scan_db)
+        except Exception as exc:  # the brief is written without this section, not skipped
+            logging.getLogger("llm_recorder").warning(f"REACH section skipped: {exc}")
+            return []
+        rows = [r for r in result["rows"] if r["role"] == "source"]
+        files = sorted(
+            (r for r in rows if r["kind"] == "source" and r["reach_files"]),
+            key=lambda r: (-r["reach_files"], r["path"]),
+        )
+        heads = sorted(
+            (r for r in rows if r["kind"] == "header" and r["reach_files"]),
+            key=lambda r: (-r["reach_files"], r["path"]),
+        )
+        if not files and not heads:
+            return []
+        n_calls = sum(1 for r in result["rows"] if r["kind"] == "source")
+        n_heads = sum(1 for r in result["rows"] if r["kind"] == "header")
+        lines = ["## 16. REACH (Who Depends On What)"]
+        lines.append(
+            "> **AI CONTEXT:** For a source file, how many other files and functions call a function it defines; for a header, how many files "
+            "include it. It says how much code is on the receiving end of a change, not whether the file is defective. Counts are lower bounds: "
+            "calls to names the scan cannot resolve (standard library, macros) are not recorded, and ambiguous or tied calls show as *possible* "
+            "callers beside the count. `gitgalaxy reach <scan>_galaxy_master.db` lists more; `--callee NAME` scopes a rename or removal.\n"
+        )
+        lines.append(
+            f"- **Measured:** {n_calls} source files by call graph, {n_heads} headers by include count, "
+            f"{len(result['not_measured'])} files not measured (no functions found)."
+        )
+        lines.append("")
+        if files:
+            lines.append("| File | Caller files | Caller functions | One hop out |")
+            lines.append("|---|---|---|---|")
+            lines.extend(
+                f"| `{r['path']}` | {r['reach_files']}"
+                + (f" (+{r['possible_caller_files']} possible)" if r["possible_caller_files"] else "")
+                + f" | {r['caller_functions']} | {r['one_hop_out']} |"
+                for r in files[: self._REACH_TOP]
+            )
+            lines.append("")
+        if heads:
+            lines.append("| Header | Files that include it |")
+            lines.append("|---|---|")
+            lines.extend(f"| `{r['path']}` | {r['reach_files']} |" for r in heads[: self._REACH_TOP])
+            lines.append("")
+        return lines
+
+    def _library_lines(self, scan_db: str | None) -> list[str]:
+        """What the repository leans on: the external libraries `gitgalaxy libraries` (wiki 08-25) finds in the finished scan database.
+
+        Discovery from the stored imports and includes plus the shipped table's API names; the user's own library files are not read, so the
+        brief does not depend on the machine it was written on. Absent when there is no database or no external library."""
+        if not scan_db:
+            return []
+        try:
+            from gitgalaxy.tools.sensors import libsurface
+
+            surface = libsurface.build(scan_db, libsurface.load_libraries([]))
+        except Exception as exc:  # the brief is written without this section, not skipped
+            logging.getLogger("llm_recorder").warning(f"LIBRARIES section skipped: {exc}")
+            return []
+
+        def listed(name: str, files: dict) -> bool:
+            # a library in the shipped table is validated. One only discovered is listed when an import names it (Python, Go, Java, Rust, JS);
+            # a C include never is: its directory or bare header is far more often a platform header the system-header list does not know
+            # (`gnu/`, `vm/`, `TargetConditionals.h`) than a dependency
+            if name in surface.table_libraries:
+                return True
+            return any(not t.endswith(libsurface.HEADER_SUFFIXES) for c in files.values() for t in c.includes)
+
+        ranked = sorted(
+            ((n, f) for n, f in surface.libraries.items() if listed(n, f)), key=lambda kv: (-len(kv[1]), kv[0])
+        )[: self._LIBRARIES_TOP]
+        if not ranked:
+            return []
+        lines = ["## 17. LIBRARIES (What The Repository Leans On)"]
+        lines.append(
+            "> **AI CONTEXT:** External libraries found from the imports and includes the scan stored (the standard library, system headers and the "
+            "repository's own code are set aside; a C or C++ library is listed only if it is in the shipped table). "
+            "A *site* is a matching import or include plus a call to one of the library's API names; API names "
+            "are counted only for the libraries in the shipped table (C and C++), so other languages show imports only. Where work on a library "
+            "tends to land, not a risk rating. `gitgalaxy libraries <scan>_galaxy_master.db --lib NAME` lists the coupled files.\n"
+        )
+        lines.append("| Library | Files | Sites | API names |")
+        lines.append("|---|---|---|---|")
+        lines.extend(
+            f"| {name} | {len(files)} | {sum(c.sites for c in files.values())} | {len({n for c in files.values() for n in c.names})} |"
+            for name, files in ranked
+        )
+        lines.append("")
+        return lines
+
+    # #3813: decode paths that were a guess rather than a certainty
+    _GUESSED_DECODES = frozenset({"cp1252-fallback", "latin-1-fallback"})
+
+    def _source_encoding_lines(self, parsed_files: list[dict[str, Any]]) -> list[str]:
+        """#3813: how the parsed files' bytes became text. One line when every file is UTF-8;
+        otherwise a table per (encoding, decode path), guessed decodes named, so a reader knows
+        which files' national characters rest on a cp1252 / Latin-1 guess."""
+        tally: Counter[tuple[str, str]] = Counter(
+            (str(f.get("source_encoding") or "unknown"), str(f.get("source_decode") or "unknown")) for f in parsed_files
+        )
+        if not tally:
+            return []
+        lines = ["## 4.1 SOURCE ENCODINGS"]
+        if set(tally) == {("utf-8", "utf-8")}:
+            lines.append(f"All {tally[('utf-8', 'utf-8')]} parsed files are UTF-8.")
+            lines.append("")
+            return lines
+        guessed = sum(n for (_, how), n in tally.items() if how in self._GUESSED_DECODES)
+        if guessed:
+            lines.append(
+                f"> {guessed} file(s) had no BOM, were not UTF-8 and matched no declared code page: "
+                "decoded by a legacy guess (`--source-encoding` declares the real one)."
+            )
+        lines.append("| Encoding | Decode | Files |")
+        lines.append("|---|---|---|")
+        for (enc, how), n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])):
+            lines.append(f"| {enc} | {how} | {n} |")
+
+        # #3878: a guessed file that decodes strictly as a CJK code page probably is one; the engine
+        # never switches on its own, so the report names the declaration to make.
+        hinted: dict[tuple[str, ...], list[str]] = {}
+        for f in parsed_files:
+            if f.get("cjk_candidates"):
+                hinted.setdefault(tuple(f["cjk_candidates"]), []).append(str(f.get("path", "?")))
+        for codecs, paths in sorted(hinted.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            examples = ", ".join(f"`{p}`" for p in paths[:5]) + (
+                f" and {len(paths) - 5} more" if len(paths) > 5 else ""
+            )
+            lines.append("")
+            lines.append(
+                f"> {len(paths)} guessed file(s) read as double-byte text that decodes strictly as {' / '.join(codecs)}: "
+                f"if that is the estate's code page, rescan with `--source-encoding {codecs[0]}` (or the right one "
+                f"of those). E.g. {examples}."
+            )
+        # #8412: raw EBCDIC with no declared code page decodes to garbage under the guess ladder
+        raw = [str(f.get("path", "?")) for f in parsed_files if f.get("ebcdic_undeclared")]
+        if raw:
+            examples = ", ".join(f"`{p}`" for p in raw[:5]) + (f" and {len(raw) - 5} more" if len(raw) > 5 else "")
+            lines.append("")
+            lines.append(
+                f"> UNDECLARED EBCDIC: {len(raw)} file(s) read as raw EBCDIC text but no `--source-encoding` was "
+                f"declared, so they were decoded as cp1252 / Latin-1 (garbage). Rescan with the estate's code page "
+                f"(`--source-encoding cp037`, cp500, cp1047 ...). E.g. {examples}."
             )
         lines.append("")
         return lines
@@ -570,31 +806,13 @@ class LLMRecorder:
         distinct call targets, the DD/dataset bindings, and the record layout
         ROOTS with a field count -- never the full item tree (a single COBOL
         program can carry hundreds of items). Files are capped and ordered by
-        fact volume, the same top-N discipline sections 7-11 use.
+        fact volume, the same top-N discipline sections 7-11 use. The bullets
+        come from `FACT_LINES` / `FACT_SUMMARIES` (#3383).
         """
+        volume_keys = [c.key for c in FACT_LINES if c.volume]
 
         def _volume(f: dict[str, Any]) -> int:
-            return (
-                len(f.get("call_sites") or [])
-                + len(f.get("dataset_bindings") or [])
-                + len(f.get("record_layouts") or [])
-                + len(f.get("sql_tables") or [])  # #3344
-                + len(f.get("sql_statements") or [])  # #3446
-                + len(f.get("screen_fields") or [])  # #3347
-                + len(f.get("csd_resources") or [])  # #3356
-                + len(f.get("cics_resources") or [])  # #3351-#3354
-                + len(f.get("cics_tasks") or [])  # #3449
-                + len(f.get("job_submits") or [])  # #3448
-                + len(f.get("mq_calls") or [])  # #3447
-                + len(f.get("uow_handlers") or [])  # #3453
-                + len(f.get("file_control") or [])  # #3455
-                + len(f.get("vsam_defines") or [])  # #3455
-                + len(f.get("job_flow") or [])  # #3451
-                + len(f.get("dli_calls") or [])  # #3450
-                + len(f.get("ims_gen") or [])  # #3477
-                + len(f.get("data_moves") or [])  # #3452
-                + len(f.get("web_services") or [])  # #3496
-            )
+            return sum(len(f.get(k) or []) for k in volume_keys)
 
         carriers = sorted((f for f in parsed_files if _volume(f) > 0), key=_volume, reverse=True)
         if not carriers:
@@ -622,335 +840,12 @@ class LLMRecorder:
             f"`{total_calls}` call sites, `{total_ds}` dataset bindings, `{total_items}` record items.\n"
         )
 
-        # #3344: named only when present, so a scan without DB2 declarations is unchanged.
-        total_sql = sum(len(f.get("sql_tables") or []) for f in carriers)
-        if total_sql:
-            lines.append(
-                f"- **DB2 schemas:** `{total_sql}` columns of `EXEC SQL DECLARE ... TABLE` "
-                "(inline or DCLGEN members), full shape in `sql_table_data`.\n"
-            )
-
-        # #3446: named only when present, so a scan without embedded SQL is unchanged.
-        sql_stmts = [s for f in carriers for s in (f.get("sql_statements") or [])]
-        if sql_stmts:
-            n_stmts = len({(id(f), s.get("ordinal")) for f in carriers for s in (f.get("sql_statements") or [])})
-            n_tables = len({s.get("table") for s in sql_stmts if s.get("table")})
-            lines.append(
-                f"- **DB2 table access:** `{n_stmts}` embedded SQL statements touching `{n_tables}` tables "
-                "(SELECT/INSERT/UPDATE/DELETE, cursors, host variables) in `sql_statement_data`; "
-                "the program x table read/write matrix is `GalaxyIR.sql_table_access()`.\n"
-            )
-
-        # #3356: named only when present, so a scan without CSD decks is unchanged.
-        total_csd = sum(len(f.get("csd_resources") or []) for f in carriers)
-        if total_csd:
-            lines.append(
-                f"- **CICS resources:** `{total_csd}` CSD `DEFINE` records (FILE→DSNAME, TDQUEUE, "
-                "DB2TRAN→DB2ENTRY→PLAN, MAPSET, LIBRARY, ...), full attributes in `csd_resource_data`.\n"
-            )
-
-        # #3351-#3354: named only when present, so a scan without CICS is unchanged.
-        cics_ops = [op for f in carriers for op in (f.get("cics_resources") or [])]
-        if cics_ops:
-            by_kind: dict[str, int] = {}
-            for op in cics_ops:
-                by_kind[op.get("kind") or "?"] = by_kind.get(op.get("kind") or "?", 0) + 1
-            kinds = ", ".join(f"`{n}` {k}" for k, n in sorted(by_kind.items()))
-            lines.append(
-                f"- **CICS operations:** `{len(cics_ops)}` EXEC CICS operations naming a resource ({kinds}); "
-                "verb, direction, VALUE-resolved name and INTO/FROM record in `cics_resource_data`.\n"
-            )
-
-        # #3449: named only when present, so a scan without task control is unchanged.
-        task_ops = [t for f in carriers for t in (f.get("cics_tasks") or [])]
-        if task_ops:
-            by_verb: dict[str, int] = {}
-            for t in task_ops:
-                by_verb[t.get("verb") or "?"] = by_verb.get(t.get("verb") or "?", 0) + 1
-            verbs = ", ".join(f"`{n}` {v}" for v, n in sorted(by_verb.items()))
-            lines.append(
-                f"- **CICS task control:** `{len(task_ops)}` commands ({verbs}); child transid (or its "
-                "STRING-built pattern), channel, CHILD/REQID token and timing in `cics_task_data`.\n"
-            )
+        lines.extend(s for s in (c.render(carriers) for c in FACT_SUMMARIES) if s)
 
         for f in carriers[:20]:
-            path = f.get("path", "UNK")
-            lang = f.get("lang_id", "UNK").upper()
-            lines.append(f"### `{path}` ({lang})")
-
-            calls = f.get("call_sites") or []
-            if calls:
-                seen: list[str] = []
-                for c in calls:
-                    label = f"{c.get('verb', 'CALL')} {c.get('operand') or c.get('target') or '?'}".strip()
-                    if label not in seen:
-                        seen.append(label)
-                more = f" … (+{len(seen) - 12})" if len(seen) > 12 else ""
-                lines.append(f"- **Calls:** {', '.join(f'`{s}`' for s in seen[:12])}{more}")
-                # #3355: the record each CICS transfer passes (`COMMAREA(x)`), with a
-                # declared LENGTH when the site states one. Distinct pairs only; the
-                # contract join to the callee's DFHCOMMAREA is galaxy_ir's.
-                passed: list[str] = []
-                for c in calls:
-                    if not c.get("commarea"):
-                        continue
-                    length = f" LENGTH({c['commarea_length']})" if c.get("commarea_length") else ""
-                    label = f"{c.get('verb')} {c.get('target') or c.get('operand') or '?'} ← {c['commarea']}{length}"
-                    if label not in passed:
-                        passed.append(label)
-                if passed:
-                    more = f" … (+{len(passed) - 12})" if len(passed) > 12 else ""
-                    lines.append(f"- **COMMAREA passed:** {', '.join(f'`{s}`' for s in passed[:12])}{more}")
-
-            datasets = f.get("dataset_bindings") or []
-            if datasets:
-                parts = []
-                for d in datasets:
-                    dd = d.get("dd_name") or d.get("internal_name") or "?"
-                    if d.get("dsn"):  # a JCL DD -> dataset binding
-                        # #3345: the symbol-resolved DSN where the file determines
-                        # it, else the DSN as written (`&HLQ..X`).
-                        parts.append(f"{dd}→{d.get('dsn_resolved') or d['dsn']}")
-                    else:  # a COBOL SELECT with its OPEN modes
-                        modes = "/".join(d.get("modes") or []) or "declared"
-                        parts.append(f"{dd}({modes})")
-                more = f" … (+{len(parts) - 12})" if len(parts) > 12 else ""
-                lines.append(f"- **Datasets:** {', '.join(f'`{p}`' for p in parts[:12])}{more}")
-
-            items = f.get("record_layouts") or []
-            if items:
-                # Field counts per top-level record (01/77 or FD-bound), by
-                # walking parent_ordinal to the root -- roots are the schema, the
-                # full item tree is in record_data for anything that needs it.
-                by_ord = {it.get("ordinal"): it for it in items}
-
-                # `_by` is bound as a default arg (not captured) so the closure is
-                # tied to THIS file's item map, not the loop variable (ruff B023).
-                def _root(it: dict[str, Any], _by: dict = by_ord) -> dict[str, Any]:
-                    guard = 0
-                    while it.get("parent_ordinal") is not None and it["parent_ordinal"] in _by and guard < 1000:
-                        it = _by[it["parent_ordinal"]]
-                        guard += 1
-                    return it
-
-                # Keyed by ordinal, which is Any off a payload dict -- dict[Any, int]
-                # so the ordinal key type does not fight mypy.
-                counts: dict[Any, int] = {}
-                for it in items:
-                    root = _root(it)
-                    counts[root.get("ordinal")] = counts.get(root.get("ordinal"), 0) + 1
-                roots = sorted(
-                    (by_ord[o] for o in counts),
-                    key=lambda r: counts[r.get("ordinal")],
-                    reverse=True,
-                )
-                labels = []
-                for r in roots[:12]:
-                    name = r.get("name", "?")
-                    fd = f"⟵{r['fd_name']}" if r.get("fd_name") else ""
-                    labels.append(f"{name}{fd} ({counts[r.get('ordinal')]})")
-                more = f" … (+{len(roots) - 12} more)" if len(roots) > 12 else ""
-                lines.append(
-                    f"- **Record layouts ({len(items)} items):** {', '.join(f'`{lbl}`' for lbl in labels)}{more}"
-                )
-            # #3344: DB2 DECLARE TABLE schemas -- table name + column count only.
-            sql_cols = f.get("sql_tables") or []
-            if sql_cols:
-                per_table: dict[str, int] = {}
-                for c in sql_cols:
-                    per_table[c.get("table") or "?"] = per_table.get(c.get("table") or "?", 0) + 1
-                sql_labels = [f"`{t} ({n} cols)`" for t, n in per_table.items()]
-                lines.append(f"- **DB2 tables declared:** {', '.join(sql_labels[:12])}")
-            # #3446: table access -- per table, the distinct accesses (read/insert/...).
-            stmts = f.get("sql_statements") or []
-            if stmts:
-                access: dict[str, list[str]] = {}
-                for st in stmts:
-                    if st.get("table"):
-                        seen_access = access.setdefault(st["table"], [])
-                        if st.get("access") and st["access"] not in seen_access:
-                            seen_access.append(st["access"])
-                if access:
-                    labels = [f"`{t} ({'/'.join(a)})`" for t, a in access.items()]
-                    lines.append(f"- **DB2 table access:** {', '.join(labels[:12])}")
-            # #3347: BMS screen layouts -- per map, its named (symbolic-map) fields
-            # out of all its fields; the geometry is in screen_field_data.
-            screen = f.get("screen_fields") or []
-            if screen:
-                maps = [sf for sf in screen if sf.get("kind") == "map"]
-                labels = []
-                for m in maps[:12]:
-                    own = [
-                        sf
-                        for sf in screen
-                        if sf.get("kind") == "field" and sf.get("parent_ordinal") == m.get("ordinal")
-                    ]
-                    named = sum(1 for sf in own if sf.get("name"))
-                    labels.append(f"{m.get('name') or '?'} ({named} named / {len(own)} fields)")
-                more = f" … (+{len(maps) - 12} more)" if len(maps) > 12 else ""
-                lines.append(f"- **Screen maps:** {', '.join(f'`{lbl}`' for lbl in labels)}{more}")
-            # #3356: CSD resources -- a count per type, then the join-carrying
-            # definitions (a FILE's dataset, a TDQUEUE's DD/dataset, a DB2 plan).
-            csd = f.get("csd_resources") or []
-            if csd:
-                per_type: dict[str, int] = {}
-                for r in csd:
-                    per_type[r.get("resource_type") or "?"] = per_type.get(r.get("resource_type") or "?", 0) + 1
-                lines.append("- **CSD resources:** " + ", ".join(f"`{t} x{n}`" for t, n in sorted(per_type.items())))
-                joins = []
-                for r in csd:
-                    target = r.get("dsname") or r.get("ddname") or r.get("plan") or r.get("db2_entry")
-                    if target and r.get("resource_type") in ("FILE", "TDQUEUE", "DB2ENTRY", "DB2TRAN", "DB2CONN"):
-                        joins.append(f"{r.get('resource_type')} {r.get('name')}→{target}")
-                if joins:
-                    more = f" … (+{len(joins) - 12})" if len(joins) > 12 else ""
-                    lines.append(f"- **CICS bindings:** {', '.join(f'`{j}`' for j in joins[:12])}{more}")
-            # #3351-#3354: CICS resources -- each distinct KIND name (access set);
-            # the per-command rows are in cics_resource_data.
-            cics = f.get("cics_resources") or []
-            if cics:
-                touched: dict[str, set] = {}
-                for op in cics:
-                    name = op.get("name") or (f"{op.get('operand')}?" if op.get("operand") else "?")
-                    touched.setdefault(f"{op.get('kind')} {name}", set()).add(op.get("access") or "?")
-                labels = [f"{k} ({'/'.join(sorted(v))})" for k, v in touched.items()]
-                more = f" … (+{len(labels) - 12} more)" if len(labels) > 12 else ""
-                lines.append(f"- **CICS operations:** {', '.join(f'`{lbl}`' for lbl in labels[:12])}{more}")
-            # #3449: CICS task control -- each distinct verb and target.
-            tasks = f.get("cics_tasks") or []
-            if tasks:
-                task_labels: list[str] = []
-                for t in tasks:
-                    target = t.get("name") or t.get("candidates") or t.get("operand")
-                    label = f"{t.get('verb')} {target}" if target else str(t.get("verb"))
-                    if label not in task_labels:
-                        task_labels.append(label)
-                more = f" … (+{len(task_labels) - 12} more)" if len(task_labels) > 12 else ""
-                lines.append(f"- **CICS task control:** {', '.join(f'`{x}`' for x in task_labels[:12])}{more}")
-            # #3448: what this file submits to the internal reader.
-            submits = f.get("job_submits") or []
-            if submits:
-                parts = []
-                for j in submits:
-                    if j.get("kind") == "JOB":
-                        parts.append(f"JOB {j.get('name') or '?'}")
-                    elif j.get("kind") == "EXEC":
-                        parts.append(f"EXEC {j.get('target_kind')}={j.get('target')}")
-                    else:
-                        parts.append(f"INTRDR {j.get('name')}<-{j.get('target') or '?'}")
-                lines.append(f"- **Job submission:** {', '.join(f'`{x}`' for x in parts[:12])}")
-            # #3447: each queue this file puts to / gets from.
-            mq = f.get("mq_calls") or []
-            if mq:
-                queues: dict[str, set] = {}
-                for q in mq:
-                    if q.get("direction") not in ("get", "put", "browse"):
-                        continue
-                    name = q.get("queue") or f"<{q.get('resolution') or '?'}>"
-                    queues.setdefault(name, set()).add(q["direction"])
-                if queues:
-                    labels = [f"{k} ({'/'.join(sorted(v))})" for k, v in queues.items()]
-                    lines.append(f"- **MQ queues:** {', '.join(f'`{x}`' for x in labels[:12])}")
-            # #3455: keyed files and the VSAM clusters defined here.
-            keyed = [x for x in (f.get("file_control") or []) if x.get("record_key") or x.get("relative_key")]
-            if keyed:
-                labels = [
-                    f"{x.get('select_name')} {x.get('organization') or '?'}/{x.get('access_mode') or '?'} key {x.get('record_key') or x.get('relative_key')}"
-                    for x in keyed
-                ]
-                lines.append(f"- **Keyed files:** {', '.join(f'`{lbl}`' for lbl in labels[:8])}")
-            defs = f.get("vsam_defines") or []
-            if defs:
-                labels = [
-                    f"{d.get('kind')} {d.get('name')}"
-                    + (f" KEYS({d.get('key_length')} {d.get('key_offset')})" if d.get("key_length") is not None else "")
-                    for d in defs
-                ]
-                lines.append(f"- **VSAM defines:** {', '.join(f'`{lbl}`' for lbl in labels[:8])}")
-            # #3451: the job's step sequence and what it creates.
-            flow = f.get("job_flow") or []
-            steps = [x for x in flow if x.get("kind") == "STEP" and not x.get("in_proc")]
-            if steps:
-                seq = [
-                    f"{x.get('step_name') or '?'}={x.get('program') or ('PROC ' + str(x.get('proc')))}"
-                    + (" (cond)" if x.get("cond") or x.get("if_cond") else "")
-                    for x in steps
-                ]
-                made = sorted(
-                    {
-                        x["dsn"]
-                        for x in flow
-                        if x.get("kind") == "DD" and (x.get("disp") in ("NEW", "MOD") or x.get("generation") == "+1")
-                    }
-                )
-                lines.append(
-                    f"- **Job flow:** {' -> '.join(f'`{s_}`' for s_ in seq[:10])}"
-                    + (f"; creates {', '.join(f'`{d}`' for d in made[:6])}" if made else "")
-                )
-            # #3496: web / API services -- which program each URI exposes.
-            web = f.get("web_services") or []
-            if web:
-                lines.append(
-                    "- **Web services:** "
-                    + ", ".join(
-                        f"`{w.get('uri') or '?'}` -> `{w.get('program') or '?'}` ({w.get('direction')})"
-                        for w in web[:8]
-                    )
-                )
-            # #3452: field-level data movement -- volume per verb, busiest targets.
-            moves = f.get("data_moves") or []
-            if moves:
-                move_verbs: dict = {}
-                move_targets: dict = {}
-                for m in moves:
-                    move_verbs[m.get("verb")] = move_verbs.get(m.get("verb"), 0) + 1
-                    if m.get("source_kind") == "item":
-                        move_targets[m.get("target")] = move_targets.get(m.get("target"), 0) + 1
-                top = sorted(move_targets.items(), key=lambda kv: (-kv[1], kv[0]))[:6]
-                lines.append(
-                    f"- **Data moves:** {len(moves)} ("
-                    + ", ".join(f"{v} {n}" for v, n in sorted(move_verbs.items()))
-                    + ")"
-                    + (f"; most-fed items {', '.join(f'`{t}`' for t, _ in top)}" if top else "")
-                )
-            # #3477: IMS definitions -- PSB PCBs, DBD segments, region steps.
-            gen = f.get("ims_gen") or []
-            if gen:
-                labels = []
-                for g in gen:
-                    if g.get("kind") == "PCB":
-                        labels.append(f"PCB {g.get('name')}->{g.get('dbd_name')} ({g.get('procopt')})")
-                    elif g.get("kind") in ("DBD", "SEGM"):
-                        labels.append(f"{g.get('kind')} {g.get('name')}")
-                    elif g.get("kind") == "REGION":
-                        labels.append(f"{g.get('access')} {g.get('program')} PSB={g.get('psb_name')}")
-                if labels:
-                    lines.append(f"- **IMS definitions:** {', '.join(f'`{x}`' for x in labels[:10])}")
-            # #3450: IMS DL/I calls -- each command / function and what it names.
-            dli = f.get("dli_calls") or []
-            if dli:
-                labels = []
-                for d in dli:
-                    what = d.get("segments") or d.get("ssas") or d.get("psb") or ""
-                    labels.append(f"{d.get('function') or d.get('function_operand') or '?'} {what}".strip())
-                lines.append(f"- **IMS DL/I:** {', '.join(f'`{x}`' for x in dict.fromkeys(labels))}")
-            # #3453: where the unit of work ends and what handles errors.
-            uow = f.get("uow_handlers") or []
-            if uow:
-                commits = sum(1 for u in uow if u.get("kind") == "COMMIT")
-                rollbacks = sum(1 for u in uow if u.get("kind") == "ROLLBACK")
-                handlers = [
-                    f"{u.get('condition') or 'ABEND'}->{u.get('target') or u.get('target_kind')}"
-                    for u in uow
-                    if u.get("kind") in ("HANDLE_CONDITION", "HANDLE_ABEND")
-                ]
-                resp = [u for u in uow if u.get("kind") == "RESP_CHECK"]
-                untested = sum(1 for u in resp if not u.get("condition"))
-                lines.append(
-                    f"- **Unit of work:** `{commits}` commit / `{rollbacks}` rollback points; "
-                    f"handlers {', '.join(f'`{h}`' for h in handlers[:6]) or 'none'}; "
-                    f"`{len(resp) - untested}/{len(resp)}` RESP results tested"
-                )
+            lines.append(f"### `{f.get('path', 'UNK')}` ({f.get('lang_id', 'UNK').upper()})")
+            for fact in FACT_LINES:
+                lines.extend(fact.render(f))
             lines.append("")
 
         if len(carriers) > 20:
@@ -967,8 +862,9 @@ class LLMRecorder:
         summary: dict[str, Any],
         session_meta: dict[str, Any],
         forensic_report: dict[str, Any],
-        call_resolution: Optional[dict[str, Any]] = None,
-        mainframe_completeness: Optional[dict[str, Any]] = None,
+        call_resolution: dict[str, Any] | None = None,
+        mainframe_completeness: dict[str, Any] | None = None,
+        scan_db: str | None = None,
     ) -> str:
         """Constructs a high-density, context-rich Markdown brief for LLM agents."""
         target = session_meta.get("target", "Project")
@@ -1019,6 +915,14 @@ class LLMRecorder:
                 )
             elif _brain:
                 lines.append(f"| **{_label}** | `unversioned (no provenance baked -- see #3124)` |")
+        # Archetype trust state (#4100): per level, how far the engine has moved the
+        # labels since the brains were trained. Static per engine build (shipped
+        # record + brains), so it also satisfies the no-per-scan-field rule.
+        _status = archetype_classifier.validation_status()
+        lines.append(f"| **Archetype Brains** | {archetype_parity.trained_line(_status)} |")
+        for _line in archetype_parity.summary_lines(_status):
+            _name, _, _rest = _line.partition(": ")
+            lines.append(f"| **{_name}** | {_rest} |")
         lines.append("")
 
         if session_meta.get("zero_dependency_mode"):
@@ -1027,30 +931,11 @@ class LLMRecorder:
             lines.append(
                 f"> Optional engines missing during this scan: {', '.join(f'`{p}`' for p in missing) or 'unknown'}. "
                 "Metrics that need them were NOT computed -- shown as `n/a` or omitted, and no value shown for them "
-                "is a measurement: Token Mass and Financial Read Cost (`tiktoken`); AI threat classification "
-                "(`xgboost`/`pandas`/`numpy`). Every graph metric (PageRank / Blast Radius, the centralities, the "
+                "is a measurement: Token Mass and Financial Read Cost (`tiktoken`). Every graph metric (PageRank / Blast Radius, the centralities, the "
                 "repo network table, connection counts) is computed natively and matches full precision. Do not "
                 "infer values for the missing metrics."
             )
             lines.append("")
-
-        # ---> HARVEST AI THREAT SCORES <---
-        ml_threats = []
-        for s in parsed_files:
-            score_val, score_str = self._parse_threat_score(s)
-            if s.get("is_ml_threat", False) or score_val >= 50.0:
-                ml_threats.append((s, score_val, score_str))
-
-        ml_threats.sort(key=lambda x: x[1], reverse=True)
-
-        lines.append("## 0.5 AI THREAT AUDIT STATUS")
-        if ml_threats:
-            lines.append("> **🚨 ML_CONFIRMED_THREAT_DETECTED**")
-            lines.append(f"> XGBoost Structural Signatures model identified {len(ml_threats)} malicious artifacts.")
-        else:
-            lines.append("> **✅ SECURE_NO_THREATS_DETECTED**")
-            lines.append("> XGBoost Structural Signatures model found no malicious artifacts.")
-        lines.append("")
 
         # --- 1. EXECUTIVE SUMMARY (#3113: answer first) ---
         lines.extend(self._executive_summary_lines(parsed_files, sum_data, comp))
@@ -1069,22 +954,11 @@ class LLMRecorder:
             "> 2. **The Physical Reality Rule:** Base your narrative strictly on the provided Structural Signatures and the numbers derived from them. Do not hallucinate meaning, and do not restate a heuristic's raw label (e.g. a 'Logic Bomb' or 'O(2^N)' flag) as a confirmed finding of malice or a guaranteed defect -- explain what the signature actually measures, weave it into the story of the file, and let the reader draw their own conclusion."
         )
         lines.append(
-            "> 3. **Risk vs. Defense:** Code is a balance. A file with high `flux` (state mutation) is risky unless balanced by `freeze_hits` (immutability). High `danger` is brittle unless wrapped in `safety`. Tell that balance as part of the narrative, not as an isolated alarm."
+            f"> 3. **Risk vs. Defense:** Code is a balance. A file with high {_lexicon_name('state_mutation')} is risky unless balanced by {_lexicon_name('immutability_locks')}. High {_lexicon_name('high_risk_execution')} is brittle unless wrapped in {_lexicon_name('safety')}. Tell that balance as part of the narrative, not as an isolated alarm."
         )
         lines.append("> ")
         lines.append("> **THE STRUCTURAL SIGNATURE LEXICON:**")
-        lines.append(
-            "> * **Structure & Mass:** `branch` (splits), `linear` (paths), `args` (coupling), `func_start` (entry points)."
-        )
-        lines.append(
-            "> * **Risk & Volatility:** `danger` (dynamic execution), `flux` (state mutation), `graveyard` (commented-out logic), `safety_neg` (security bypasses)."
-        )
-        lines.append(
-            "> * **Architecture & Domain:** `io` (network latency), `concurrency` (async orchestration), `api` (public surface), `import` (dependencies)."
-        )
-        lines.append(
-            "> * **Defensive Guardrails:** `safety` (Error handling), `freeze_hits` (immutability), `cleanup` (state destruction)."
-        )
+        lines.extend(_lexicon_bullets())
 
         # --- 2. (MOVED) VECTOR LEXICON -> APPENDIX A ---
         # #3113: the 13-point equation exposition used to sit here, ahead of
@@ -1152,6 +1026,8 @@ class LLMRecorder:
                 lines.append(f"| {lang.upper()} | {stats.get('files', 0)} | {stats.get('loc', 0)} | {pct:.1f}% |")
         lines.append("")
 
+        lines.extend(self._source_encoding_lines(parsed_files))
+
         # --- 4.5 REPOSITORY ECOSYSTEM BASELINE ---
         lines.append("## 4.5 REPOSITORY ECOSYSTEM BASELINE (GLOBAL ARCHITECTURE)")
         macro = summary.get("repo_macro_species", {})
@@ -1186,7 +1062,7 @@ class LLMRecorder:
             )
         else:
             lines.append(
-                "> **ℹ️ TYPICAL INTERPRETATION:** This repository falls within standard variance (Z-Score between -1.0 and 2.0), representing a typical implementation of this archetype."  # noqa: RUF001
+                "> **ℹ️ TYPICAL INTERPRETATION:** This repository falls within standard variance (Z-Score between -1.0 and 2.0), representing a typical implementation of this archetype."
             )
         lines.append("")
 
@@ -1355,7 +1231,8 @@ class LLMRecorder:
                 reverse=True,
             )[:3]
             lines.append("### Top I/O Latency Risks")
-            lines.extend(f"- `{s.get('path')}` (Hits: {s.get('hit_vector', [])[io_idx]})" for s in top_io)
+            for s in top_io:
+                lines.append(f"- `{s.get('path')}` (Hits: {s.get('hit_vector', [])[io_idx]})")
             lines.append("")
 
         pillars = sorted(
@@ -1432,10 +1309,11 @@ class LLMRecorder:
             "> *Note: The 'Impact' metric below represents Structural Magnitude (complexity, arguments, and length), NOT operational risk. These are the load-bearing pillars of the logic.*\n"
         )
 
-        all_functions: list[tuple[dict, str]] = []
+        all_functions = []
         for s in parsed_files:
             file_path = s.get("path", "Unknown")
-            all_functions.extend((func, file_path) for func in s.get("functions", []))
+            for func in population_functions(s.get("functions")):  # #4110
+                all_functions.append((func, file_path))
 
         top_impact = heapq.nlargest(10, all_functions, key=lambda x: x[0].get("impact", 0))
 
@@ -1496,11 +1374,9 @@ class LLMRecorder:
             )[:5]
             if high_debt and high_debt[0].get("risk_vector", [])[debt_idx] > 0:
                 lines.append("### Highest Debt Markers (formerly Tech Debt; Fragile/Planned)")
-                lines.extend(
-                    f"- `{s.get('path')}` -> **{s.get('risk_vector', [])[debt_idx]}%** Exposure"
-                    for s in high_debt
-                    if s.get("risk_vector", [])[debt_idx] > 0
-                )
+                for s in high_debt:
+                    if s.get("risk_vector", [])[debt_idx] > 0:
+                        lines.append(f"- `{s.get('path')}` -> **{s.get('risk_vector', [])[debt_idx]}%** Exposure")
 
         flux_idx = self.RISK_SCHEMA.index("state_flux") if "state_flux" in self.RISK_SCHEMA else -1
         if flux_idx >= 0:
@@ -1511,11 +1387,9 @@ class LLMRecorder:
             )[:5]
             if high_flux and high_flux[0].get("risk_vector", [])[flux_idx] > 0:
                 lines.append("### Highest Mutation Surface (formerly State Flux; Mutation/Volatility)")
-                lines.extend(
-                    f"- `{s.get('path')}` -> **{s.get('risk_vector', [])[flux_idx]}%** Exposure"
-                    for s in high_flux
-                    if s.get("risk_vector", [])[flux_idx] > 0
-                )
+                for s in high_flux:
+                    if s.get("risk_vector", [])[flux_idx] > 0:
+                        lines.append(f"- `{s.get('path')}` -> **{s.get('risk_vector', [])[flux_idx]}%** Exposure")
 
         orphan_idx = (
             self.SIGNAL_SCHEMA.index("unreferenced_by_name") if "unreferenced_by_name" in self.SIGNAL_SCHEMA else -1
@@ -1543,23 +1417,10 @@ class LLMRecorder:
                         )
         lines.append("")
 
-        # --- 10.5 AI THREAT INTELLIGENCE ---
-        lines.append("## 10.5 AI THREAT INTELLIGENCE (XGBoost)")
-        if ml_threats:
-            lines.append(
-                "> **CRITICAL THREATS DETECTED.** The following files possess the structural signatures of known vulnerabilities.\n"
-            )
-            cutoff = max(10, int(len(ml_threats) * 0.10))
-            for i, (s, _val, string_val) in enumerate(ml_threats[:cutoff]):
-                lines.append(f"{i + 1}. **`{s.get('path')}`** -> AI Confidence: **{string_val}**")
-        else:
-            lines.append("*No files met the threshold for malicious structural signatures.*")
-        lines.append("")
-
         # --- 10.6 CRITICAL VULNERABILITY EXPOSURES (RULE-BASED) ---
         lines.append("## 10.6 WEAPONIZABLE SURFACE EXPOSURES (RULE-BASED SAST)")
         lines.append(
-            "> Secondary Evidence: The following files tripped specific static threat signatures. Use these to explain *why* the XGBoost model flagged the files above.\n"
+            "> Secondary Evidence: The following files tripped specific static threat signatures. Use these to see which static signatures each file tripped.\n"
         )
 
         vuln_keys = [
@@ -1584,9 +1445,8 @@ class LLMRecorder:
                     old_label = exposure_labels.get(v_key, v_key.replace("_", " ").title())
                     label = self._surface_label(v_key, old_label)
                     lines.append(f"### {label}")
-                    lines.extend(
-                        f"- `{s.get('path')}` -> **{s.get('risk_vector', [])[v_idx]}%** Exposure" for s in v_files[:5]
-                    )
+                    for s in v_files[:5]:
+                        lines.append(f"- `{s.get('path')}` -> **{s.get('risk_vector', [])[v_idx]}%** Exposure")
 
         if not vuln_found:
             lines.append("*No critical vulnerabilities or security lens thresholds breached.*")
@@ -1598,7 +1458,7 @@ class LLMRecorder:
         audits = summary.get("ecosystem_audits", {})
         lines.append("## 10.7 ECOSYSTEM SECURITY AUDITS")
         lines.append(
-            "> **AI CONTEXT:** High-level perimeter defense metrics from the X-Ray, Supply Chain Firewall, and API Network Mapper."
+            "> **AI CONTEXT:** High-level perimeter defense metrics from the X-Ray, Import Policy Gate, and API Network Mapper."
         )
         lines.append("")
 
@@ -1616,11 +1476,11 @@ class LLMRecorder:
                 lines.append("- **Known Shadow Routes:** " + ", ".join([f"`{r}`" for r in api.get("shadow_apis")[:5]]))
             lines.append("")
 
-        # 2. X-Ray & Firewall
+        # 2. X-Ray & Import Policy Gate
         xray = audits.get("xray", {})
-        fw = audits.get("firewall", {})
+        fw = audits.get("import_policy_gate", {})
 
-        lines.append("### ☢️ X-Ray & 🧱 Supply Chain Firewall")
+        lines.append("### ☢️ X-Ray & 🧱 Import Policy Gate")
         lines.append(
             f"- **Binary Anomalies (X-Ray):** `{xray.get('anomalies_found', 0)}` (High entropy, packed payloads, or magic byte mismatches)."
         )
@@ -1628,7 +1488,7 @@ class LLMRecorder:
             f"- **Blacklisted Dependencies:** `{fw.get('imports_blacklisted', 0)}` explicitly banned packages imported."
         )
         lines.append(
-            f"- **Unknown Dependencies:** `{fw.get('imports_unknown', 0)}` packages imported that bypass the Zero-Trust whitelist."
+            f"- **Unknown Dependencies:** `{fw.get('imports_unknown', 0)}` packages imported that bypass the dependency whitelist."
         )
         lines.append("")
 
@@ -1690,21 +1550,24 @@ class LLMRecorder:
             lock_tier = s.get("lock_tier", tel.get("identity_lock_tier", 4))
             purpose = tel.get("domain_context", {}).get("purpose", "")
 
-            ai_score_val, ai_score_str = self._parse_threat_score(s)
-            threat_flag = f" | 🚨 AI THREAT: {ai_score_str}" if ai_score_val >= 50.0 else f" | AI Safe: {ai_score_str}"
-
-            lines.append(f"### `{p}` ({l} | Tier {lock_tier}{threat_flag})")
+            lines.append(f"### `{p}` ({l} | Tier {lock_tier})")
             if purpose:
                 lines.append(f"> **System Purpose:** *{purpose}*")
 
             arch = tel.get("archetype", "Unknown Archetype")
             g_drift = tel.get("global_drift", "N/A")
-            l_arch = tel.get("local_archetype")
-            l_drift = tel.get("local_drift", "N/A")
 
-            lines.append(f"- **Global Archetype:** `{arch}` (Drift: {g_drift} IQR)")
-            if l_arch and l_arch != "N/A":
-                lines.append(f"- **Local Micro-Species:** `{l_arch}` (Drift: {l_drift} IQR)")
+            lines.append(f"- **Global Archetype:** `{arch}` (Centroid distance: {g_drift})")
+            unref_cnt = int(s.get("unreferenced_functions_count", 0) or 0)
+            if unref_cnt > 0:
+                unref_names = [
+                    str(fn.get("name") or "")
+                    for fn in (s.get("functions") or [])
+                    if fn.get("is_unreferenced") and fn.get("name")
+                ]
+                preview = ", ".join(f"`{n}`" for n in unref_names[:5])
+                suffix = f" (+{len(unref_names) - 5} more)" if len(unref_names) > 5 else ""
+                lines.append(f"- **Unreferenced Functions:** {unref_cnt} ({preview}{suffix})")
 
             fingerprint = tel.get("archetype_fingerprint", {})
             if fingerprint:
@@ -1732,7 +1595,8 @@ class LLMRecorder:
             for i, val in enumerate(hv):
                 if val > 0 and i < len(self.SIGNAL_SCHEMA):
                     key = self.SIGNAL_SCHEMA[i]
-                    hit_string = f"`{key}: {val}`"
+                    # gitgalaxy#8009: the reader-facing name first, the raw key kept for lookup.
+                    hit_string = f"{config.signal_display_name(key)} `{key}: {val}`"
                     if key in structure_keys:
                         struct_hits.append(hit_string)
                     elif key in risk_keys:
@@ -1742,7 +1606,7 @@ class LLMRecorder:
                     elif key in defense_keys:
                         def_hits.append(hit_string)
 
-            sats = sorted(s.get("functions", []), key=lambda x: x.get("impact", 0), reverse=True)[:5]
+            sats = sorted(population_functions(s.get("functions")), key=lambda x: x.get("impact", 0), reverse=True)[:5]
             if sats:
                 lines.append("**Top Internal Functions/Classes:**")
                 for sat in sats:
@@ -1769,7 +1633,7 @@ class LLMRecorder:
                 # #2813: the signature lines below are raw counts; the proximity-weighted
                 # figure they used to carry is listed here beside its tally.
                 for w_key, w_val in weighted.items():
-                    lines.append(f"* *{w_key.replace('_', ' ').title()} (weighted view):* {w_val}")
+                    lines.append(f"* *{_weighted_label(w_key)} (weighted view):* {w_val}")
 
             lines.append("**Structural Signatures (Net Mitigated Signals):**")
             lines.append(f"* *Structure:* {', '.join(struct_hits) if struct_hits else 'None'}")
@@ -1793,10 +1657,8 @@ class LLMRecorder:
             out_names = ", ".join([Path(x).name for x in outbound[:8]]) + ("..." if len(outbound) > 8 else "")
 
             lines.append("* *Network Topology:*")
-            lines.append(f"  * `Ecosystem Role:` {eco_role} | `Dependency Blast Radius (PageRank):` {blast_rad}")
-            lines.append(
-                f"  * `Choke Point (Betweenness):` {between_score} | `Ripple Effect (Closeness):` {close_score}"
-            )
+            lines.append(f"  * `Ecosystem Role:` {eco_role} | `Blast Radius (PageRank, structural):` {blast_rad}")
+            lines.append(f"  * `Betweenness (structural):` {between_score} | `Closeness (structural):` {close_score}")
             lines.append(f"  * `Imports (Out-Degree: {out_d}):` {out_names if out_names else 'None'}")
             lines.append(
                 f"  * `Imported By (In-Degree: {in_d}):` {'(Excluded from Brief to save tokens)' if in_d > 0 else 'None (Orphan / Entrypoint)'}"
@@ -1812,34 +1674,17 @@ class LLMRecorder:
         # galaxyscope:ignore sec_high_risk_execution, sec_db_hooks
         lines.append("## 12. ARCHITECTURAL DRIFT ANOMALIES & ANTI-PATTERNS")
         lines.append(
-            "> **AI CONTEXT:** Pay close attention to 'Anti-Pattern' files. These files blend in globally (Low Global Drift), but heavily violate the standard conventions of their native programming language (High Local Drift). 'Mixed-Responsibility' files sit perfectly between two global archetypes (Delta <= 0.9 IQR), indicating a violation of the Single Responsibility Principle.\n"
+            f"> **AI CONTEXT:** 'Mixed-Responsibility' files sit almost equally close to two file archetypes (second-nearest centroid within {round(_MIXED_GAP * 100)}% of the nearest), indicating a possible violation of the Single Responsibility Principle.\n"
         )
 
+        # #4106: the "Severe Anti-Patterns" check (local/global drift ratio) is
+        # retired with the per-language model it compared against.
         drifting_files = []
-        trojan_files = []
 
         for s in parsed_files:
             tel = s.get("telemetry", {})
 
-            # 1. Anti-Pattern Check
-            g_drift = tel.get("global_drift", 0.0)
-            l_drift = tel.get("local_drift", 0.0)
-
-            if g_drift > 0 and l_drift > 0:
-                biaxial_ratio = l_drift / g_drift
-                if biaxial_ratio > 1.5:
-                    trojan_files.append(
-                        {
-                            "file_data": s,
-                            "ratio": biaxial_ratio,
-                            "g_drift": g_drift,
-                            "l_drift": l_drift,
-                            "g_arch": tel.get("archetype"),
-                            "l_arch": tel.get("local_archetype"),
-                        }
-                    )
-
-            # 2. Mixed-Responsibility Architecture Check
+            # Mixed-Responsibility Architecture Check
             fingerprint = tel.get("archetype_fingerprint", {})
             if len(fingerprint) >= 2:
                 sorted_archs = sorted(fingerprint.items(), key=lambda x: x[1])
@@ -1847,7 +1692,7 @@ class LLMRecorder:
                 secondary_arch, secondary_dist = sorted_archs[1]
                 delta = secondary_dist - primary_dist
 
-                if delta <= 0.9:
+                if delta <= _MIXED_GAP * primary_dist:
                     drifting_files.append(
                         {
                             "file_data": s,
@@ -1856,18 +1701,6 @@ class LLMRecorder:
                             "secondary": (secondary_arch, secondary_dist),
                         }
                     )
-
-        if trojan_files:
-            lines.append("### 🚨 Severe Anti-Patterns (Language Convention Violations)")
-            trojan_files.sort(key=lambda x: x["ratio"], reverse=True)
-            for t in trojan_files[:5]:
-                s = t["file_data"]
-                lines.append(
-                    f"- `{s.get('path')}` ({s.get('lang_id', 'UNK').upper()}) | **Drift Ratio: {round(t['ratio'], 2)}x**"
-                )
-                lines.append(f"  * **Global Archetype:** `{t['g_arch']}` (Drift: {t['g_drift']} IQR)")
-                lines.append(f"  * **Local Reality:** `{t['l_arch']}` (Drift: {t['l_drift']} IQR)")
-            lines.append("")
 
         if drifting_files:
             from collections import defaultdict
@@ -1889,7 +1722,7 @@ class LLMRecorder:
                     sec_a, _sec_d = drift["secondary"]
 
                     lines.append(
-                        f"- `{p}` ({l}) | Magnitude: {m} | Delta: **{round(drift['delta'], 3)} IQR** | Secondary Pull: `{sec_a}`"
+                        f"- `{p}` ({l}) | Magnitude: {m} | Delta: **{round(drift['delta'], 3)}** (centroid distance) | Secondary Pull: `{sec_a}`"
                     )
 
                     struct_signal_hits = [
@@ -1898,12 +1731,16 @@ class LLMRecorder:
                         if val > 0 and i < len(self.SIGNAL_SCHEMA)
                     ]
                     struct_signal_hits.sort(key=lambda x: x[1], reverse=True)
-                    top_hits = ", ".join([f"{k}: {v}" for k, v in struct_signal_hits[:4]])
+                    top_hits = ", ".join(
+                        [f"{config.signal_display_name(k)} ({k}: {v})" for k, v in struct_signal_hits[:4]]
+                    )
 
                     lines.append(f"  * Top Architectural Signatures: {top_hits if top_hits else 'None'}")
                 lines.append("")
         else:
-            lines.append("*No highly conflicted/drifting files detected within the 0.9 IQR threshold.*")
+            lines.append(
+                f"*No file sits within {round(_MIXED_GAP * 100)}% of a second archetype -- no mixed-responsibility candidates.*"
+            )
             lines.append("")
 
         # ==============================================================================
@@ -1986,11 +1823,11 @@ class LLMRecorder:
                 lines.append(
                     "These files act as structural bridges between components, but possess highly volatile, mutating state. They cause unpredictable side-effects for all downstream consumers.\n"
                 )
-                lines.extend(
-                    f"- `{c['path']}` -> **Severity: {c['score']}** (Bridge: {c['btw']} * Flux: {c['state_mutation']}%)"
-                    for c in cm
-                    if c["score"] > 0
-                )
+                for c in cm:
+                    if c["score"] > 0:
+                        lines.append(
+                            f"- `{c['path']}` -> **Severity: {c['score']}** (Bridge: {c['btw']} * Flux: {c['state_mutation']}%)"
+                        )
                 lines.append("")
 
             # #370: the real bottleneck-detector key is "fragile_dependency_chain"
@@ -1998,15 +1835,15 @@ class LLMRecorder:
             # this section's own display name mistakenly used as the lookup too.
             hoc = sys_bots.get("fragile_dependency_chain", [])
             if hoc and hoc[0]["score"] > 0:
-                lines.append("### 🃏 House of Cards (Closeness * Error Risk)")
+                lines.append("### 🃏 Close-Reach Files (Closeness * Error Exposure, structural)")
                 lines.append(
-                    "These files are deeply embedded (1 or 2 hops from the entire codebase) but possess high error exposure. A runtime exception here will cascade instantly across the application.\n"
+                    "These files are deeply embedded (1 or 2 hops from the entire codebase) but carry high error exposure. This is a structural ranking (closeness times error-handling exposure), not a validated fix-risk predictor (#8957).\n"
                 )
-                lines.extend(
-                    f"- `{h['path']}` -> **Severity: {h['score']}** (Embedded: {h['close']} * Error Risk: {h['err']}%)"
-                    for h in hoc
-                    if h["score"] > 0
-                )
+                for h in hoc:
+                    if h["score"] > 0:
+                        lines.append(
+                            f"- `{h['path']}` -> **Severity: {h['score']}** (Embedded: {h['close']} * Error Risk: {h['err']}%)"
+                        )
                 lines.append("")
 
             bb = sys_bots.get("undocumented_critical_path", [])
@@ -2015,11 +1852,11 @@ class LLMRecorder:
                 lines.append(
                     "These are 'Core Architecture Nodes' that the entire ecosystem relies upon, but they lack human intent, documentation, or ownership metadata. Modifying them is flying blind.\n"
                 )
-                lines.extend(
-                    f"- `{b['path']}` -> **Severity: {b['score']}** (Blast Radius: {b['pr']} * Doc Risk: {b['doc']}%)"
-                    for b in bb
-                    if b["score"] > 0
-                )
+                for b in bb:
+                    if b["score"] > 0:
+                        lines.append(
+                            f"- `{b['path']}` -> **Severity: {b['score']}** (Blast Radius: {b['pr']} * Doc Risk: {b['doc']}%)"
+                        )
                 lines.append("")
 
         # ==============================================================================
@@ -2039,6 +1876,11 @@ class LLMRecorder:
         # --- 15. FUNCTION CALL RESOLUTION (#3331) ---
         # Optional: renders only when the call resolver saw at least one call.
         lines.extend(self._call_resolution_lines(call_resolution))
+
+        # --- 16. REACH and 17. LIBRARIES (#8529) ---
+        # Optional: read from the finished scan database; absent without one.
+        lines.extend(self._reach_lines(scan_db))
+        lines.extend(self._library_lines(scan_db))
 
         # ==============================================================================
 
@@ -2066,7 +1908,7 @@ class LLMRecorder:
             "> 2. **Notable Structures & Architecture:** Discuss the architecture based on the Dependency Graph. Identify the foundational load-bearers (highest inbound connections) versus the fragile orchestrators (highest outbound imports)."
         )
         lines.append(
-            "> 3. **Security & Vulnerabilities:** Immediately surface any critical threats flagged in the `AI THREAT INTELLIGENCE (XGBoost)` section. If none exist, briefly confirm the repository is secure from recognized structural threats."
+            "> 3. **Security & Vulnerabilities:** Immediately surface any critical threats flagged in the `WEAPONIZABLE SURFACE EXPOSURES (RULE-BASED SAST)` section. If none exist, briefly confirm the repository is secure from recognized structural threats."
         )
         lines.append(
             "> 4. **Outliers & Extremes:** Focus strictly on statistical anomalies. Highlight files or directory groups with high Structural Magnitude combined with a wide Blast Radius, severe Z-Scores (Architectural Drift), or extreme spikes in individual surface vectors (like Mutation Surface or Complexity Load). Do NOT sum the surface vectors together or treat any total of them as a score -- they are independently scaled meters in different units (#3112). Ignore normal, healthy code."
@@ -2155,8 +1997,6 @@ class LLMRecorder:
                     popularity INTEGER,
                     archetype TEXT,
                     global_drift REAL,
-                    local_archetype TEXT,
-                    local_drift REAL,
                     ecosystem_baseline TEXT,
                     repo_z_score REAL,
                     {risk_cols}
@@ -2270,11 +2110,11 @@ class LLMRecorder:
                         total_loc, coding_loc, doc_loc, file_impact,
                         control_flow_ratio, author_distribution, ownership_entropy,
                         raw_churn_freq, cog_raw, ownership, popularity,
-                        archetype, global_drift, local_archetype, local_drift,
+                        archetype, global_drift,
                         ecosystem_baseline, repo_z_score,
                         {", ".join(self.RISK_SCHEMA)}
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {", ".join(["?"] * len(self.RISK_SCHEMA))})
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {", ".join(["?"] * len(self.RISK_SCHEMA))})
                 """,  # noqa: S608
                     (
                         p,
@@ -2296,8 +2136,6 @@ class LLMRecorder:
                         pop_count,
                         tel.get("archetype", "Unknown"),
                         tel.get("global_drift", 0.0),
-                        tel.get("local_archetype", "N/A"),
-                        tel.get("local_drift", 0.0),
                         str(repo_macro),
                         repo_z,
                         *rv,

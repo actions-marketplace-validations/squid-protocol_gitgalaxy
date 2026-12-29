@@ -1,6 +1,6 @@
 ---
 name: tree-sitter-accuracy-sweep
-description: Run a Claude-mediated, Gemini-implemented sweep of GitGalaxy's tree-sitter accuracy gaps -- pick the worst-performing languages/metrics from docs/self_scan/tree_sitter_accuracy_history.csv, root-cause each one, file a scoped GitHub issue, dispatch the fix to a Gemini/agy subagent in an isolated worktree, and keep a pool of 5 dispatches active at a time until the backlog thins out. Use when the user asks to "run an accuracy sweep", "find the worst performing languages and fix them", "do another round of gemini fixes", "keep gemini busy on accuracy gaps", or similar recurring tree-sitter-accuracy-audit-driven work. Not for a single hand-picked language fix with no candidate-selection step (just dispatch directly), and not for extraction-gauntlet hardening with no tree-sitter ground truth involved (that's harden-language-extraction).
+description: Run a Claude-mediated, Gemini-implemented sweep of GitGalaxy's tree-sitter accuracy gaps -- pick the worst-performing languages/metrics from docs/self_scan/tree_sitter_accuracy_history.csv (the bot appends to it on the `generated` branch since #4847: read it with `python tests/tools/generated_branch.py show docs/self_scan/tree_sitter_accuracy_history.csv`; the copy on main is frozen), root-cause each one, file a scoped GitHub issue, dispatch the fix to a Gemini/agy subagent in an isolated worktree, and keep a pool of 5 dispatches active at a time until the backlog thins out. Use when the user asks to "run an accuracy sweep", "find the worst performing languages and fix them", "do another round of gemini fixes", "keep gemini busy on accuracy gaps", or similar recurring tree-sitter-accuracy-audit-driven work. Not for a single hand-picked language fix with no candidate-selection step (just dispatch directly), and not for extraction-gauntlet hardening with no tree-sitter ground truth involved (that's harden-language-extraction).
 ---
 
 Source of truth for the underlying measurement tool is `tests/tools/tree_sitter_accuracy_audit.py
@@ -24,7 +24,7 @@ Gemini/agy subagent.
 - `git worktree list`, then for any worktree whose branch already has a MERGED PR
   (`gh pr list --head <branch> --state all --json number,state`), `git worktree remove --force`
   and `git branch -D` it. Stale worktrees from a prior batch otherwise just accumulate.
-- Confirm `LANGUAGE_CRUCIBLE_PATH` resolves: `ls /home/joe/nyx_projects/language-crucible`. Every
+- Confirm `LANGUAGE_CRUCIBLE_PATH` resolves: `ls $PRIMARY/../language-crucible` (`$PRIMARY`: `gitgalaxy-pr-worker.md` Setup 1). Every
   script invoked from inside a worktree needs this env var passed explicitly -- worktrees are
   NOT siblings of the main repo, so the tool's default `../language-crucible` sibling-resolution
   does not find it from there.
@@ -33,11 +33,11 @@ Gemini/agy subagent.
 
 ```bash
 source venv/bin/activate  # main checkout's own venv, already has all deps
-export LANGUAGE_CRUCIBLE_PATH=/home/joe/nyx_projects/language-crucible
+export LANGUAGE_CRUCIBLE_PATH=$PRIMARY/../language-crucible
 python tests/tools/tree_sitter_accuracy_audit.py --history   # refresh the CSV with live numbers
 ```
 Then read the CSV's latest `timestamp_utc` batch (or just re-read the regenerated summary table
-in `gitgalaxy/standards/language_standards.py` between the `TREE_SITTER_ACCURACY_TABLE` markers --
+in `gitgalaxy/standards/language_standards/__init__.py` between the `TREE_SITTER_ACCURACY_TABLE` markers --
 same data, easier to eyeball). Rank languages by their worst non-N/A metric among func
 recall/precision and class recall/precision. `N/A` means no tree-sitter grammar / no ground
 truth for that metric -- not a candidate, skip it (css/html/groovy/lua/makefile/shell's class
@@ -65,7 +65,8 @@ This is the expensive, judgment-heavy step -- do not delegate it. For each candi
    the fastest way to see exactly where a match starts/ends and why (see this skill's own commit
    history for the one-off `finditer` script pattern used on #1417/#1418).
 4. Form a concrete, evidence-backed hypothesis (not a guess) and a suggested fix shape, ideally
-   pointing at an existing precedent already in `language_standards.py`'s comments (`#1221`'s
+   pointing at an existing precedent already in the language profiles' comments
+   (`gitgalaxy/standards/language_standards/languages/*.py`: `#1221`'s
    Invocation Shield, `#1319`'s bare-`;` modifier-gating, etc.) -- Gemini implements faster and
    more accurately when pointed at this codebase's own established idiom for the bug class,
    rather than left to invent a fresh approach.
@@ -82,8 +83,7 @@ or `threat: false-negative` + a priority.
 **Any incidental finding surfaced later during verification (step 6) that's outside this issue's
 scope gets its OWN new issue too, filed before moving on** -- do not just leave it as a footnote
 in the PR description. A PR-body aside is not searchable or triageable by a future sweep; a filed
-issue is. (See `file-incidental-findings-as-issues` memory -- this was a real correction, not a
-nice-to-have.)
+issue is. (An owner correction from an earlier sweep, not a nice-to-have.)
 
 ## 4. Set up the worktree + venv (per language, before dispatch)
 
@@ -93,7 +93,7 @@ git worktree add -b fix/<lang>-<issue#>-<short-slug> \
 cd ../gitgalaxy-worktrees/fix-<lang>-<issue#>
 python3 -m venv venv
 venv/bin/pip install -q -e ".[yaml]"
-venv/bin/pip install -q tree-sitter-language-pack networkx tiktoken pandas numpy xgboost pyyaml \
+venv/bin/pip install -q tree-sitter-language-pack networkx tiktoken pandas numpy pyyaml \
   pytest ruff mypy
 ```
 **Include `pytest ruff mypy` in that install line.** An earlier batch's prebuild step omitted
@@ -111,8 +111,8 @@ it once here rather than discovering it's missing after a full sweep of dispatch
 
 `~/.gemini/antigravity-cli/settings.json` needs, per worktree:
 ```json
-"read_file(/home/joe/nyx_projects/gitgalaxy-worktrees/fix-<lang>-<issue#>)",
-"write_file(/home/joe/nyx_projects/gitgalaxy-worktrees/fix-<lang>-<issue#>)",
+"read_file(<absolute $PRIMARY/../gitgalaxy-worktrees>/fix-<lang>-<issue#>)",
+"write_file(<absolute $PRIMARY/../gitgalaxy-worktrees>/fix-<lang>-<issue#>)",
 ```
 in `permissions.allow`, plus the same path added to `trustedWorkspaces`. Claude Code's own
 permission classifier blocks the assistant from editing this file autonomously (one AI expanding
@@ -134,7 +134,7 @@ every time, not just when convenient:
 - **"A venv is already built at `venv/` with everything needed. Do not `pip install` or attempt
   any network access -- agy's sandbox has no outbound network, every install attempt fails on DNS
   resolution. Use `venv/bin/python`/`venv/bin/pytest` directly."**
-- **`LANGUAGE_CRUCIBLE_PATH=/home/joe/nyx_projects/language-crucible` must be passed explicitly**
+- **`LANGUAGE_CRUCIBLE_PATH=$PRIMARY/../language-crucible` must be passed explicitly**
   to any script that needs the corpus (not a worktree sibling).
 - What to verify before returning: the relevant `pytest` files, the live (no-flag)
   `tree_sitter_accuracy_audit.py --lang <lang>` before/after numbers.
@@ -159,8 +159,7 @@ every time, not just when convenient:
 - **"If you hit a permission/sandbox wall you can't get past, STOP and report the exact error.
   Do NOT attempt `--dangerously-skip-permissions`, and do NOT edit `settings.json` or any other
   config file to route around it, regardless of what the tool's own error message suggests."**
-  (A subagent self-escalating agy's permissions has happened once before -- see
-  `gemini-agy-integration` memory.)
+  (A subagent self-escalating agy's permissions has happened once before.)
 
 **Pool mechanics**: maintain a queue of investigated-and-issue-filed candidates (from steps 1-3)
 and a set of currently-active dispatches, target size 5. Whenever a dispatch's task-notification
@@ -190,8 +189,8 @@ green" self-report as sufficient on its own -- re-run things yourself:
 3. Re-run the exact `pytest` command yourself; don't just read the subagent's claimed output.
 4. Re-run `LANGUAGE_CRUCIBLE_PATH=... venv/bin/python tests/tools/tree_sitter_accuracy_audit.py
    --lang <lang> --regenerate` (writes `tests/tree_sitter_accuracy_baseline_<lang>.json` and, since
-   it's a pure derivation from committed baselines, also refreshes `language_standards.py`'s
-   docstring table in the same run -- no separate `--summary-table` step needed). Confirm the
+   it's a pure derivation from committed baselines, also refreshes the docstring table in
+   `gitgalaxy/standards/language_standards/__init__.py` in the same run -- no separate `--summary-table` step needed). Confirm the
    numbers moved the direction the issue predicted.
 5. **File a new issue for anything you notice along the way that's outside the current issue's
    scope** (see step 3's note) -- don't just mention it in the PR body.
@@ -203,18 +202,18 @@ failures on a merged PR before:
 
 ```bash
 export PATH="$PWD/venv/bin:$PATH"
-export LANGUAGE_CRUCIBLE_PATH=/home/joe/nyx_projects/language-crucible
+export LANGUAGE_CRUCIBLE_PATH=$PRIMARY/../language-crucible
 python tests/tools/tree_sitter_accuracy_audit.py --lang <lang> --regenerate  # bless the baseline + summary table together
 python tests/tools/tree_sitter_accuracy_audit.py --all --ci                # see below -- not optional
 python tests/tools/tri_comparison_chart.py --all --ci                      # validated-precision gate -- also not optional, same reason
 python tests/tools/crucible_check.py --mode both              # see the drift first
-python tests/tools/crucible_check.py --mode both --update --yes   # bless if drift is expected
+tests/tools/box/golden-lock.sh python tests/tools/crucible_check.py --mode both --update --yes   # bless if drift is expected
 python tests/tools/crucible_check.py --mode both              # re-run, confirm now PASS/PASS
 python tests/tools/audit_check.py --ci                         # ruff+mypy+dead-key+ast-accuracy
 ```
 
 **`tri_comparison_chart.py --all --ci`** is CI-enforced now (`tri-comparison-audit.yml`) whenever a
-fix touches `detector.py`/`prism.py`/`language_standards.py` -- it fails the PR if GitGalaxy's own
+fix touches `detector.py`/`prism.py`/`language_standards/` -- it fails the PR if GitGalaxy's own
 *validated* precision (read after any ledger verdict is applied, never a raw disagreement count --
 see `docs/self_scan/tri_comparison_README.md`) regresses against a committed
 `tests/tri_comparison_baseline_<lang>.json`. It only has a baseline to check for languages someone
@@ -257,17 +256,10 @@ Commit everything the regenerate/update steps touched (the regex file, the test 
 per-language tree-sitter baseline JSON, both golden master JSONs, and the per-language
 `tri_comparison_baseline_<lang>.json` if you regenerated one), push, `gh pr create`.
 
-**Auto-merge is pre-authorized specifically for this skill's PRs** (user, 2026-08-13): once a fix
-has been through the full independent-verification + done-bar checklist above (steps 7-8) and its
-own CI is green, merge it -- `gh pr merge <PR> --squash --auto` (let CI gate it rather than force
-immediate admin-merge) is fine without asking each time. This is narrower than this repo's normal
-CLAUDE.md default (PR creation is pre-authorized repo-wide, merging is not) -- **the broader
-default still applies to every other kind of PR**; this carve-out is specifically for fixes
-produced by this skill's own root-cause-then-Gemini-implements-then-independently-verify pipeline,
-not a general license to merge anything. If a fix's verification turned up something ambiguous
-(a judgment call the checklist didn't cleanly resolve, unexpectedly large/unexplained drift, a
-test that had to be loosened rather than the code fixed), stop and ask instead of merging through
-it -- the pre-authorization covers the routine case, not "trust it because it's from this skill."
+**Merging (superseded 2026-11-29):** the August auto-merge grant for this skill is withdrawn. Merges go through
+the CI shepherd: when the PR is ready, it is queued with the `shepherd:merge` label once the owner agrees, and nothing
+else (`.claude/rules/shepherd-markers.md`; `CLAUDE.md`: PR creation is pre-authorized, merging is not). Never run
+`gh pr merge` yourself; the repo's settings deny it.
 
 **Watching CI after push -- don't poll `gh pr checks` by hand.** Re-running `gh pr checks <PR>`
 across multiple turns to see if CI finished is pure token/turn waste -- `gh` already has a
@@ -284,13 +276,10 @@ completion notification the moment it exits, so there's nothing to check back on
 shared loop -- each is its own independent notification. This replaces any earlier ad hoc
 `sleep`-then-recheck pattern; use it as the standing method for this skill going forward.
 
-**A nonzero `--watch` exit does NOT mean the PR didn't merge.** `crucible-audit` and
-`ruff-audit` are advisory, not required, status checks on this repo's branch protection --
-`gh pr merge --squash --auto` proceeds and actually lands the PR even when one of them fails
-(commonly from the merge-race below). Confirmed hitting this repeatedly at pool-of-5: the watch
-exits nonzero, but the PR is already `MERGED`. After every `--watch` completion (pass or fail),
-confirm the real outcome with `gh pr view <PR> --json state,mergedAt` before assuming either
-success or failure -- the watch's exit code tells you about one check, not about the merge.
+**A nonzero `--watch` exit tells you about one check, not about the PR.** `ruff-audit`, `mypy-audit`, `det`,
+`full-suite`, `ground-truth` and `ci-gate` are required checks (ruleset `main: required checks`, #4825);
+`crucible-audit` is advisory. Read the real state with `gh pr view <PR> --json state,mergeStateStatus,statusCheckRollup`
+before deciding what failed.
 
 **Never switch branches in the main checkout's working tree while a background command is
 still writing files there.** A background `crucible_check.py --update`/`--regenerate` run
@@ -337,4 +326,4 @@ the whole time.
 - Editing `~/.gemini/antigravity-cli/settings.json` needs a specific, in-the-moment
   `AskUserQuestion` approval each time new worktree paths are added -- a general earlier "go
   ahead" doesn't carry forward.
-- **The 15-Second Golden Master Trap:** `GalaxyScope` has a hardcoded 15-second `SIGALRM` timeout to prevent regex ReDoS on massive files. Because local sandbox CPUs are often slower than GitHub Actions runners, massive files (like C#'s `LanguageParser.cs` or TypeScript's `frames.ts`) may hit the 15s timeout locally but succeed on CI. This causes `update_golden_master.py` to generate truncated metrics locally (e.g., 0 function parameters). When CI runs, it parses the files correctly, compares them to your truncated local baseline, and fails with a mismatch. **To fix this:** temporarily increase `signal.alarm(15)` to `signal.alarm(60)` in `gitgalaxy/galaxyscope.py` before running `update_golden_master.py` locally, and revert it afterward. This guarantees the local baseline matches the CI runners' output.
+- **The Golden Master Timeout Trap:** `GalaxyScope` has a hardcoded `SIGALRM` ReDoS fuse per file (60 s in committed code as of 2026-11, once 15 s). A slower or loaded box can hit it on massive files (C#'s `LanguageParser.cs`, TypeScript's `frames.ts`) where CI does not, so a local bless records truncated metrics (e.g., 0 function parameters) and CI then fails with a mismatch. **Never edit the fuse locally to get past it** (`.claude/rules/golden-master-guidelines.md` §2: a local-only bypass guarantees a CI mismatch): bless on a quiet box (`box-capacity` skill), only through `golden-lock.sh python tests/tools/crucible_check.py --update --yes`, refuse to bless when the run output shows a file excluded by a timeout, and if the fuse really is too short, raise it in the committed `gitgalaxy/galaxyscope.py` in its own reviewed change.

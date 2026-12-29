@@ -1,5 +1,5 @@
 """
-#3212: a snapshot of everything `cobol-refractor` and `cobol-to-java` generate
+#3212: a snapshot of everything `gitgalaxy cobol refractor` and `gitgalaxy cobol to-java` generate
 for a COBOL repository -- the clean room (JCL, schemas, IR dumps, audit report,
 agent jobs) and the Spring Boot tree -- diffed against a committed copy.
 
@@ -43,6 +43,9 @@ from unittest.mock import patch
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
+# After the insert: run as a script, sys.path starts at tests/tools, so an earlier `import gitgalaxy` would load
+# whatever gitgalaxy the interpreter has installed (another checkout's editable install) and snapshot its output.
+from gitgalaxy.core.source_text import read_source  # noqa: E402
 
 MAINFRAME = REPO_ROOT / "tests" / "cobol_mainframe"
 EXCERPTS = MAINFRAME / "refraction_excerpts"
@@ -113,7 +116,7 @@ def run_pipeline(source: Path, work: Path) -> dict[str, str]:
                 obj = _normalise_json(json.loads(path.read_text(encoding="utf-8")), variants)
                 out[rel] = json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
             else:
-                out[rel] = _normalise_str(path.read_text(encoding="utf-8", errors="replace"), variants)
+                out[rel] = _normalise_str(read_source(path).text, variants)
     return out
 
 

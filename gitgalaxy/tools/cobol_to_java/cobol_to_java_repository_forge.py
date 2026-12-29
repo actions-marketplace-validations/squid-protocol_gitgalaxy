@@ -33,9 +33,13 @@ from gitgalaxy.tools.cobol_to_java.cobol_to_java_common import (
     java_identifier,
     java_path,
     java_type,
+    parse_pic_precision,
+    pic_runs,
+    runs_count,
+    runs_partition,
     status_text,
 )
-from gitgalaxy.tools.cobol_to_java.cobol_to_java_names import java_class_base
+from gitgalaxy.tools.cobol_to_java.cobol_to_java_names import java_class_base, sql_name
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_spring_forge import _accessors, _declared_fields
 from gitgalaxy.tools.cobol_to_java.java_target import JavaTarget
 
@@ -68,11 +72,11 @@ _PACKED_USAGES = frozenset({"COMP-3", "PACKED-DECIMAL", "COMPUTATIONAL-3"})
 
 def _pic_numeric(pic: str) -> tuple[bool, int, int] | None:
     """(signed, digits, scale) of a plain numeric PIC (`S9(10)V99`), None for text or an edited PIC."""
-    p = re.sub(r"(.)\((\d+)\)", lambda m: m.group(1) * int(m.group(2)), pic.upper())
-    if not p or re.search(r"[^S9V]", p):
+    runs = pic_runs(pic.upper())  # #7169: run lengths, never the expansion
+    if not runs or any(s not in "S9V" for s, _ in runs):
         return None
-    whole, _, frac = p.partition("V")
-    return p.startswith("S"), whole.count("9") + frac.count("9"), frac.count("9")
+    _, _, frac = runs_partition(runs, "V")
+    return runs[0][0] == "S", runs_count(runs, "9"), runs_count(frac, "9")
 
 
 def _codec_kind(f: Field) -> str | None:
@@ -81,6 +85,10 @@ def _codec_kind(f: Field) -> str | None:
         return None
     num = _pic_numeric(f.pic)
     usage = (f.usage or "DISPLAY").upper()
+    if usage == "NATIONAL":
+        return "national"
+    if usage == "DISPLAY-1":
+        return "display1"
     if num is None:
         return "text" if usage in ("DISPLAY", "") else None
     if usage in _PACKED_USAGES:
@@ -90,32 +98,93 @@ def _codec_kind(f: Field) -> str | None:
     return "zoned" if usage in ("DISPLAY", "") else None
 
 
-def _codec_get(f: Field) -> str:
+def _b(v: bool) -> str:
+    return "true" if v else "false"
+
+
+def _codec_get(f: Field, dbcs_page: str | None = None, rec: str = "rec") -> str:
+    """The value of `f` read from the record buffer `rec` (#4875: `read`, the bytes the entity was read from)."""
+    if rec != "rec":
+        return re.sub(r"\(rec, ", f"({rec}, ", _codec_get(f, dbcs_page))
     kind = _codec_kind(f)
+    if kind == "national":
+        return f'CobolRecords.text(rec, {f.offset}, {f.bytes}, java.nio.charset.Charset.forName("UTF-16BE"))'
+    if kind == "display1":
+        if dbcs_page:
+            return f'CobolRecords.text(rec, {f.offset}, {f.bytes}, java.nio.charset.Charset.forName("{dbcs_page}"))'
+        return f"/* TODO: declare data.dbcs_code_page in java_target to decode DISPLAY-1 */ CobolRecords.text(rec, {f.offset}, {f.bytes}, text)"
     if kind == "text":
         return f"CobolRecords.text(rec, {f.offset}, {f.bytes}, text)"
     signed, _digits, scale = _pic_numeric(f.pic or "") or (False, 0, 0)
-    if kind == "zoned":
+    if kind == "zoned" and f.sign:  # #3694: a sign byte of its own, '+' / '-'
+        dec = f"CobolRecords.zonedSeparate(rec, {f.offset}, {f.bytes}, {scale}, {_b(f.sign == 'leading')}, text)"
+    elif kind == "zoned":
         dec = f"CobolRecords.zoned(rec, {f.offset}, {f.bytes}, {scale}, text)"
     elif kind == "packed":
         dec = f"CobolRecords.packed(rec, {f.offset}, {f.bytes}, {scale})"
     else:
         dec = f"CobolRecords.binary(rec, {f.offset}, {f.bytes}, {scale}, {str(signed).lower()})"
     return {"Integer": f"CobolRecords.toInteger({dec})", "Long": f"CobolRecords.toLong({dec})",
-            "Double": f"{dec}.doubleValue()", "String": f"{dec}.toPlainString()"}.get(f.jtype, dec)  # fmt: skip
+            "Double": f"CobolRecords.toDouble({dec})", "String": f"CobolRecords.toString({dec})"}.get(f.jtype, dec)  # fmt: skip
 
 
-def _codec_put(f: Field, value: str) -> str:
+def _codec_put(f: Field, value: str, dbcs_page: str | None = None) -> str:
     kind = _codec_kind(f)
+    if kind == "national":
+        return (
+            f'CobolRecords.putText(rec, {f.offset}, {f.bytes}, {value}, java.nio.charset.Charset.forName("UTF-16BE"))'
+        )
+    if kind == "display1":
+        if dbcs_page:
+            return f'CobolRecords.putText(rec, {f.offset}, {f.bytes}, {value}, java.nio.charset.Charset.forName("{dbcs_page}"))'
+        return f"/* TODO: declare data.dbcs_code_page in java_target to encode DISPLAY-1 */ CobolRecords.putText(rec, {f.offset}, {f.bytes}, {value}, text)"
     if kind == "text":
         return f"CobolRecords.putText(rec, {f.offset}, {f.bytes}, {value}, text)"
     signed, digits, scale = _pic_numeric(f.pic or "") or (False, 0, 0)
     dec = f"CobolRecords.decimal({value})"
+    if kind == "zoned" and f.sign:
+        return (f"CobolRecords.putZonedSeparate(rec, {f.offset}, {digits}, {scale}, {_b(f.sign == 'leading')}, "
+                f"{dec}, text)")  # fmt: skip
     if kind == "zoned":
         return f"CobolRecords.putZoned(rec, {f.offset}, {digits}, {scale}, {str(signed).lower()}, {dec}, text)"
     if kind == "packed":
         return f"CobolRecords.putPacked(rec, {f.offset}, {f.bytes}, {scale}, {str(signed).lower()}, {dec})"
     return f"CobolRecords.putBinary(rec, {f.offset}, {f.bytes}, {scale}, {str(signed).lower()}, {dec})"
+
+
+def _decimal_attrs(f: Field) -> list[str]:
+    """#3950: `precision` / `scale` of a BigDecimal column, from the PICTURE as the schema forge reads it
+    (parse_pic_precision) -- with none, Hibernate's DDL makes it numeric(38, 2) and a V9(4) field loses two
+    decimals. Only a plain numeric PICTURE (9 / S / V / P) is a BigDecimal here, where neither DECIMAL-POINT IS
+    COMMA nor a currency symbol (#3910) moves a digit (P scaling positions widen it); an edited PICTURE is
+    its display text (a String column of its width). A PL/I item: its picture, or FIXED DEC(p,q); FIXED BIN
+    and a negative scale get none."""
+    if f.jtype != "BigDecimal":
+        return []
+    if f.pli_type is not None or (f.pic or "").startswith("'"):
+        usage = (f.pli_type or "").upper()
+        m = re.search(r"\b(?:FIXED|DEC(?:IMAL)?)\s{0,4}\(\s{0,4}(\d{1,3})(?:\s{0,4},\s{0,4}([+-]?\d{1,3}))?", usage)
+        if f.pic:  # a PL/I picture repeats by prefix: `(5)9V99`
+            p = re.sub(r"\((\d{1,4})\)(.)", lambda r: r.group(2) * int(r.group(1)), f.pic.strip("'").upper())
+            if re.search(r"[^9SV]", p):
+                return []
+            whole, _, frac = p.partition("V")
+            digits, scale = whole.count("9") + frac.count("9"), frac.count("9")
+        elif m and not re.search(r"\bBIN", usage):
+            digits, scale = int(m.group(1)), int(m.group(2) or 0)
+        else:
+            return []
+    elif f.pic:
+        digits, scale = parse_pic_precision(f.pic, False)
+        p = re.sub(r"(.)\((\d{1,4})\)", lambda r: r.group(1) * int(r.group(2)), f.pic.upper())
+        if "P" in p:  # scaling positions: before the digits more decimals (SVPP999), after them a larger integer
+            digits += p.count("P")
+            scale = digits if p.find("P") < p.find("9") else scale
+    else:
+        return []
+    if digits <= 0 or not 0 <= scale <= digits:
+        return []
+    return [f"precision = {digits}", f"scale = {scale}"]
 
 
 COBOL_RECORDS_JAVA = """package __PACKAGE__;
@@ -124,8 +193,10 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.nio.charset.Charset;
+import java.text.Bidi;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * #3624: COBOL storage for the entities' record codecs (fromRecord / toRecord) -- DISPLAY text, zoned
@@ -139,13 +210,30 @@ import java.util.Locale;
  * BigInteger, BigDecimal and Integer.parseInt read Arabic-Indic, Devanagari and full-width digits as
  * numbers -- where COBOL's NUMERIC test and NUMVAL reject them, so every parse here checks the
  * characters itself before handing them to BigInteger / BigDecimal.
+ *
+ * #3987: a 3270 had no BiDi engine, so Arabic and Hebrew records hold their text in visual order (left to
+ * right, as the screen showed it). Under such a page text() returns logical (reading-order) Unicode, which
+ * a browser lays out itself, and putText() stores the visual order back.
  */
 public final class CobolRecords {
 
     private static final String POSITIVE = "__POSITIVE__";
     private static final String NEGATIVE = "__NEGATIVE__";
+    private static final String RECORD_CHARSET = "__RECORD_CHARSET__";
+    private static final String BIDI_LAYOUT = "__BIDI_LAYOUT__";
+    private static final boolean RTL_SCREEN = "visual_rtl".equals(BIDI_LAYOUT);
+    private static final Set<String> VISUAL_BIDI_PAGES = Set.of("IBM420", "IBM424", "IBM864", "IBM862");
 
     private CobolRecords() {
+    }
+
+    /**
+     * #4060: the code page the migrated system's record bytes are in -- every dataset, file and COMMAREA a
+     * port reads or writes. The target config's data.record_charset (here __RECORD_CHARSET__), unless the
+     * system property gitgalaxy.data.charset names another. A port never picks a charset itself.
+     */
+    public static Charset charset() {
+        return Charset.forName(System.getProperty("gitgalaxy.data.charset", RECORD_CHARSET));
     }
 
     public static byte[] blank(int length, Charset text) {
@@ -154,22 +242,128 @@ public final class CobolRecords {
         return rec;
     }
 
+    /** #3987: a visual page's field comes back in logical order (logical(...)). */
     public static String text(byte[] rec, int offset, int length, Charset text) {
-        return new String(rec, offset, length, text);
+        String s = new String(rec, offset, length, text);
+        return visualOrder(text) ? logical(s) : s;
     }
 
+    /** #3985: stores `value` in `length` bytes as fit(...) sizes it: under a mixed DBCS page (IBM930 / 939)
+     *  a value too wide loses whole characters, so the record never ends inside a Shift-Out run or half a
+     *  double-byte character. */
     public static void putText(byte[] rec, int offset, int length, String value, Charset text) {
-        byte[] v = (value == null ? "" : value).getBytes(text);
+        String fitted = fit(value, length, text);
+        byte[] v = (visualOrder(text) ? visual(fitted) : fitted).getBytes(text);  // #3987: a permutation, same width
         byte space = " ".getBytes(text)[0];
         for (int i = 0; i < length; i++) {
             rec[offset + i] = i < v.length ? v[i] : space;
         }
     }
 
+    /** #3985: the bytes `value` takes in the record -- a PIC X field's width, which String.length() is not
+     *  under a multi-byte page: `AB\\u65e5\\u672cC` is 5 characters and, in IBM939, 9 bytes (Shift-Out and Shift-In
+     *  count). */
+    public static int width(String value, Charset text) {
+        return value == null ? 0 : value.getBytes(text).length;
+    }
+
+    /** #3985: `value` cut and space-padded to exactly `width` bytes. A value too wide loses whole characters
+     *  from the right, so a double-byte character is never split and the encoder closes the Shift-Out run
+     *  (a deliberate deviation: COBOL's MOVE truncates at the byte). On a single-byte page it is the MOVE. */
+    public static String fit(String value, int width, Charset text) {
+        String v = value == null ? "" : value;
+        int bytes = width(v, text);
+        if (bytes > width) {
+            int end = Math.min(v.length(), Math.max(width, 0));  // a character is at least one byte
+            if (end > 0 && Character.isHighSurrogate(v.charAt(end - 1))) {
+                end--;  // never half a surrogate pair
+            }
+            while (end > 0 && width(v.substring(0, end), text) > width) {
+                end -= end > 1 && Character.isLowSurrogate(v.charAt(end - 1)) ? 2 : 1;
+            }
+            v = v.substring(0, end);
+            bytes = width(v, text);
+        }
+        StringBuilder out = new StringBuilder(v);
+        for (int i = bytes; i < width; i++) {
+            out.append(' ');
+        }
+        return out.toString();
+    }
+
+    /** #3987: whether `text` keeps right-to-left text in visual order -- the target config's data.bidi_layout
+     *  (here __BIDI_LAYOUT__): visual_ltr / visual_rtl, logical, or auto: visual_ltr under IBM420 / IBM424
+     *  (EBCDIC Arabic / Hebrew) and IBM864 / IBM862 (PC Arabic / Hebrew), as IBM's CDRA defines them. */
+    public static boolean visualOrder(Charset text) {
+        if (!"auto".equals(BIDI_LAYOUT)) {
+            return BIDI_LAYOUT.startsWith("visual_");
+        }
+        return text != null && VISUAL_BIDI_PAGES.contains(text.name());
+    }
+
+    /** #3987: visual-order text (as a 3270 showed it) in logical order: each right-to-left run reversed, a
+     *  number in it kept left to right, its mirrored characters (brackets) swapped. The Unicode Bidirectional
+     *  Algorithm in the screen's direction -- visual_ltr: the first byte at the left; visual_rtl (a
+     *  screen-reverse terminal): at the right, so Arabic or Hebrew is stored in reading order and a number
+     *  or Latin word reversed. On such a line it is its own inverse: `visual(logical(s))` is `s` for words
+     *  and numbers; a punctuation-only cluster between a right-to-left letter and a digit can come back
+     *  reordered. A string with no right-to-left character is returned as it is. Shaped (presentation)
+     *  forms are kept, so the record bytes round-trip. */
+    public static String logical(String visual) {
+        if (RTL_SCREEN) {
+            return reorder(reversed(visual), Bidi.DIRECTION_RIGHT_TO_LEFT);
+        }
+        return reorder(visual, Bidi.DIRECTION_LEFT_TO_RIGHT);
+    }
+
+    /** #3987: logical text in the order a visual record holds it -- the 3270 screen's characters, from the
+     *  first byte's side (left for visual_ltr, right for visual_rtl). */
+    public static String visual(String logical) {
+        if (RTL_SCREEN) {
+            return reversed(reorder(logical, Bidi.DIRECTION_RIGHT_TO_LEFT));
+        }
+        return reorder(logical, Bidi.DIRECTION_LEFT_TO_RIGHT);
+    }
+
+    private static String reversed(String s) {
+        if (s == null || !Bidi.requiresBidi(s.toCharArray(), 0, s.length())) {
+            return s;
+        }
+        return new StringBuilder(s).reverse().toString();
+    }
+
+    /** The screen's characters, left to right, for `s` laid out in a paragraph of direction `flags`. */
+    private static String reorder(String s, int flags) {
+        if (s == null || s.isEmpty() || !Bidi.requiresBidi(s.toCharArray(), 0, s.length())) {
+            return s;
+        }
+        Bidi bidi = new Bidi(s, flags);
+        int n = s.length();
+        byte[] levels = new byte[n];
+        Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) {
+            levels[i] = (byte) bidi.getLevelAt(i);
+            order[i] = i;
+        }
+        Bidi.reorderVisually(levels, 0, order, 0, n);
+        StringBuilder out = new StringBuilder(n);
+        for (int i : order) {
+            char c = s.charAt(i);
+            out.append(levels[i] % 2 == 1 ? mirrored(c) : c);
+        }
+        return out.toString();
+    }
+
+    private static char mirrored(char c) {
+        String pairs = "()[]{}<>\\u00ab\\u00bb";
+        int i = pairs.indexOf(c);
+        return i < 0 ? c : pairs.charAt(i ^ 1);
+    }
+
     public static BigDecimal zoned(byte[] rec, int offset, int length, int scale, Charset text) {
         String s = new String(rec, offset, length, text);
         if (s.length() != length) {  // #3831: a multi-byte character is no zoned digit
-            throw new NumberFormatException("invalid zoned digits '" + s + "' at offset " + offset);
+            return null;
         }
         char last = s.charAt(length - 1);
         boolean negative = false;
@@ -182,14 +376,43 @@ public final class CobolRecords {
             digit = NEGATIVE.indexOf(last);
             negative = true;
         } else {
-            throw new NumberFormatException("invalid zoned sign '" + last + "' at offset " + (offset + length - 1));
+            return null;
         }
         String digits = s.substring(0, length - 1) + digit;
         if (!isAsciiDigits(digits)) {
-            throw new NumberFormatException("invalid zoned digits '" + s + "' at offset " + offset);
+            return null;
         }
         BigDecimal v = new BigDecimal(new BigInteger(digits), scale);
         return negative ? v.negate() : v;
+    }
+
+    /** #3694: a SIGN ... SEPARATE item: its digits and a '+' / '-' byte before them (`leading`) or after; any
+     *  other sign byte, or a non-digit, is no number (null, as zoned). */
+    public static BigDecimal zonedSeparate(byte[] rec, int offset, int length, int scale, boolean leading,
+                                           Charset text) {
+        String s = new String(rec, offset, length, text);
+        if (s.length() != length || length < 2) {
+            return null;
+        }
+        char sign = leading ? s.charAt(0) : s.charAt(length - 1);
+        String digits = leading ? s.substring(1) : s.substring(0, length - 1);
+        if ((sign != '+' && sign != '-') || !isAsciiDigits(digits)) {
+            return null;
+        }
+        BigDecimal v = new BigDecimal(new BigInteger(digits), scale);
+        return sign == '-' ? v.negate() : v;
+    }
+
+    /** #3694: as putZoned, for a SIGN ... SEPARATE item (`digits` digits and the sign byte: '-' for a negative
+     *  value, else '+'). */
+    public static void putZonedSeparate(byte[] rec, int offset, int digits, int scale, boolean leading,
+                                        BigDecimal value, Charset text) {
+        BigInteger unscaled = value.setScale(scale, RoundingMode.DOWN).unscaledValue();
+        String s = unscaled.abs().toString();
+        s = s.length() > digits ? s.substring(s.length() - digits) : "0".repeat(digits - s.length()) + s;
+        String sign = unscaled.signum() < 0 ? "-" : "+";
+        byte[] b = (leading ? sign + s : s + sign).getBytes(text);
+        System.arraycopy(b, 0, rec, offset, digits + 1);
     }
 
     public static void putZoned(byte[] rec, int offset, int digits, int scale, boolean signed, BigDecimal value,
@@ -206,13 +429,20 @@ public final class CobolRecords {
         System.arraycopy(b, 0, rec, offset, digits);
     }
 
+    /** #3949: a digit nibble above 9, or a sign nibble below A, is invalid packed data -- on the mainframe a
+     *  data exception (S0C7), never a number: a NumberFormatException naming the byte, as zoned does. */
     public static BigDecimal packed(byte[] rec, int offset, int length, int scale) {
         StringBuilder digits = new StringBuilder();
         for (int i = 0; i < length; i++) {
             int b = rec[offset + i] & 0xFF;
+            int lo = b & 0x0F;
+            boolean badDigit = b >> 4 > 9 || (i < length - 1 && lo > 9);
+            if (badDigit || (i == length - 1 && lo < 0x0A)) {
+                return null;
+            }
             digits.append(b >> 4);
             if (i < length - 1) {
-                digits.append(b & 0x0F);
+                digits.append(lo);
             }
         }
         int sign = rec[offset + length - 1] & 0x0F;
@@ -324,12 +554,37 @@ public final class CobolRecords {
         return true;
     }
 
+    /** #3822: a key as its code page's bytes in upper-case hex (`A001` in IBM037 -> `C1F0F0F1`), so a
+     *  database orders and compares it exactly as VSAM orders the EBCDIC key: lower case before upper,
+     *  letters before digits. Two hex characters per byte keep the byte order under any collation. */
+    public static String sortKey(String key, String codePage) {
+        if (key == null) {
+            return null;
+        }
+        Charset page = Charset.forName(codePage);
+        byte[] bytes = (visualOrder(page) ? visual(key) : key).getBytes(page);  // #3987: the bytes VSAM holds
+        StringBuilder hex = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) {
+            hex.append(Character.toUpperCase(Character.forDigit((b >> 4) & 0xF, 16)))
+               .append(Character.toUpperCase(Character.forDigit(b & 0xF, 16)));
+        }
+        return hex.toString();
+    }
+
     public static Integer toInteger(BigDecimal v) {
-        return v.intValue();
+        return v == null ? null : v.intValue();
     }
 
     public static Long toLong(BigDecimal v) {
-        return v.longValue();
+        return v == null ? null : v.longValue();
+    }
+
+    public static Double toDouble(BigDecimal v) {
+        return v == null ? null : v.doubleValue();
+    }
+
+    public static String toString(BigDecimal v) {
+        return v == null ? null : v.toPlainString();
     }
 }
 """
@@ -346,10 +601,16 @@ class Field:
     occurs: int | None
     pli_type: str | None = None  # #3720: a PL/I item's data type as written, when it has no picture
     usage: str | None = None  # #3624: a COBOL item's USAGE (COMP-3, COMP, ...), None for DISPLAY
+    sign: str | None = None  # #3694: "leading" / "trailing" -- a SIGN ... SEPARATE item's sign byte; None embedded
 
     @property
     def described(self) -> str:
-        return f"PIC {self.pic}" if self.pic else self.pli_type or "no PIC"
+        """`PIC S9(15) COMP-3`: the PICTURE and a USAGE other than DISPLAY -- the comment a reader (and the
+        det-port's key decoder) sizes the field by."""
+        if not self.pic:
+            return self.pli_type or "no PIC"
+        usage = (self.usage or "").upper()
+        return f"PIC {self.pic} {usage}" if usage and usage != "DISPLAY" else f"PIC {self.pic}"
 
 
 @dataclass
@@ -368,6 +629,8 @@ class Store:
     alternates: list[dict] = field(default_factory=list)  # {aix, paths, field: Field|None, unique}
     browse_forward: bool = False
     browse_back: bool = False
+    window: str = ""  # how a FROM ... LENGTH record is cut from its 01 (GalaxyIR.vsam_stores), else ""
+    template: list[str] = field(default_factory=list)  # #7965: the CSD template names (ZC@ID@FILE) behind the store
 
     @property
     def repository(self) -> str:
@@ -404,7 +667,8 @@ class RepositoryForge:
 
     # ---- the store ----------------------------------------------------------
     def _plan(self, raw: dict, used_entities: ClassNames, used_tables: set[str]) -> Store | None:
-        label = raw.get("dataset") or f"CICS FILE {raw.get('name')}"
+        cics = any(u.get("kind") == "cics" for u in raw.get("users", []))
+        label = raw.get("dataset") or f"{'CICS FILE' if cics else 'DD'} {raw.get('name')}"
         if not raw.get("users"):
             self.unmapped.append((label, "no program in the repository touches it"))
             return None
@@ -498,6 +762,11 @@ class RepositoryForge:
         if composite:
             used_entities.claim(key_type)
         st = Store(raw, entity, table, best["record"], best["file"], layout, fields, key, composite, key_type, note)
+        if best.get("window_of"):
+            st.window = (f"the {best['length']} bytes a WRITE / REWRITE FROM {best['record']} LENGTH writes, from "
+                         f"offset {best['window_offset']} of {best['window_of']}"
+                         + (f", laid out by REDEFINES {best['overlay']}" if best.get("overlay") else ""))  # fmt: skip
+        st.template = sorted({c["file"] for c in raw.get("cics_files", []) if re.search(r"[@#]", c.get("file") or "")})
         for aix in raw.get("alternate_indexes", []):
             alt = next((f for f in fields if f.offset == aix.get("key_offset") and f.bytes == aix.get("key_length")
                         and not f.occurs), None)  # fmt: skip
@@ -539,8 +808,32 @@ class RepositoryForge:
             pli = f.get("dialect") == "pli"
             out.append(Field(name, java, java_type(f), f["offset"], f["bytes"], f"'{pic}'" if pli and pic else pic,
                              f.get("occurs"), f.get("usage") if pli else None,
-                             None if pli else f.get("usage")))  # fmt: skip
+                             None if pli else f.get("usage"), f.get("sign")))  # fmt: skip
         return out
+
+    def _sorted_by_code_page(self, st: Store) -> bool:
+        """#3822: whether browses order by the key's code-page bytes (a sort column) rather than the key."""
+        k = st.key
+        return self.target.culture.key_collation == "ebcdic" and k is not None and k.jtype == "String" and not k.occurs
+
+    def _key_attrs(self, attrs: list[str], width: int | None) -> list[str]:
+        """#3822: a String key column compared byte by byte. The databases' default collations fold case and
+        accents (MySQL utf8mb4_0900_ai_ci makes `ABC` = `abc` = `ÀBC`), so distinct COBOL keys collide on the
+        primary key and browse out of order. H2 compares code points by default; DB2 and Oracle's defaults
+        (the table's code page, NLS_SORT=BINARY) are binary already."""
+        if self.target.culture.key_collation == "database":
+            return attrs
+        n = max(width or 255, 1)
+        engine = self.target.database.engine
+        if engine == "postgresql":
+            return [a for a in attrs if not a.startswith("length")] + [
+                f'columnDefinition = "varchar({n}) COLLATE \\"C\\""'
+            ]
+        if engine == "mysql":
+            return [a for a in attrs if not a.startswith("length")] + [
+                f'columnDefinition = "varchar({n}) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin"'
+            ]
+        return attrs
 
     # ---- Java: entity + repository -------------------------------------------
     def entity_source(self, st: Store) -> str:
@@ -568,12 +861,17 @@ class RepositoryForge:
         where = f"{raw['defined_in']}:{raw['line']}" if raw.get("defined_in") else "no IDCAMS DEFINE in the repository"
         java.append(f" * VSAM {raw.get('organization') or 'file'} {raw.get('dataset') or raw.get('name')} ({where}),")
         defined_by = raw.get("defined_by") or {}
+        users = raw.get("users") or []
+        if not raw.get("dataset") and users and all(u.get("kind") == "batch" for u in users):
+            java.append(" * No JCL gives this DD name a data set: taken from the SELECT and FD of the programs.")
         if defined_by.get("match") == "symbolic":
             java.append(
                 f" * IDCAMS define matched by installation-symbol pattern {defined_by.get('pattern')} (a candidate join: {'; '.join(defined_by.get('evidence', []))})."
             )
         java.append(f" * record {st.record} ({st.record_file}, {st.layout.get('bytes')} bytes"
                     f"{', RECORDSIZE ' + str(raw['record_max']) if raw.get('record_max') else ''}).")  # fmt: skip
+        if st.window:
+            java.append(f" * The record is {st.window}.")
         java.append(f" * Key: {st.key_note}.")
         if raw.get("cics_files"):
             java.append(" * CICS files: " + ", ".join(sorted({c["file"] + (f" (path {c['via']})" if c.get("via") else "")
@@ -581,7 +879,9 @@ class RepositoryForge:
         java.append(f" * Generated from GitGalaxy's verified skeleton; VSAM defines field testing: {self.status}.")
         java.append(" */")
         java.append(f'@Entity(name = "Vsam{st.entity}")')
-        java.append(f'@Table(name = "{st.table}")')
+        java.append(f'@Table(name = "{sql_name(st.table)}")')
+        if self._id_class(st):
+            java.append("@IdClass(" + st.entity + ".InstanceKey.class)")
         if t.lombok:
             java += ["@Data", "@NoArgsConstructor"]
         java.append(f"public class {st.entity} {{\n")
@@ -593,12 +893,21 @@ class RepositoryForge:
             if org in ("NONINDEXED", "NUMBERED"):
                 body += ["    // " + st.key_note, "    @Id", "    @GeneratedValue", "    private Long id;\n"]
             else:
+                attrs = self._key_attrs(['name = "VSAM_KEY"'], None)
                 body += [
                     "    // " + st.key_note,
                     "    @Id",
-                    '    @Column(name = "VSAM_KEY")',
+                    f"    @Column({', '.join(attrs)})",
                     "    private String vsamKey;\n",
                 ]
+        if st.template and st.composite:
+            body.append("    // #7965 (X22): the CICS file instance is part of the key (id.vsamInstance); one table stands "
+                        f"behind {', '.join(st.template)}\n")  # fmt: skip
+        elif st.template:
+            body += [f"    // #7965 (X22): the CICS file instance a row belongs to; one table stands behind {', '.join(st.template)}",
+                     *(["    @Id"] if self._id_class(st) else []),
+                     '    @Column(name = "VSAM_INSTANCE", length = 8, nullable = false)',
+                     '    private String vsamInstance = "";\n']  # fmt: skip
         for f in st.fields:
             if f in st.composite:
                 continue  # in the key class
@@ -608,18 +917,34 @@ class RepositoryForge:
             column = f.cobol.upper().replace("-", "_")
             if f.occurs:
                 body.append("    @ElementCollection")
-                body.append(f'    @CollectionTable(name = "{st.table}_{column.lower()}")')
+                body.append(f'    @CollectionTable(name = "{sql_name(f"{st.table}_{column.lower()}")}")')
                 body.append(f"    private List<{f.jtype}> {f.java};\n")
                 continue
-            attrs = [f'name = "{column}"']
+            attrs = [f'name = "{sql_name(column)}"', *_decimal_attrs(f)]  # #4037: a reserved word quoted
             if f.jtype == "String" and f.bytes is not None:  # a width not known: the JPA default
                 attrs.append(f"length = {max(f.bytes, 1)}")
+            if f is st.key and f.jtype == "String":
+                attrs = self._key_attrs(attrs, f.bytes)
             body.append(f"    @Column({', '.join(attrs)})")
             body.append(f"    private {f.jtype} {f.java};\n")
+        sort_hook: list[str] = []
+        k = st.key
+        if k is not None and self._sorted_by_code_page(st):
+            cp = self.target.data.code_page
+            column = k.cobol.upper().replace("-", "_") + "_SORT"
+            attrs = self._key_attrs([f'name = "{column}"', f"length = {2 * max(k.bytes or 1, 1)}"],
+                                    2 * max(k.bytes or 1, 1))  # fmt: skip
+            body += [f"    // #3822: {k.cobol} as {cp} bytes in hex -- browses order by it, as VSAM orders the key",
+                     f"    @Column({', '.join(attrs)})", f"    private String {k.java}Sort;\n"]  # fmt: skip
+            sort_hook = ["    @PrePersist", "    @PreUpdate", "    void codePageSortKey() {",
+                         f'        this.{k.java}Sort = CobolRecords.sortKey({k.java}, "{cp}");', "    }\n"]  # fmt: skip
         java += body
         if not t.lombok:
             java += _accessors(st.entity, _declared_fields(body))
+        java += sort_hook
         java += self._codec(st)
+        if self._id_class(st):
+            java += self._instance_key_class(st)
         java.append("}")
         return "\n".join(java)
 
@@ -643,8 +968,21 @@ class RepositoryForge:
         if why:
             return ["", f"    // #3624: no record codec: {why}."]
         cls, key = st.entity, (lambda f: f"id.get{f.java[0].upper()}{f.java[1:]}()")
-        load = [f"        {cls} r = new {cls}();"]
-        store = [f"        byte[] rec = CobolRecords.blank({reclen}, text);"]
+        taken = {f.java for f in st.fields} | {"id", "vsamKey"}
+        raw = "vsamRecord"
+        while raw in taken:
+            raw += "X"
+        column = "VSAM_RECORD"
+        while column in {f.cobol.upper().replace("-", "_") for f in st.fields} | {"VSAM_KEY"}:
+            column += "_X"
+        load = [f"        if (rec.length < {reclen}) {{  // a WRITE ... LENGTH(n) short of the record: the rest is spaces",
+                f"            byte[] full = CobolRecords.blank({reclen}, text);",
+                "            System.arraycopy(rec, 0, full, 0, rec.length);",
+                "            rec = full;",
+                "        }",
+                f"        {cls} r = new {cls}();"]  # fmt: skip
+        store = [f"        byte[] read = {raw} != null && {raw}.length == {reclen} ? {raw} : null;",
+                 f"        byte[] rec = read != null ? read.clone() : CobolRecords.blank({reclen}, text);"]  # fmt: skip
         if st.composite:
             load.append(f"        r.id = new {st.key_type}();")
         elif st.key is None and (st.raw.get("organization") or "").upper() not in ("NONINDEXED", "NUMBERED"):
@@ -652,37 +990,63 @@ class RepositoryForge:
             if off is not None and ln:
                 load.append(f"        r.vsamKey = CobolRecords.text(rec, {off}, {ln}, text);")
         for f in st.fields:
-            get = _codec_get(f)
+            dbcs_page = getattr(self.target.data, "dbcs_code_page", None)
+            get = _codec_get(f, dbcs_page)
+            value = key(f) if f in st.composite else f.java
             if f in st.composite:
                 load.append(f"        r.id.set{f.java[0].upper()}{f.java[1:]}({get});")
-                store.append(f"        {_codec_put(f, key(f))};")
             else:
                 load.append(f"        r.{f.java} = {get};")
-                store.append(f"        {_codec_put(f, f.java)};")
+            # #4875: a field whose value is still the one its bytes read as keeps the bytes (spaces in a PIC 9)
+            store.append(f"        if (read == null || !java.util.Objects.equals({value}, "
+                         f"{_codec_get(f, dbcs_page, 'read')})) {{")  # fmt: skip
+            store.append(f"            {_codec_put(f, value, dbcs_page)};")
+            store.append("        }")
+        load.append(f"        r.{raw} = java.util.Arrays.copyOf(rec, {reclen});")
+        hidden = (["    @lombok.Getter(lombok.AccessLevel.NONE)", "    @lombok.Setter(lombok.AccessLevel.NONE)",
+                   "    @lombok.EqualsAndHashCode.Exclude", "    @lombok.ToString.Exclude"]
+                  if self.target.lombok else [])  # fmt: skip
         return [
+            "",
+            "    /** #4875: the record bytes this entity was read from, kept beside the typed columns: a field whose",
+            "     *  value is unchanged is written back as these bytes, so a value no column type holds (spaces in a",
+            "     *  PIC 9, a non-preferred sign) and FILLER survive the round trip, as the VSAM record keeps them. */",
+            f'    @Column(name = "{column}", length = {reclen})',
+            *hidden,
+            f"    private byte[] {raw};",
             "",
             f"    /** #3624: this record from its fixed-width VSAM form ({reclen} bytes, as REPRO unloads it), each",
             "     *  field at its COBOL offset; `text` is the record's character set (ISO-8859-1 for an ASCII",
-            "     *  transfer, IBM037 on z/OS). FILLER bytes are not kept. */",
+            f"     *  transfer, IBM037 on z/OS). The bytes themselves are kept in {raw} (#4875). */",
             f"    public static {cls} fromRecord(byte[] rec, java.nio.charset.Charset text) {{",
             *load,
             "        return r;",
             "    }",
             "",
-            "    /** #3624: the fixed-width VSAM record of this entity (FILLER as spaces). */",
+            f"    /** #3624: the fixed-width VSAM record of this entity: the bytes it was read from ({raw}), each field",
+            "     *  whose value changed since re-encoded; a new entity's FILLER as spaces. */",
             "    public byte[] toRecord(java.nio.charset.Charset text) {",
             *store,
             "        return rec;",
             "    }",
         ]
 
-    def records_source(self) -> str | None:
-        """#3624: the CobolRecords runtime the record codecs share, or None without an entity."""
-        if not self.stores:
+    def edit_source(self, needed: bool = False) -> str | None:
+        """#3827: the CobolEdit runtime (numeric-edited PICTUREs), beside CobolRecords, or None without an
+        entity -- unless `needed` (#3989 / #4039: a program to port -- its ticket formats edited fields through it)."""
+        if not self.stores and not needed:
             return None
-        from gitgalaxy.tools.cobol_to_java.java_target import zoned_sign_characters
+        return cobol_edit_source(self.target.project.package)
+
+    def records_source(self, needed: bool = False) -> str | None:
+        """#3624: the CobolRecords runtime the record codecs share, or None without an entity -- unless `needed`
+        (#3989 / #4039: a program to port -- its ticket reads numbers and fixed-width fields through it)."""
+        if not self.stores and not needed:
+            return None
+        from gitgalaxy.tools.cobol_to_java.java_target import record_charset_java, zoned_sign_characters
 
         pos, neg = zoned_sign_characters(self.target.data.code_page)
+        charset = record_charset_java(self.target.data.record_charset)
 
         def escape(s: str) -> str:
             return "".join(c if 32 <= ord(c) <= 126 and c not in '\\"' else f"\\u{ord(c):04x}" for c in s)
@@ -691,6 +1055,8 @@ class RepositoryForge:
             COBOL_RECORDS_JAVA.replace("__PACKAGE__", f"{self.package}.{ENTITY_SUBPACKAGE}")
             .replace("__POSITIVE__", escape(pos))
             .replace("__NEGATIVE__", escape(neg))
+            .replace("__RECORD_CHARSET__", charset)
+            .replace("__BIDI_LAYOUT__", self.target.data.bidi_layout)
         )
 
     def key_source(self, st: Store) -> str | None:
@@ -720,15 +1086,21 @@ class RepositoryForge:
         body: list[str] = []
         for f in st.composite:
             column = f.cobol.upper().replace("-", "_")
-            attrs = [f'name = "{column}"'] + (
+            attrs = [f'name = "{sql_name(column)}"', *_decimal_attrs(f)] + (
                 [f"length = {max(f.bytes, 1)}"] if f.jtype == "String" and f.bytes is not None else []
             )
+            if f.jtype == "String":
+                attrs = self._key_attrs(attrs, f.bytes)
             body += [f"    // {f.cobol}: {f.described}, offset {f.offset}, {f.bytes} bytes",
                      f"    @Column({', '.join(attrs)})", f"    private {f.jtype} {f.java};\n"]  # fmt: skip
+        if st.template:
+            body += [f"    // #7965 (X22): the CICS file instance, part of the key of {', '.join(st.template)}",
+                     '    @Column(name = "VSAM_INSTANCE", length = 8, nullable = false)',
+                     '    private String vsamInstance = "";\n']  # fmt: skip
         java += body
         if not t.lombok:  # a composite id needs value equality
             java += _accessors(st.key_type, _declared_fields(body))
-            names = [f.java for f in st.composite]
+            names = [f.java for f in st.composite] + (["vsamInstance"] if st.template else [])
             java += ["    @Override", "    public boolean equals(Object o) {",
                      "        if (this == o) return true;",
                      f"        if (!(o instanceof {st.key_type} other)) return false;",
@@ -740,6 +1112,65 @@ class RepositoryForge:
 
     def _id_field(self, st: Store) -> str | None:
         return st.key.java if st.key is not None else None
+
+    @staticmethod
+    def _id_class(st: Store) -> bool:
+        """#7965 (X22): a template store whose key is one field (or the String vsamKey) carries the instance beside it as
+        an @IdClass `InstanceKey`; a group key carries it inside its @EmbeddedId class; an ESDS / RRDS keeps its
+        generated Long id (already unique across instances) and the instance stays a plain column."""
+        if not st.template or st.composite:
+            return False
+        return st.key is not None or (st.raw.get("organization") or "").upper() not in ("NONINDEXED", "NUMBERED")
+
+    @staticmethod
+    def _instanced(st: Store) -> bool:
+        """The store's rows are told apart by instance in the key (an @IdClass or an @EmbeddedId carrying it)."""
+        return bool(st.template) and (bool(st.composite) or RepositoryForge._id_class(st))
+
+    def _repo_id(self, st: Store) -> str:
+        """The JpaRepository id type."""
+        return f"{st.entity}.InstanceKey" if self._id_class(st) else st.key_type
+
+    def _id_part(self, st: Store) -> tuple[str, str]:
+        """(name, Java type) of the key field an @IdClass pairs with the instance."""
+        return (st.key.java, st.key.jtype) if st.key is not None else ("vsamKey", "String")
+
+    def _instance_key_class(self, st: Store) -> list[str]:
+        """The nested @IdClass of an `_id_class` entity: the key part and the instance, with value equality."""
+        name, jt = self._id_part(st)
+        cap = name[0].upper() + name[1:]
+        out = ["", f"    /** #7965 (X22): the id of a row of {', '.join(st.template)}: its key and the CICS file instance. */",
+               "    public static class InstanceKey implements java.io.Serializable {",
+               f"        private {jt} {name};", '        private String vsamInstance = "";', "",
+               "        public InstanceKey() {", "        }", "",
+               f"        public InstanceKey({jt} {name}, String vsamInstance) {{",
+               f"            this.{name} = {name};", "            this.vsamInstance = vsamInstance;", "        }", "",
+               f"        public {jt} get{cap}() {{", f"            return {name};", "        }", "",
+               "        public String getVsamInstance() {", "            return vsamInstance;", "        }", "",
+               "        @Override", "        public boolean equals(Object o) {",
+               "            if (this == o) return true;",
+               "            if (!(o instanceof InstanceKey other)) return false;",
+               (f"            return java.util.Objects.equals({name}, other.{name}) "
+                "&& java.util.Objects.equals(vsamInstance, other.vsamInstance);"),
+               "        }", "", "        @Override", "        public int hashCode() {",
+               f"            return java.util.Objects.hash({name}, vsamInstance);", "        }", "    }"]  # fmt: skip
+        return out
+
+    @staticmethod
+    def _inst_get(st: Store, var: str) -> str:
+        """The Java expression for a row's instance: in the id of a group key, else its own column."""
+        return f"{var}.getId().getVsamInstance()" if st.composite else f"{var}.getVsamInstance()"
+
+    def _id_of(self, st: Store, key: str) -> tuple[list[str], str]:
+        """(statements, expression) of the repository id for `key` in the instance `vsamInstance` (a template store's
+        parameter): the InstanceKey, or the group key with its instance set, or the key itself."""
+        if not st.template:
+            return [], key
+        if self._id_class(st):
+            return [], f"new {st.entity}.InstanceKey({key}, vsamInstance)"
+        if st.composite:
+            return [f"        {key}.setVsamInstance(vsamInstance);"], key
+        return [], key  # an ESDS / RRDS: the generated id is unique across instances; the caller filters
 
     def repository_source(self, st: Store) -> str:
         if self.trace:
@@ -769,21 +1200,35 @@ class RepositoryForge:
                  f" * {st.raw.get('dataset') or st.raw.get('name')}: READ / WRITE / REWRITE / DELETE are JpaRepository's",
                  " * findById / save / deleteById. Used by " + "; ".join(users) + ".",
                  " */", "@Repository",
-                 f"public interface {st.repository} extends JpaRepository<{st.entity}, {st.key_type}> {{\n"]  # fmt: skip
+                 f"public interface {st.repository} extends JpaRepository<{st.entity}, {self._repo_id(st)}> {{\n"]  # fmt: skip
         key = self._id_field(st)
-        if key:
+        inst = bool(st.template)  # #7965 (X22): every finder of a template store is one instance's
+        ia, ip = ("VsamInstanceAnd", "String vsamInstance, ") if inst else ("", "")
+        if key and self._sorted_by_code_page(st):
+            by = key[0].upper() + key[1:] + "Sort"
+            if st.browse_forward:
+                java += ["    /** EXEC CICS STARTBR + READNEXT: records from a key onward, in the key's code-page order",
+                         "     *  (#3822: pass CobolRecords.sortKey(key, codePage)). */",
+                         f"    List<{st.entity}> findBy{ia}{by}GreaterThanEqualOrderBy{by}Asc({ip}String {key}Sort, Pageable page);\n"]  # fmt: skip
+            if st.browse_back:
+                java += ["    /** EXEC CICS READPREV: records from a key backward, in reverse code-page order",
+                         "     *  (#3822: pass CobolRecords.sortKey(key, codePage)). */",
+                         f"    List<{st.entity}> findBy{ia}{by}LessThanEqualOrderBy{by}Desc({ip}String {key}Sort, Pageable page);\n"]  # fmt: skip
+        elif key:
             cap = key[0].upper() + key[1:]
             if st.browse_forward:
                 java += ["    /** EXEC CICS STARTBR + READNEXT: records from a key onward, in key order. */",
-                         f"    List<{st.entity}> findBy{cap}GreaterThanEqualOrderBy{cap}Asc({st.key_type} {key}, Pageable page);\n"]  # fmt: skip
+                         f"    List<{st.entity}> findBy{ia}{cap}GreaterThanEqualOrderBy{cap}Asc({ip}{st.key_type} {key}, Pageable page);\n"]  # fmt: skip
             if st.browse_back:
                 java += ["    /** EXEC CICS READPREV: records from a key backward, in reverse key order. */",
-                         f"    List<{st.entity}> findBy{cap}LessThanEqualOrderBy{cap}Desc({st.key_type} {key}, Pageable page);\n"]  # fmt: skip
+                         f"    List<{st.entity}> findBy{ia}{cap}LessThanEqualOrderBy{cap}Desc({ip}{st.key_type} {key}, Pageable page);\n"]  # fmt: skip
         elif st.composite and (st.browse_forward or st.browse_back):
             order = "".join(f"Id{f.java[0].upper() + f.java[1:]}Asc" for f in st.composite)
+            args = "String vsamInstance, Pageable page" if inst else "Pageable page"
+            name = "findByIdVsamInstanceOrderBy" if inst else "findAllByOrderBy"
             java += ["    /** EXEC CICS STARTBR / READNEXT over a group key: every record in key order. TODO: start",
                      "     *  from a key -- a range over an @EmbeddedId is not a derived query. */",
-                     f"    List<{st.entity}> findAllByOrderBy{order}(Pageable page);\n"]  # fmt: skip
+                     f"    List<{st.entity}> {name}{order}({args});\n"]  # fmt: skip
         elif st.browse_forward or st.browse_back:
             java.append(
                 f"    // TODO: STARTBR / READNEXT / READPREV browse the key, which is not one field ({st.key_note}).\n"
@@ -804,9 +1249,16 @@ class RepositoryForge:
                 )
                 continue
             declared.add(f"findBy{cap}")
-            java += [f"    /** Alternate index {alt['aix']} (path {paths}) on {f.cobol}, "
-                     f"{'unique' if alt.get('unique') else 'non-unique'}. */",
-                     f"    {ret} findBy{cap}({f.jtype} {f.java});\n"]  # fmt: skip
+            param = "@org.springframework.data.repository.query.Param"
+            jpql = "".join(
+                ["select e from Vsam", st.entity, " e where e.", f.java, " = :value and e.vsamInstance = :vsamInstance"]
+            )
+            java += [(f"    /** Alternate index {alt['aix']} (path {paths}) on {f.cobol}, "
+                      f"{'unique' if alt.get('unique') else 'non-unique'}. */"),
+                     *([f'    @org.springframework.data.jpa.repository.Query("{jpql}")',
+                        (f'    {ret} findBy{cap}({param}("value") {f.jtype} value, '
+                         f'{param}("vsamInstance") String vsamInstance);\n')]
+                       if inst else [f"    {ret} findBy{cap}({f.jtype} {f.java});\n"])]  # fmt: skip
             if self.trace:
                 facts = [
                     {
@@ -860,43 +1312,58 @@ class RepositoryForge:
                 if alt is not None and f is not None and verbs & {"READ", "STARTBR", "READNEXT", "READPREV"}:
                     cap = f.java[0].upper() + f.java[1:]
                     ret = f"Optional<{st.entity}>" if alt.get("unique") else f"List<{st.entity}>"
-                    ops.append((f"read{name}", [f"    public {ret} read{name}({f.jtype} {f.java}) {{",
-                                                f"        return {repo_var}.findBy{cap}({f.java});", "    }\n"]))  # fmt: skip
+                    ia = "String vsamInstance, " if st.template else ""
+                    ib = ", vsamInstance" if st.template else ""
+                    ops.append((f"read{name}", [f"    public {ret} read{name}({ia}{f.jtype} {f.java}) {{",
+                                                f"        return {repo_var}.findBy{cap}({f.java}{ib});", "    }\n"]))  # fmt: skip
                 else:
                     notes.append(f"TODO: {user['name']} reads through path {user['via']}, whose key is not one field")
             else:
                 if "READ" in verbs:
-                    ops.append((f"read{name}", [f"    public Optional<{st.entity}> read{name}({kt} key) {{",
-                                                f"        return {repo_var}.findById(key);", "    }\n"]))  # fmt: skip
+                    ops.append((f"read{name}", self._read(f"read{name}", st, repo_var)))
                 if "WRITE" in verbs:
-                    ops.append((f"write{name}", self._save(f"write{name}", st, repo_var)))
+                    ops.append((f"write{name}", self._add(f"write{name}", st, repo_var, user["name"])))
                 if "REWRITE" in verbs:
                     ops.append((f"rewrite{name}", self._save(f"rewrite{name}", st, repo_var)))
                 if "DELETE" in verbs:
-                    ops.append((f"delete{name}", [f"    public void delete{name}({kt} key) {{",
-                                                  f"        {repo_var}.deleteById(key);", "    }\n"]))  # fmt: skip
+                    ops.append((f"delete{name}", self._delete(f"delete{name}", st, repo_var)))
+                sort = ""
+                bi = "String vsamInstance, " if st.template else ""  # #7965 (X22): a browse stays in one instance
+                bf = "VsamInstanceAnd" if st.template else ""
+                bc = "vsamInstance, " if st.template else ""
+                if k and self._sorted_by_code_page(st) and verbs & (_BROWSE_FORWARD | {"READPREV"}):
+                    ex["imports"].add(f"import {self.package}.{ENTITY_SUBPACKAGE}.CobolRecords;")
+                    sort = "Sort"
+                arg = f'CobolRecords.sortKey(from, "{self.target.data.code_page}")' if sort else "from"
                 if k and verbs & _BROWSE_FORWARD:
-                    cap = k[0].upper() + k[1:]
+                    cap = k[0].upper() + k[1:] + sort
                     ops.append((f"browse{name}", [
-                        f"    public List<{st.entity}> browse{name}({kt} from, int count) {{",
-                        f"        return {repo_var}.findBy{cap}GreaterThanEqualOrderBy{cap}Asc(from, "
-                        "org.springframework.data.domain.PageRequest.of(0, count));", "    }\n"]))  # fmt: skip
+                        f"    public List<{st.entity}> browse{name}({bi}{kt} from, int count) {{",
+                        (f"        return {repo_var}.findBy{bf}{cap}GreaterThanEqualOrderBy{cap}Asc({bc}{arg}, "
+                         "org.springframework.data.domain.PageRequest.of(0, count));"), "    }\n"]))  # fmt: skip
                 if k and "READPREV" in verbs:
-                    cap = k[0].upper() + k[1:]
+                    cap = k[0].upper() + k[1:] + sort
                     ops.append((f"browseBack{name}", [
-                        f"    public List<{st.entity}> browseBack{name}({kt} from, int count) {{",
-                        f"        return {repo_var}.findBy{cap}LessThanEqualOrderBy{cap}Desc(from, "
-                        "org.springframework.data.domain.PageRequest.of(0, count));", "    }\n"]))  # fmt: skip
+                        f"    public List<{st.entity}> browseBack{name}({bi}{kt} from, int count) {{",
+                        (f"        return {repo_var}.findBy{bf}{cap}LessThanEqualOrderBy{cap}Desc({bc}{arg}, "
+                         "org.springframework.data.domain.PageRequest.of(0, count));"), "    }\n"]))  # fmt: skip
         else:
             modes = set(user.get("modes", []))
             sequential = (user.get("access_mode") or "SEQUENTIAL").upper() == "SEQUENTIAL"
             if modes & {"INPUT", "I-O"}:
                 if sequential:
-                    ops.append((f"readAll{name}", [f"    public List<{st.entity}> readAll{name}() {{",
-                                                   f"        return {repo_var}.findAll();", "    }\n"]))  # fmt: skip
+                    order, why = self._file_order(st)
+                    by = ", ".join(f'"{p}"' for p in order)
+                    all_rows = f"{repo_var}.findAll(org.springframework.data.domain.Sort.by({by}))"
+                    if st.template:  # #7965 (X22): one instance's rows, in the file's order
+                        all_rows += f".stream().filter(r -> vsamInstance.equals({self._inst_get(st, 'r')})).toList()"
+                    ops.append((f"readAll{name}", [
+                        f"    // {why}",
+                        f"    public List<{st.entity}> readAll{name}({'String vsamInstance' if st.template else ''}) {{",
+                        f"        return {all_rows};",
+                        "    }\n"]))  # fmt: skip
                 else:
-                    ops.append((f"read{name}", [f"    public Optional<{st.entity}> read{name}({kt} key) {{",
-                                                f"        return {repo_var}.findById(key);", "    }\n"]))  # fmt: skip
+                    ops.append((f"read{name}", self._read(f"read{name}", st, repo_var)))
             if modes & {"OUTPUT", "EXTEND"}:
                 ops.append((f"write{name}", self._save(f"write{name}", st, repo_var)))
             if "I-O" in modes:
@@ -943,10 +1410,94 @@ class RepositoryForge:
                 )
         ex["names"] = taken
 
+    def _file_order(self, st: Store) -> tuple[list[str], str]:
+        """#3945: the entity properties a sequential READ of the file orders by, and why -- a bare findAll()
+        sends no ORDER BY, so records came back in the database's order (heap order on PostgreSQL), not the
+        file's. A KSDS reads in ascending key order: a String key under key_collation ebcdic by its sort column
+        (the key's code-page bytes, #3822), any other key by itself. An RRDS reads in relative record number
+        order (its Long id); an ESDS in entry (RBA) order, which its generated id follows as rows are added."""
+        k = st.key
+        if k is not None and self._sorted_by_code_page(st):
+            return [k.java + "Sort"], (f"Sequential READ: in key order, {k.cobol} as {self.target.data.code_page} "
+                                       "bytes (#3945, #3822).")  # fmt: skip
+        if k is not None:
+            return [k.java], f"Sequential READ: in key order ({k.cobol}, #3945)."
+        if st.composite:
+            text = any(f.jtype == "String" for f in st.composite) and self.target.culture.key_collation == "ebcdic"
+            todo = " TODO: its text parts order by the database's collation, not the code page's bytes." if text else ""
+            return (["id." + f.java for f in st.composite],
+                    f"Sequential READ: in key order ({', '.join(f.cobol for f in st.composite)}, #3945).{todo}")  # fmt: skip
+        org = (st.raw.get("organization") or "").upper()
+        if org == "NUMBERED":
+            return ["id"], "Sequential READ of an RRDS: in relative record number order (#3945)."
+        if org == "NONINDEXED":
+            return ["id"], ("Sequential READ of an ESDS: in entry (RBA) order, which the generated id follows as "
+                            "records are added (#3945).")  # fmt: skip
+        todo = (" TODO: the key is not one field, so it orders by its text, not the code page's bytes."
+                if self.target.culture.key_collation == "ebcdic" else "")  # fmt: skip
+        return ["vsamKey"], f"Sequential READ: in key order (the vsamKey, #3945).{todo}"
+
+    def _read(self, method: str, st: Store, repo_var: str) -> list[str]:
+        """READ by key: findById; a template store reads the key in its instance."""
+        if not st.template:
+            return [f"    public Optional<{st.entity}> {method}({st.key_type} key) {{",
+                    f"        return {repo_var}.findById(key);", "    }\n"]  # fmt: skip
+        pre, expr = self._id_of(st, "key")
+        tail = "" if self._instanced(st) else f".filter(r -> vsamInstance.equals({self._inst_get(st, 'r')}))"
+        return [f"    public Optional<{st.entity}> {method}(String vsamInstance, {st.key_type} key) {{", *pre,
+                f"        return {repo_var}.findById({expr}){tail};", "    }\n"]  # fmt: skip
+
+    def _delete(self, method: str, st: Store, repo_var: str) -> list[str]:
+        if not st.template:
+            return [
+                f"    public void {method}({st.key_type} key) {{",
+                f"        {repo_var}.deleteById(key);",
+                "    }\n",
+            ]
+        pre, expr = self._id_of(st, "key")
+        if self._instanced(st):
+            return [f"    public void {method}(String vsamInstance, {st.key_type} key) {{", *pre,
+                    f"        {repo_var}.deleteById({expr});", "    }\n"]  # fmt: skip
+        return [f"    public void {method}(String vsamInstance, {st.key_type} key) {{",
+                (f"        {repo_var}.findById(key).filter(r -> vsamInstance.equals({self._inst_get(st, 'r')}))"
+                 f".ifPresent({repo_var}::delete);"), "    }\n"]  # fmt: skip
+
+    @staticmethod
+    def _stamp(st: Store) -> list[str]:
+        """A template store's record is stamped with the instance the command names, before it is saved."""
+        if not st.template:
+            return []
+        return ["        record.getId().setVsamInstance(vsamInstance);" if st.composite
+                else "        record.setVsamInstance(vsamInstance);"]  # fmt: skip
+
+    @staticmethod
+    def _add(method: str, st: Store, repo_var: str, file: str) -> list[str]:
+        """A CICS WRITE: it adds a record, and a key already on file is DUPREC -- JPA's save alone would replace
+        that record. An ESDS / RRDS entity's generated id has no key to check: a plain save."""
+        ia = "String vsamInstance, " if st.template else ""
+        if st.composite:
+            key = "record.getId()"
+        elif st.key is not None:
+            key = f"record.get{st.key.java[0].upper()}{st.key.java[1:]}()"
+        elif (st.raw.get("organization") or "").upper() in ("NONINDEXED", "NUMBERED"):
+            return RepositoryForge._save(method, st, repo_var)
+        else:
+            key = "record.getVsamKey()"
+        if st.template and RepositoryForge._id_class(st):
+            key = f"new {st.entity}.InstanceKey({key}, vsamInstance)"
+        return [f"    public {st.entity} {method}({ia}{st.entity} record) {{", *RepositoryForge._stamp(st),
+                "        // CICS WRITE adds a record: DUPREC when its key is already on file",
+                f"        Optional<{st.entity}> onFile = {repo_var}.findById({key});",
+                "        if (onFile.isPresent()) {",
+                "            throw new org.springframework.dao.DuplicateKeyException(",
+                f'                "DUPREC: CICS file {file} already holds the key of this record");',
+                "        }", f"        return {repo_var}.save(record);", "    }\n"]  # fmt: skip
+
     @staticmethod
     def _save(method: str, st: Store, repo_var: str) -> list[str]:
-        return [f"    public {st.entity} {method}({st.entity} record) {{", f"        return {repo_var}.save(record);",
-                "    }\n"]  # fmt: skip
+        ia = "String vsamInstance, " if st.template else ""
+        return [f"    public {st.entity} {method}({ia}{st.entity} record) {{", *RepositoryForge._stamp(st),
+                f"        return {repo_var}.save(record);", "    }\n"]  # fmt: skip
 
     def service_extras(self, key: str) -> dict | None:
         ex = self.extras.get(key)
@@ -954,3 +1505,212 @@ class RepositoryForge:
             return None
         return {"imports": sorted(ex["imports"]), "fields": [(t, n) for n, t in ex["fields"].items()],
                 "methods": ex["methods"]}  # fmt: skip
+
+
+def cobol_edit_source(package: str) -> str:
+    """#3827: the generated CobolEdit class, in `<package>.entity.vsam`."""
+    return f"package {package}.entity.vsam;\n\n" + _COBOL_EDIT
+
+
+_COBOL_EDIT = """import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/** #3827: a number rendered through a numeric-edited PICTURE as COBOL renders it -- Z / * zero suppression,
+ *  9, the `.` and `,` insertion characters (which one is the decimal point follows DECIMAL-POINT IS COMMA),
+ *  a trailing or leading fixed - / +, CR / DB, the currency sign, B, 0 and /. #3933: floating insertion
+ *  strings (`$$$,$$9.99`, `+++9`, `---9`, `III,II9.99`) float the sign or currency string to just left of
+ *  the first significant digit. `currency` is the program's CURRENCY SIGN string ('EUR ', 'INR ', 'Rs'):
+ *  it replaces `$` or the declared PICTURE SYMBOL (any character that is no editing symbol: U, I, K, or a
+ *  one-character sign); null keeps the PICTURE's own character. Porting rules require it for edited fields. */
+public final class CobolEdit {
+    private CobolEdit() {}
+
+    /** The PICTURE's editing symbols; any other character is its currency symbol (#3933). */
+    private static final String EDITING = "9Z*.,+-CRDBV0/$";
+
+    public static String format(String pic, BigDecimal value, boolean decimalComma, String currency) {
+        pic = expand(pic);
+        if (value == null) return pic.replaceAll("[9Z*]", "0");
+        // #3933: the currency symbol -- `$`, or the declared sign / PICTURE SYMBOL -- stands for the whole
+        // currency string; it is read as `$` below
+        char symbol = '$';
+        for (int i = 0; i < pic.length(); i++) {
+            if (EDITING.indexOf(pic.charAt(i)) == -1) {
+                symbol = pic.charAt(i);
+                break;
+            }
+        }
+        String cur = currency != null ? currency : String.valueOf(symbol);
+        pic = pic.replace(symbol, '$');
+        boolean neg = value.compareTo(BigDecimal.ZERO) < 0;
+        BigDecimal abs = value.abs();
+
+        int digits = 0;
+        int scale = 0;
+        char decChar = decimalComma ? ',' : '.';
+
+        int decIdx = pic.indexOf('V');
+        if (decIdx == -1) decIdx = pic.indexOf(decChar);
+        if (decIdx == -1) decIdx = pic.length();
+
+        // #3933: a floating insertion string -- two or more of `$`, `+` or `-`, with only the insertion
+        // characters , . B 0 / between them (IBM Enterprise COBOL Language Reference, PICTURE clause,
+        // "Floating insertion editing"). Its first symbol is the sign / currency position only; each other
+        // one is a digit position.
+        char floating = 0;
+        int floatStart = -1;
+        int floatEnd = -1;
+        for (char f : new char[] {'$', '+', '-'}) {
+            int a = pic.indexOf(f);
+            if (a == -1) continue;
+            int b = a;
+            int n = 1;
+            for (int i = a + 1; i < pic.length(); i++) {
+                char c = pic.charAt(i);
+                if (c == f) {
+                    b = i;
+                    n++;
+                } else if (",.B0/".indexOf(c) == -1) {
+                    break;
+                }
+            }
+            if (n >= 2) {
+                floating = f;
+                floatStart = a;
+                floatEnd = b;
+                break;
+            }
+        }
+
+        boolean allFloating = floating != 0;
+        for (int i = 0; i < pic.length(); i++) {
+            char c = pic.charAt(i);
+            boolean floatDigit = floating != 0 && c == floating && i > floatStart && i <= floatEnd;
+            if (c == '9' || c == 'Z' || c == '*' || floatDigit) {
+                digits++;
+                if (i > decIdx) scale++;
+                if (!floatDigit) allFloating = false;
+            }
+        }
+
+        String raw = abs.setScale(scale, RoundingMode.HALF_UP).toPlainString().replace(".", "");
+        while (raw.length() < digits) raw = "0" + raw;
+        if (raw.length() > digits) raw = raw.substring(raw.length() - digits);
+
+        // one output string per PICTURE position: a floating symbol is placed after the positions it passes
+        String[] cells = new String[pic.length()];
+        String floatText = floating == '$' ? cur : floating == '+' ? (neg ? "-" : "+") : (neg ? "-" : " ");
+        boolean floatSuppression = floating != 0;
+        int floatAt = -1;  // the last position blanked in the floating string: where the symbol goes
+        int rawIdx = 0;
+        boolean zeroSuppression = true;
+
+        for (int i = 0; i < pic.length(); i++) {
+            char c = pic.charAt(i);
+            if (floatSuppression && i > floatEnd) {
+                // every digit of the floating string was a leading zero: the symbol takes its last position
+                cells[floatAt] = floatText;
+                floatSuppression = false;
+            }
+            if (floating != 0 && i >= floatStart && i <= floatEnd) {
+                if (i == floatStart) {
+                    cells[i] = " ";
+                    floatAt = i;
+                } else if (c == floating) {
+                    char d = raw.charAt(rawIdx++);
+                    if (floatSuppression && d == '0' && i < decIdx) {
+                        cells[i] = " ";
+                        floatAt = i;
+                    } else {
+                        if (floatSuppression) cells[floatAt] = floatText;
+                        floatSuppression = false;
+                        zeroSuppression = false;
+                        cells[i] = String.valueOf(d);
+                    }
+                } else if (c == decChar && i == decIdx) {
+                    // the decimal point ends the suppression: the symbol goes just left of it (`$.05`)
+                    if (floatSuppression) cells[floatAt] = floatText;
+                    floatSuppression = false;
+                    zeroSuppression = false;
+                    cells[i] = String.valueOf(c);
+                } else if (floatSuppression) {
+                    // an insertion character before the first significant digit is blanked, and floated over
+                    cells[i] = " ";
+                    floatAt = i;
+                } else {
+                    cells[i] = c == 'B' ? " " : String.valueOf(c);
+                }
+                continue;
+            }
+            if (c == '9' || c == 'Z' || c == '*') {
+                char d = raw.charAt(rawIdx++);
+                if (c == 'Z') {
+                    if (d == '0' && zeroSuppression) cells[i] = " ";
+                    else { cells[i] = String.valueOf(d); zeroSuppression = false; }
+                } else if (c == '*') {
+                    if (d == '0' && zeroSuppression) cells[i] = "*";
+                    else { cells[i] = String.valueOf(d); zeroSuppression = false; }
+                } else {
+                    cells[i] = String.valueOf(d);
+                    zeroSuppression = false;
+                }
+            } else if (c == '.' || c == ',') {
+                if (zeroSuppression && (pic.indexOf('Z') != -1 || pic.indexOf('*') != -1)) {
+                    if (c == decChar) {
+                        cells[i] = String.valueOf(c);
+                        zeroSuppression = false; // Decimal point cancels zero suppression
+                    } else {
+                        cells[i] = pic.indexOf('*') != -1 ? "*" : " ";
+                    }
+                } else {
+                    cells[i] = String.valueOf(c);
+                }
+            } else if (c == '-') {
+                cells[i] = neg ? "-" : " ";
+            } else if (c == '+') {
+                cells[i] = neg ? "-" : "+";
+            } else if (c == 'C' && i + 1 < pic.length() && pic.charAt(i + 1) == 'R') {
+                cells[i] = neg ? "CR" : "  ";
+                cells[++i] = "";
+            } else if (c == 'D' && i + 1 < pic.length() && pic.charAt(i + 1) == 'B') {
+                cells[i] = neg ? "DB" : "  ";
+                cells[++i] = "";
+            } else if (c == '$') {
+                cells[i] = cur;
+            } else if (c == 'B') {
+                cells[i] = " ";
+            } else if (c == '0' || c == '/') {
+                if (zeroSuppression) cells[i] = pic.indexOf('*') != -1 ? "*" : " ";
+                else cells[i] = String.valueOf(c);
+            } else if (c == 'V') {
+                cells[i] = ""; // Implicit, do nothing
+            } else {
+                cells[i] = String.valueOf(c);
+            }
+        }
+        if (floatSuppression) cells[floatAt] = floatText;
+        String out = String.join("", cells);
+        // IBM: when every digit position is in the floating string, a zero value edits to all spaces
+        if (allFloating && raw.chars().allMatch(ch -> ch == '0')) return " ".repeat(out.length());
+        return out;
+    }
+
+    /** `Z(3)9(2)` -> `ZZZ99`, upper case, without S and P (a sign and scaling have no display position). */
+    private static String expand(String pic) {
+        StringBuilder ex = new StringBuilder();
+        for (int i = 0; i < pic.length(); i++) {
+            char c = Character.toUpperCase(pic.charAt(i));
+            if (c == '(' && ex.length() > 0) {
+                int j = pic.indexOf(')', i);
+                int n = Integer.parseInt(pic.substring(i + 1, j).trim());
+                char r = ex.charAt(ex.length() - 1);
+                for (int k = 1; k < n; k++) ex.append(r);
+                i = j;
+            } else if (c != 'S' && c != 'P') {
+                ex.append(c);
+            }
+        }
+        return ex.toString();
+    }
+}
+"""

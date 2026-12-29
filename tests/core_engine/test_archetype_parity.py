@@ -30,13 +30,15 @@ from gitgalaxy.standards import analysis_lens
 # reinterpreting every classification (#3125, mechanism e). Never update these
 # blindly to make the test pass.
 EXPECTED_CONTRACT_SHA = {
-    "file": "92c0b8a801d69bb0",
-    # repo contract changed by the v2.9.0-corpus refreeze: the repo brain's
-    # per-repo composition features (c_<file-archetype>) follow the file
-    # composition archetypes, which were retrained on the 739-repo v2.9.0 scan.
-    # Engine review: parity scan classifies functions/files/composition/repo
-    # with no dimension mismatch and no Unclassified flood.
-    "repo": "7f4885b42206d553",
+    # Both contracts changed by the v2.13.0-corpus named-tower refreeze (#4111):
+    # retrained on the 766-repo v2.13.0-cf75554968ac scan. The file brain's
+    # inputs are the 14 named function archetypes (adds "Test Methods" and
+    # "Branch-Dense Kernels"; cluster 11 renamed "Annotated / Decorated
+    # Methods"), and the repo brain's c_<file-archetype> features follow the 15
+    # retrained file composition archetypes. Engine review: check_archetype_tower
+    # chains every level; parity scan has no dimension mismatch.
+    "file": "e7dcd51b8c70252b",
+    "repo": "a2fda3572185679a",
 }
 
 REQUIRED_PROVENANCE_KEYS = {
@@ -124,16 +126,17 @@ def _synthetic_code_file():
 
 
 def test_unknown_aux_feature_degrades_not_crashes(monkeypatch, caplog):
-    """A brain declaring an aux feature the engine can't compute must degrade to
-    unclassified with a named warning -- never a KeyError crash mid-scan, never a
-    silent 0.0 column."""
+    """A brain declaring an aux feature the engine can't compute must be withheld
+    with a named warning -- never a KeyError crash mid-scan, never a silent 0.0
+    column. Since #4100 the level is structurally INVALID, so its label is the
+    explicit WITHHELD_LABEL rather than a bare None."""
     b = json.loads(json.dumps(analysis_lens.FILE_ARCHETYPE_BRAIN))  # deep copy
     b["aux_features"] = list(b["aux_features"]) + ["nonexistent_feature_xyz"]
     monkeypatch.setattr(analysis_lens, "FILE_ARCHETYPE_BRAIN", b)
     ac._logged_parity_warnings.clear()
     with caplog.at_level(logging.WARNING):
         result = ac.classify_file(_synthetic_code_file())
-    assert result == (None, None)
+    assert result == (ap.WITHHELD_LABEL, 0.0)
     assert any("cannot compute" in r.getMessage() for r in caplog.records), (
         "expected a named parity warning naming the uncomputable feature"
     )
@@ -170,3 +173,27 @@ def test_drift_ignores_small_sample():
     for _ in range(5):  # below _DRIFT_MIN_SAMPLES
         ac._record_drift(drift, "x", 99.0, ref)
     assert ac.quantile_drift_diagnostics(drift) == []
+
+
+def test_file_inference_model_vectors_agree_and_dna_resolves():
+    """GENERAL_FILE_INFERENCE_MODEL: every vector is as wide as FEATURE_NAMES, and every density has a source (#4111)."""
+    m = analysis_lens.GENERAL_FILE_INFERENCE_MODEL
+    n = len(m["FEATURE_NAMES"])
+    for key in ("FEATURE_WEIGHTS", "SCALER_MEDIANS", "SCALER_IQRS"):
+        assert len(m[key]) == n, key
+    for name, centroid in m["ARCHETYPES_K18"].items():
+        assert len(centroid) == n, name
+    for name in m["FEATURE_NAMES"]:
+        if name.startswith("log_density_"):
+            assert name in m["DNA_SOURCES"], name
+    for source in m["DNA_SOURCES"].values():
+        assert source in analysis_lens.RECORDING_SCHEMAS["SIGNAL_SCHEMA"], source
+
+
+def test_feature_flags_signal_is_retired():
+    """feature_flags had no detector anywhere; it is gone from the schema, the debt family and the file model (#4111)."""
+    m = analysis_lens.GENERAL_FILE_INFERENCE_MODEL
+    assert "feature_flags" not in analysis_lens.RECORDING_SCHEMAS["SIGNAL_SCHEMA"]
+    assert "feature_flags" not in analysis_lens.SURFACE_FAMILIES["debt"]
+    assert "log_density_arch_feature_flags" not in m["FEATURE_NAMES"]
+    assert "feature_flags" not in m["DNA_SOURCES"].values()

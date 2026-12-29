@@ -8,7 +8,8 @@ decision: which commands draw a row, which operand is the name, how a data-name
 resolves (VALUE, then a single MOVEd literal), and that every scan is bounded.
 """
 
-import time
+import pytest
+from _timing import assert_scales_linearly
 
 from gitgalaxy.core.cics_resources import extract_cics_resources
 from gitgalaxy.core.mainframe_boundary import extract_boundary
@@ -248,6 +249,57 @@ def test_delete_container_is_a_container_and_move_container_is_move():
     assert (move["access"], move["attributes"]) == ("move", "AS('B') TOCHANNEL('D')")
 
 
+def test_sixty_four_bit_container_verbs_are_container_rows():
+    # #5005 (X17): GET64 / PUT64 CONTAINER read and write a container exactly as GET / PUT do.
+    src = (
+        "       01 WS-CONT PIC X(16) VALUE 'CIPA'.\n"
+        "           EXEC CICS PUT64 CONTAINER(WS-CONT) CHANNEL('CH1') FROM(WS-OUT) END-EXEC\n"
+        "           EXEC CICS GET64 CONTAINER('CIPB') CHANNEL('CH1')\n"
+        "                INTO(WS-IN) FLENGTH(WS-LEN) END-EXEC\n"
+        "           EXEC CICS GET64 CONTAINER('CIPC') NODATA FLENGTH(WS-LEN) END-EXEC\n"
+    )
+    put, get, nodata = _ops(src)
+    assert (put["verb"], put["kind"], put["access"], put["name"], put["resolution"]) == (
+        "PUT64", "CONTAINER", "write", "CIPA", "value")  # fmt: skip
+    assert (put["qualifier"], put["record"]) == ("CH1", "WS-OUT")
+    assert (get["verb"], get["kind"], get["access"], get["name"]) == ("GET64", "CONTAINER", "read", "CIPB")
+    assert (get["qualifier"], get["record"]) == ("CH1", "WS-IN")
+    assert (nodata["access"], nodata["name"], nodata["qualifier"]) == ("read", "CIPC", None)
+    # PL/I terminator, and a 64-bit verb without CONTAINER is no row
+    (pli,) = _ops("EXEC CICS PUT64 CONTAINER('X') FROM(BUF);", "pli")
+    assert (pli["access"], pli["name"]) == ("write", "X")
+    assert _ops("           EXEC CICS GET64 INTO(WS-IN) END-EXEC\n") == []
+
+
+def test_delete_and_query_channel_are_channel_rows():
+    # #5005 (X44): a channel deleted or counted with no container named is still a CHANNEL row.
+    src = (
+        "           EXEC CICS DELETE CHANNEL('CH1') RESP(WS-R) END-EXEC\n"
+        "           EXEC CICS QUERY CHANNEL(WS-CH) CONTAINERCNT(WS-N) END-EXEC\n"
+        "           EXEC CICS DELETE CONTAINER('C') CHANNEL('CH1') END-EXEC\n"
+        "           EXEC CICS DELETE FILE('F') END-EXEC\n"
+        "           EXEC CICS DELETE END-EXEC\n"
+        "           EXEC CICS QUERY SECURITY END-EXEC\n"
+    )
+    delete, query, cont, file_ = _ops(src)
+    assert (delete["verb"], delete["kind"], delete["access"], delete["name"]) == ("DELETE", "CHANNEL", "delete", "CH1")
+    assert (query["verb"], query["kind"], query["access"], query["operand"]) == ("QUERY", "CHANNEL", "query", "WS-CH")
+    assert (cont["kind"], cont["access"]) == ("CONTAINER", "delete")
+    assert file_["kind"] == "FILE"
+    (pli,) = _ops("EXEC CICS DELETE CHANNEL('X');", "pli")
+    assert (pli["kind"], pli["name"]) == ("CHANNEL", "X")
+
+
+def test_query_channel_draws_one_row_whatever_else_it_names():
+    # #5005 (X44): CONTAINERCNT is an output data area, not a resource; PL/I ends the command at the semicolon.
+    row = _one("           EXEC CICS QUERY CHANNEL('CH1') CONTAINERCNT(WS-N) RESP(WS-R) RESP2(WS-R2) END-EXEC\n")
+    assert (row["verb"], row["kind"], row["access"], row["name"]) == ("QUERY", "CHANNEL", "query", "CH1")
+    pli = _one("EXEC CICS QUERY CHANNEL(CHN) CONTAINERCNT(N) NOHANDLE;", "pli")
+    assert (pli["kind"], pli["access"], pli["operand"]) == ("CHANNEL", "query", "CHN")
+    assert "CHANNEL" not in [o["kind"] for o in _ops("           EXEC CICS QUERY COUNTER(WS-C) END-EXEC\n")]
+    assert _ops("           EXEC CICS QUERY SECURITY RESCLASS('FILE') END-EXEC\n") == []
+
+
 def test_a_channel_passed_on_link_and_run_names_its_receiver():
     src = (
         "           EXEC CICS LINK PROGRAM('CRDTAGY1') CHANNEL('CIPCREDCHANN') END-EXEC\n"
@@ -325,18 +377,30 @@ def test_pli_commands_end_at_semicolon_and_resolve_through_init():
 
 
 def test_an_unterminated_exec_is_capped_and_linear():
-    src = "           EXEC CICS READ FILE('F') " + "(" * 20000 + " 'x" * 20000
-    start = time.perf_counter()
-    extract_cics_resources(src)
-    extract_boundary("cobol", "           EXEC CICS\n" * 5000)
-    assert time.perf_counter() - start < 2.0
+    def run(n: int) -> None:
+        src = "           EXEC CICS READ FILE('F') " + "(" * n + " 'x" * n
+        extract_cics_resources(src)
+        extract_boundary("cobol", "           EXEC CICS\n" * (n // 4))
+
+    # CPU-time ratio, not a wall-clock bound (#4477): 4x the input must cost ~4x, not ~16x
+    # repeats=3: five repeats of the 60k input cost 15.6 s on a CI runner, over the per-test limit (#5406)
+    assert_scales_linearly(run, 10_000, 40_000, repeats=3, what="unterminated EXEC")
+
+
+def _move_statements(statements: int) -> str:
+    return "           MOVE 'X' TO " * statements + "\n           EXEC CICS READ FILE(A) END-EXEC\n"
 
 
 def test_many_move_statements_stay_linear():
-    src = "           MOVE 'X' TO " * 20000
-    start = time.perf_counter()
-    extract_boundary("cobol", src + "\n           EXEC CICS READ FILE(A) END-EXEC\n")
-    assert time.perf_counter() - start < 2.0
+    """Linearity as a CPU-time ratio, not an absolute wall-clock bound (#4477: `< 2.0` s failed on every shared
+    runner, whatever the code did). 4x the statements must cost about 4x (linear), nowhere near 16x (quadratic)."""
+    assert_scales_linearly(
+        lambda n: extract_boundary("cobol", _move_statements(n)),
+        10_000,
+        40_000,
+        repeats=3,
+        what="MOVE statements",
+    )
 
 
 # ---- WEB / SERVICE / TRANSFORM (#3512) ----------------------------------------
@@ -518,3 +582,17 @@ def test_a_subscripted_or_qualified_move_is_not_a_chain():
         "           EXEC CICS READ FILE(WS-F) INTO(R) END-EXEC.\n"
     )
     assert (ops[0]["name"], ops[0]["resolution"]) == (None, "unresolved")
+
+
+@pytest.mark.parametrize("flag", ["RBA", "RRN", "XRBA"])
+@pytest.mark.parametrize(
+    "verb,extra", [("READ", "INTO(R)"), ("WRITE", "FROM(R)"), ("REWRITE", "FROM(R)"), ("DELETE", ""),
+                   ("STARTBR", ""), ("READNEXT", "INTO(R)"), ("READPREV", "INTO(R)"), ("RESETBR", "")],
+)  # fmt: skip
+def test_file_verbs_keep_the_ridfld_operand_and_its_rba_rrn_xrba_flag(verb, extra, flag):
+    # #7065: RIDFLD names the key, the flag says how it addresses the record (byte offset, record number)
+    op = _one(
+        f"           EXEC CICS {verb} FILE('SLOTS') {extra}\n                RIDFLD(WS-KEY) {flag}\n           END-EXEC.\n"
+    )
+    assert op["kind"] == "FILE"
+    assert op["attributes"].split() == ["RIDFLD(WS-KEY)", flag]

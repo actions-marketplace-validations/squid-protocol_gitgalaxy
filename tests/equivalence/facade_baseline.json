@@ -1,0 +1,5 @@
+{
+ "format": "equivalence-facade-baseline/1",
+ "about": "#4449: the java-facade scenarios (each CICS scenario entered through the program's deployed entry point) that fail on committed equivalence ports, each case with the issue that owns the defect. tests/cobol_mainframe/test_evidence.py checks it against the evidence records.",
+ "cases": {}
+}

@@ -1,3 +1,6 @@
+---
+description: "A mapping system converts a file's dependency in-degree into shader animation parameters."
+---
 # Node Emissive Intensity & Pulse Rate Mapping
 
 > **File Reference:** [`gitgalaxy/recorders/gpu_recorder.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/recorders/gpu_recorder.py)

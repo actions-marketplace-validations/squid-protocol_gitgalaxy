@@ -77,6 +77,28 @@
 # error_handlers and unchecked_responses place them in their owning paragraph.
 # tdq_trigger_starts joins a WRITEQ TD to a CSD TDQUEUE with TRIGGERLEVEL and
 # TRANSID -- the transaction CICS starts when the queue fills.
+# Since #3820, the SPECIAL-NAMES clauses that change what a PIC is worth
+# (special_names_data, per EngineFile.special_names): each CURRENCY [SIGN] string
+# with the PICTURE SYMBOL that stands for it, and DECIMAL-POINT IS COMMA. Every
+# COBOL item whose PIC uses a declared currency symbol carries the string
+# (EngineDataItem.currency) -- from its own program, else from the one string the
+# estate declares for that symbol -- and record_layout sizes a multi-character
+# currency string by its length.
+# Since #3828, the CBL / PROCESS compiler options (compiler_options_data, per
+# EngineFile.compiler_options; EngineFile.compiler_option(name) is the effective
+# value, the last card winning): INTDATE, TRUNC, ARITH, NUMPROC ... change what a
+# program computes, so the Java conversion's port tickets carry them.
+# Since #11519, scarcity bounds (scarcity_bound_data, per EngineFile.scarcity_bounds):
+# the numeric or symbolic bounds attached to pools, queues, timeouts, retries,
+# iteration caps and intervals (Go, Java, Python, JavaScript/TypeScript).
+# Since #11521, language-neutral temporal verbs (temporal_verb_data, per
+# EngineFile.temporal_verbs): the seven canonical verbs (defer, await_event,
+# serialise, spawn_detached, collect, cancel, step_guard) mapped losslessly
+# from CICS/JCL rows and extracted from Go, Python, Java, JS/TS, C/C++, C#,
+# Rust, and AGC assembly.
+# Since #11520, guest-or-host dispatch role evidence sites (dispatch_role_data,
+# per EngineFile.dispatch_role_sites): per-file host, delegated, and guest
+# dispatch-loop evidence sites for the time-management axis (#11518).
 # Since #3455, file definitions: each FILE-CONTROL SELECT's organisation,
 # access mode and keys (file_control_data, per EngineFile.file_control) and each
 # IDCAMS DEFINE CLUSTER / AIX / PATH in JCL (vsam_define_data, per
@@ -118,6 +140,8 @@
 # EngineFile.web_services): GalaxyIR.api_surface joins each service's program
 # and request / response copybooks, with the CSD's URIMAP / PIPELINE /
 # WEBSERVICE / TCPIPSERVICE definitions.
+# Since #4457, section-level COPY ... REPLACING statements (copy_statement_data,
+# per EngineFile.copy_statements) that close the record entry above them.
 # Since #3494, the CSD's REMOTESYSTEM definitions and call sites' SYSID
 # (call_site_data.sysid): GalaxyIR.remote_programs / remote_calls (DPL, remote
 # START) / remote_resources (function-shipped FILE / TD / TS queues).
@@ -140,6 +164,8 @@
 # to dead-code masking. See docs/refraction_engine_differential.md for the
 # measured deltas.
 # ==============================================================================
+import bisect
+import dataclasses
 import fnmatch
 import json
 import os
@@ -147,11 +173,30 @@ import re
 import sqlite3
 import subprocess
 import sys
+import unicodedata
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Any
 
-from gitgalaxy.core.jcl_runners import systsin_programs
+from gitgalaxy.core.cobol_preprocessor import replace_text as _replace_text  # #5648: shared with det/
+from gitgalaxy.core.compiler_options import effective as effective_options
+from gitgalaxy.core.copy_libraries import copy_member_stem
+from gitgalaxy.core.invocation_resolver import SQL_ROUTINE_LANGUAGES
+from gitgalaxy.core.jcl_proc import JclProcRefused, _jcllib_order
+from gitgalaxy.core.jcl_proc import _substitute as _jcl_symbols
+from gitgalaxy.core.jcl_runners import _IMS_RUNNERS, _TSO_RUNNERS, systsin_programs
+from gitgalaxy.core.job_flow import ASSEMBLER_PROCS, ASSEMBLER_PROGRAMS, _statements
+from gitgalaxy.core.source_text import read_source
+from gitgalaxy.core.unicode_paths import nfc
+from gitgalaxy.standards.vendor_catalog import (
+    VENDOR_PRODUCT_META,
+    lookup_vendor,
+    system_copybook_regex,
+    system_program_regex,
+    verb_to_context,
+)
 from gitgalaxy.tools.cobol_to_cobol import pli_mapping
 
 # Subsystem hit columns carried per file. They are rule-hit counts, not block
@@ -180,6 +225,9 @@ class EngineUnit:
     start_line: int
     loc: int
     usage_status: int
+    # #4404: the owning program of a unit in a multi-program source (_attribute_programs); None
+    # in a one-program source.
+    program: str | None = None
 
 
 @dataclass
@@ -196,21 +244,21 @@ class EngineCall:
 
     verb: str
     form: str
-    operand: Optional[str]
-    target: Optional[str]
-    resolves_to: Optional[str]
+    operand: str | None
+    target: str | None
+    resolves_to: str | None
     line: int
     # #3355: the COMMAREA contract operands of a CICS LINK/XCTL/RETURN TRANSID
     # site, as written (upper-cased, whitespace-collapsed): the record passed and
     # the LENGTH/DATALENGTH expressions. None when the site states none, and on a
     # DB written before the columns existed.
-    commarea: Optional[str] = None
-    commarea_length: Optional[str] = None
-    commarea_datalength: Optional[str] = None
+    commarea: str | None = None
+    commarea_length: str | None = None
+    commarea_datalength: str | None = None
     # #3454: a batch CALL's USING list, comma-joined by position (call_using.py).
-    using_args: Optional[str] = None
+    using_args: str | None = None
     # #3494: a CICS LINK / START's SYSID(...) as written (the region it ships to).
-    sysid: Optional[str] = None
+    sysid: str | None = None
 
     @property
     def using(self) -> list:
@@ -224,8 +272,8 @@ class EngineEntryPoint:
     DIVISION or an `ENTRY 'X'`, with its USING `params` (comma-joined, or None)."""
 
     kind: str
-    entry_name: Optional[str]
-    params: Optional[str]
+    entry_name: str | None
+    params: str | None
     line: int
 
     @property
@@ -243,21 +291,21 @@ class EngineDataset:
     dataset lineage -- see `GalaxyIR.dataset_lineage`.
     """
 
-    step_name: Optional[str]
-    internal_name: Optional[str]
-    assign_name: Optional[str]
+    step_name: str | None
+    internal_name: str | None
+    assign_name: str | None
     dd_name: str
     modes: list
-    dsn: Optional[str]
+    dsn: str | None
     line: int
     # #3345: the JCL DSN with its symbols resolved (None unless every one did) and
     # how -- literal / resolved / proc_default / ambiguous / unresolved. Both None
     # on a COBOL row and on a DB written before the columns existed.
-    dsn_resolved: Optional[str] = None
-    dsn_resolution: Optional[str] = None
+    dsn_resolved: str | None = None
+    dsn_resolution: str | None = None
     # #3348: a COBOL row's OPEN sites, [(mode, line)] in line order; None on a JCL row
     # and on a DB written before the column existed (the refractor then keeps the forge).
-    open_sites: Optional[list] = None
+    open_sites: list | None = None
 
     @property
     def is_binding(self) -> bool:
@@ -265,7 +313,7 @@ class EngineDataset:
         return self.dsn is not None
 
     @property
-    def dataset_name(self) -> Optional[str]:
+    def dataset_name(self) -> str | None:
         """The dataset this binding names, for joining bindings ACROSS jobs (#3345).
 
         The resolved DSN when this file determined it (`literal`/`resolved`), the
@@ -303,26 +351,49 @@ class EngineDataItem:
     """
 
     ordinal: int
-    parent_ordinal: Optional[int]
+    parent_ordinal: int | None
     level: int
     name: str
-    section: Optional[str]
-    fd_name: Optional[str]
-    pic: Optional[str]
-    usage: Optional[str]
-    occurs_min: Optional[int]
-    occurs_max: Optional[int]
-    occurs_depending_on: Optional[str]
-    redefines: Optional[str]
-    value: Optional[str]
+    section: str | None
+    fd_name: str | None
+    pic: str | None
+    usage: str | None
+    occurs_min: int | None
+    occurs_max: int | None
+    occurs_depending_on: str | None
+    redefines: str | None
+    value: str | None
     line: int
     children: list = field(default_factory=list)  # EngineDataItem
-    attributes: Optional[str] = None  # #3250: PL/I attribute text; None for COBOL
+    attributes: str | None = None  # #3250: PL/I attribute text; None for COBOL
     # #3355: the COPY member(s) that expand right after this entry, comma-separated
     # (`01 DFHCOMMAREA.` + `COPY INQCUST.` -> 'INQCUST'); None when no COPY follows.
-    copy_members: Optional[str] = None
-    # #3694: the item codes SIGN ... SEPARATE, so a DISPLAY sign takes a byte of its own.
+    copy_members: str | None = None
+    # #4265: the library-name each `copy_members` COPY names (`COPY DATEWS IN SHRCPY`), comma-separated in
+    # the same order, "" for an unqualified COPY; None when none names one (record_data.copy_libraries).
+    copy_libraries: str | None = None
+    # #4265: each `copy_members` COPY's REPLACING operands (record_data.copy_replacing, JSON): None, or a
+    # list parallel to the members of None / [[from, to(, LEADING|TRAILING)], ...].
+    copy_replacing: str | None = None
+    # #3694: the item codes SIGN ... SEPARATE, so a DISPLAY sign takes a byte of its own --
+    # before the digits when `sign_leading` (SIGN LEADING SEPARATE), else after them.
     sign_separate: bool = False
+    sign_leading: bool = False
+    # #4266: SYNCHRONIZED ('SYNC' / 'SYNC LEFT' / 'SYNC RIGHT'; None without it) -- a binary, floating or
+    # pointer item then starts on its boundary, after slack bytes (_sync_boundary); JUSTIFIED and BLANK
+    # WHEN ZERO as coded; a 66 entry's RENAMES operands (`A` / `A THRU B`, qualifiers as `X OF Y`).
+    sync: str | None = None
+    justified: bool = False
+    blank_when_zero: bool = False
+    renames: str | None = None
+    # #3820: {symbol: currency string} for each declared currency symbol the PIC
+    # uses; a string of None means the estate declares that symbol with different
+    # strings, so its width is unknown. Empty when the PIC uses none.
+    currency: dict = field(default_factory=dict)
+    # #4245: the PROGRAM-ID whose DATA DIVISION declares the item, in a source holding several
+    # programs (nested, or batch-compiled siblings); None in a one-program source or a copybook.
+    # Derived from `line` and the programs' PROCEDURE DIVISION lines (_attribute_programs).
+    program: str | None = None
 
     @property
     def is_group(self) -> bool:
@@ -338,7 +409,7 @@ class EngineDataItem:
         return bool(self.children) or not (self.pic or self.usage)
 
     @property
-    def occurs(self) -> Optional[int]:
+    def occurs(self) -> int | None:
         """The (max) table size, or None when the item is not a table."""
         return self.occurs_max
 
@@ -347,8 +418,8 @@ class EngineDataItem:
 class EngineTransaction:
     """One CICS transaction definition (#3211-followup).
 
-    A `DEFINE TRANSACTION(TTTT) ... PROGRAM(PPPP)` in a CSD deck (or a PROGRAM
-    autoinstall `TRANSID(...)` pairing). `transid` is the 4-char id a user
+    A `DEFINE TRANSACTION(TTTT) ... PROGRAM(PPPP)` in a CSD deck (a PROGRAM's
+    `TRANSID(...)` attribute is the remote-DPL mirror, not a route, #4503). `transid` is the 4-char id a user
     submits; `program` is the PROGRAM-ID it routes to as written; `resolves_to`
     is the repository file declaring that PROGRAM-ID, or None for a program this
     repository does not contain (a system transaction or an external module).
@@ -357,10 +428,10 @@ class EngineTransaction:
     """
 
     transid: str
-    program: Optional[str]
-    group: Optional[str]
-    profile: Optional[str]
-    resolves_to: Optional[str]
+    program: str | None
+    group: str | None
+    profile: str | None
+    resolves_to: str | None
     line: int
 
 
@@ -378,10 +449,10 @@ class EngineSqlColumn:
     colno: int
     name: str
     sql_type: str
-    length: Optional[int]
-    scale: Optional[int]
+    length: int | None
+    scale: int | None
     nullable: bool
-    attributes: Optional[str]
+    attributes: str | None
     line: int
 
 
@@ -408,14 +479,14 @@ class EngineSqlStatement:
 
     ordinal: int
     verb: str
-    table: Optional[str]
-    access: Optional[str]
-    cursor: Optional[str]
+    table: str | None
+    access: str | None
+    cursor: str | None
     host_variables: list
     line: int
     # #3618: the statement text (comments stripped, whitespace collapsed, literals
     # kept); None on a DB written before the column existed.
-    statement: Optional[str] = None
+    statement: str | None = None
 
 
 @dataclass
@@ -434,17 +505,17 @@ class EngineScreenField:
 
     kind: str
     ordinal: int
-    parent_ordinal: Optional[int]
-    name: Optional[str]
-    pos_line: Optional[int]
-    pos_column: Optional[int]
-    length: Optional[int]
-    attrb: Optional[str]
-    picin: Optional[str]
-    picout: Optional[str]
-    initial: Optional[str]
-    occurs: Optional[int]
-    attributes: Optional[str]
+    parent_ordinal: int | None
+    name: str | None
+    pos_line: int | None
+    pos_column: int | None
+    length: int | None
+    attrb: str | None
+    picin: str | None
+    picout: str | None
+    initial: str | None
+    occurs: int | None
+    attributes: str | None
     line: int
 
     @property
@@ -469,19 +540,23 @@ class EngineCsdResource:
 
     resource_type: str
     name: str
-    group: Optional[str]
-    dsname: Optional[str]
-    ddname: Optional[str]
-    record_format: Optional[str]
-    key_length: Optional[int]
-    record_size: Optional[int]
-    queue_type: Optional[str]
-    plan: Optional[str]
-    db2_entry: Optional[str]
-    transid: Optional[str]
-    program: Optional[str]
-    attributes: Optional[str]
+    group: str | None
+    dsname: str | None
+    ddname: str | None
+    record_format: str | None
+    key_length: int | None
+    record_size: int | None
+    queue_type: str | None
+    plan: str | None
+    db2_entry: str | None
+    transid: str | None
+    program: str | None
+    attributes: str | None
     line: int
+    # #5120: where the definition came from -- "CSD" (a deck) or "MACRO" (an assembled
+    # DFHFCT / DFHPCT / DFHPPT / DFHDCT / DFHTST table, `macro_table` naming it).
+    source: str = "CSD"
+    macro_table: str | None = None
 
 
 @dataclass
@@ -504,16 +579,17 @@ class EngineCicsResource:
     verb: str
     kind: str
     access: str
-    operand: Optional[str]
-    name: Optional[str]
-    resolution: Optional[str]
-    candidates: Optional[str]
-    qualifier_operand: Optional[str]
-    qualifier: Optional[str]
-    record_clause: Optional[str]
-    record: Optional[str]
-    attributes: Optional[str]
+    operand: str | None
+    name: str | None
+    resolution: str | None
+    candidates: str | None
+    qualifier_operand: str | None
+    qualifier: str | None
+    record_clause: str | None
+    record: str | None
+    attributes: str | None
     line: int
+    record_cell: str | None = None  # #5119: the BLL cell of a SET(cell) command; `record` is the record it addresses
 
     @property
     def names(self) -> set:
@@ -523,7 +599,7 @@ class EngineCicsResource:
         return {c.upper() for c in (self.candidates or "").split(",") if c}
 
     @property
-    def mapset(self) -> Optional[str]:
+    def mapset(self) -> str | None:
         """A MAP's mapset: MAPSET as resolved, or -- when the command writes no
         MAPSET -- the map name itself, which is the CICS default."""
         if self.kind != "MAP":
@@ -546,19 +622,20 @@ class EngineCicsTask:
     """
 
     verb: str
-    target_kind: Optional[str]
-    operand: Optional[str]
-    name: Optional[str]
-    resolution: Optional[str]
-    candidates: Optional[str]
-    channel_operand: Optional[str]
-    channel: Optional[str]
-    token: Optional[str]
-    record_clause: Optional[str]
-    record: Optional[str]
-    timing: Optional[str]
-    attributes: Optional[str]
+    target_kind: str | None
+    operand: str | None
+    name: str | None
+    resolution: str | None
+    candidates: str | None
+    channel_operand: str | None
+    channel: str | None
+    token: str | None
+    record_clause: str | None
+    record: str | None
+    timing: str | None
+    attributes: str | None
     line: int
+    record_cell: str | None = None  # #5119: as EngineCicsResource
 
     def matches(self, name: str) -> bool:
         """Whether `name` can be this command's target: the resolved name, or a
@@ -580,10 +657,10 @@ class EngineJobSubmit:
     """
 
     kind: str
-    step: Optional[str]
-    name: Optional[str]
-    target_kind: Optional[str]
-    target: Optional[str]
+    step: str | None
+    name: str | None
+    target_kind: str | None
+    target: str | None
     line: int
 
 
@@ -599,14 +676,14 @@ class EngineMqCall:
     """
 
     verb: str
-    direction: Optional[str]
-    operand: Optional[str]
-    queue: Optional[str]
-    resolution: Optional[str]
-    candidates: Optional[str]
-    handle: Optional[str]
-    open_line: Optional[int]
-    options: Optional[str]
+    direction: str | None
+    operand: str | None
+    queue: str | None
+    resolution: str | None
+    candidates: str | None
+    handle: str | None
+    open_line: int | None
+    options: str | None
     line: int
 
 
@@ -623,11 +700,91 @@ class EngineUowHandler:
     kind: str
     source: str
     verb: str
-    condition: Optional[str]
-    target: Optional[str]
-    target_kind: Optional[str]
-    resp_var: Optional[str]
-    attributes: Optional[str]
+    condition: str | None
+    target: str | None
+    target_kind: str | None
+    resp_var: str | None
+    attributes: str | None
+    line: int
+
+
+@dataclass
+class EngineSpecialName:
+    """One SPECIAL-NAMES clause (#3820), from `special_names_data`: CURRENCY
+    (`value` the currency string, `symbol` the PICTURE SYMBOL for it) or
+    DECIMAL-POINT (`value` COMMA, no symbol)."""
+
+    clause: str
+    value: str | None
+    symbol: str | None
+    line: int
+
+
+@dataclass
+class EngineCopyStatement:
+    """A section-level `COPY member [IN library] REPLACING ...` (#4457): one no record_data entry carries
+    (`copy_statement_data`), or one carried by the entry above it whose member opens its own 01 (`moved`).
+    `replacing` is [[from, to(, LEADING|TRAILING)], ...]; `after_ordinal` the entry above it, if any."""
+
+    member: str
+    library: str | None
+    replacing: list
+    section: str | None
+    fd_name: str | None
+    after_ordinal: int | None
+    line: int
+    moved: bool = False
+
+
+@dataclass
+class EngineCompilerOption:
+    """One CBL / PROCESS card option (#3828), from `compiler_options_data`: the full option
+    name (abbreviations spelled out), its parenthesised value as written, the option as written."""
+
+    option: str
+    value: str | None
+    written: str
+    line: int
+
+
+@dataclass
+class EngineScarcityBound:
+    """One scarcity bound (#11519), from `scarcity_bound_data`: bound kind (pool / queue /
+    timeout / retry / iteration / interval), construct, literal as written, optional unit,
+    whether the bound is symbolic, and line number."""
+
+    bound_kind: str
+    construct: str
+    literal: str
+    unit: str | None
+    symbolic: bool
+    line: int
+
+
+@dataclass
+class EngineTemporalVerb:
+    """One language-neutral temporal verb (#11521), from `temporal_verb_data`:
+    canonical verb (defer / await_event / serialise / spawn_detached / collect /
+    cancel / step_guard), language-specific source_verb, optional target, pairing
+    token, timing expression, detail qualifier, and line number."""
+
+    verb: str
+    source_verb: str
+    target: str | None
+    token: str | None
+    timing: str | None
+    detail: str | None
+    line: int
+
+
+@dataclass
+class EngineDispatchRoleSite:
+    """One guest/host/delegated dispatch-role evidence site (#11520), from `dispatch_role_data`."""
+
+    role: str
+    kind: str
+    construct: str
+    runtime: str | None
     line: int
 
 
@@ -638,15 +795,19 @@ class EngineFileControl:
     `alternate_keys` is a list of (data-name, with_duplicates)."""
 
     select_name: str
-    assign: Optional[str]
-    organization: Optional[str]
-    access_mode: Optional[str]
-    record_key: Optional[str]
+    assign: str | None
+    organization: str | None
+    access_mode: str | None
+    record_key: str | None
     alternate_keys: list
-    relative_key: Optional[str]
-    file_status: Optional[str]
+    relative_key: str | None
+    file_status: str | None
     fd_copies: list
     line: int
+    rerun: dict | None = None  # I-O-CONTROL RERUN clause naming the file: {assign, every} (#7065)
+    # The FD's written record-size clauses: {record_contains: [min, max], varying: {from, to, depending},
+    # recording_mode}, only those present; None when the FD writes none (#4890).
+    fd_clauses: dict | None = None
 
 
 @dataclass
@@ -655,16 +816,16 @@ class EngineVsamDefine:
     `related` is an AIX's RELATE base cluster or a PATH's PATHENTRY."""
 
     kind: str
-    name: Optional[str]
-    organization: Optional[str]
-    key_length: Optional[int]
-    key_offset: Optional[int]
-    record_avg: Optional[int]
-    record_max: Optional[int]
-    related: Optional[str]
-    unique_key: Optional[str]
-    upgrade: Optional[str]
-    step: Optional[str]
+    name: str | None
+    organization: str | None
+    key_length: int | None
+    key_offset: int | None
+    record_avg: int | None
+    record_max: int | None
+    related: str | None
+    unique_key: str | None
+    upgrade: str | None
+    step: str | None
     line: int
 
 
@@ -674,26 +835,49 @@ class EngineJobFlow:
     (see core/job_flow.py). `dsn` is as written without its GDG `generation`."""
 
     kind: str
-    name: Optional[str]
-    step_ordinal: Optional[int]
-    step_name: Optional[str]
-    program: Optional[str]
-    proc: Optional[str]
-    cond: Optional[str]
-    if_cond: Optional[str]
-    in_proc: Optional[str]
-    dd_name: Optional[str]
-    dsn: Optional[str]
-    disp: Optional[str]
-    generation: Optional[str]
+    name: str | None
+    step_ordinal: int | None
+    step_name: str | None
+    program: str | None
+    proc: str | None
+    cond: str | None
+    if_cond: str | None
+    in_proc: str | None
+    dd_name: str | None
+    dsn: str | None
+    disp: str | None
+    generation: str | None
     line: int
-    disp_normal: Optional[str] = None  # #3622: DISP's normal-end disposition (KEEP / CATLG / DELETE / ...)
+    disp_normal: str | None = None  # #3622: DISP's normal-end disposition (KEEP / CATLG / DELETE / ...)
+    disp_abnormal: str | None = None  # #4891: DISP's abnormal-end disposition, None when not coded
+    gdgbias: str | None = None  # #4891: a JOB row's GDGBIAS=, as written
+    restart: str | None = None  # #4891: a JOB row's RESTART= step, as written (no checkid)
+    restart_checkid: str | None = None  # #12139: a JOB row's RESTART=(step,checkid) checkid
+    typrun: str | None = None  # #10065: a JOB row's TYPRUN=, upper-cased
+    rd: str | None = None  # #4891: an EXEC row's RD=, as written
+    chkpt: str | None = None  # #4891: a DD row's CHKPT=, upper-cased
     # #3710: a runner step (IKJEFT01 / DFSRRC00): the programs it runs and how (comma-joined,
     # in order: RUN PROGRAM / TSO CALL / TSO EXEC / DFSRRC00), and a SYSTSIN read from a member.
-    runs: Optional[str] = None
-    runs_via: Optional[str] = None
-    systsin_member: Optional[str] = None
-    parm: Optional[str] = None  # #3624: the text EXEC PARM= passes the program
+    runs: str | None = None
+    runs_via: str | None = None
+    systsin_member: str | None = None
+    parm: str | None = None  # #3624: the text EXEC PARM= passes the program
+    instream: str | None = None  # #4268: an INSTREAM row's SYSIN / SYMNAMES / SORTCNTL / DFSPARM body, as written
+    lrecl: int | None = None  # #4268: the record length a DD row states (DCB / LRECL=), None when not stated
+    recfm: str | None = None  # #4268: the record format a DD row states (FB / VB / ...), None when not stated
+    # #8886: a STEP row's enclosing IF constructs, outermost first: [line of the IF, its condition, in its ELSE clause]
+    if_chain: list | None = None
+    # #7065: a PROC call's `PARM.procstep=` [{step, parm}] and `COND.procstep=` [{step, cond}], in coded order
+    parm_overrides: list | None = None
+    cond_overrides: list | None = None
+    # #4891: a SYSOUT row's class as written (`*` is the job's MSGCLASS, None when omitted) and its OUTPUT= references
+    sysout: str | None = None
+    output_refs: list | None = None
+    # #4891: a STEP row's {"call": the symbols its EXEC of a procedure assigns, "defaults": its PROC statement's}
+    symbols: dict | None = None
+    # #4891: a DD row whose `dsn` was bound from the symbol values in force where an INCLUDE group put it (not the
+    # scan's own resolution, which reads the member's lines, not the job's)
+    bound: bool = False
 
 
 @dataclass
@@ -702,14 +886,14 @@ class EngineDliCall:
     (see core/dli_calls.py); resolution is GalaxyIR.ims_calls'."""
 
     interface: str
-    function: Optional[str]
-    function_operand: Optional[str]
-    pcb: Optional[str]
-    io_area: Optional[str]
-    segments: Optional[str]
-    ssas: Optional[str]
-    where: Optional[str]
-    psb: Optional[str]
+    function: str | None
+    function_operand: str | None
+    pcb: str | None
+    io_area: str | None
+    segments: str | None
+    ssas: str | None
+    where: str | None
+    psb: str | None
     line: int
 
 
@@ -719,8 +903,8 @@ class EngineDataMove:
     `data_move_data` (see core/data_moves.py for the verbs and operand forms)."""
 
     verb: str
-    source: Optional[str]
-    source_kind: Optional[str]
+    source: str | None
+    source_kind: str | None
     target: str
     corresponding: bool
     source_refmod: bool
@@ -728,8 +912,8 @@ class EngineDataMove:
     line: int
     # #3655: the reference modifications as written (`1:LENGTH OF X`); None without
     # one, and on a DB written before the columns existed.
-    source_refmod_text: Optional[str] = None
-    target_refmod_text: Optional[str] = None
+    source_refmod_text: str | None = None
+    target_refmod_text: str | None = None
 
 
 _WEB_FIELDS = ("assistant", "direction", "program", "uri", "request", "response", "interface", "container", "binding",
@@ -742,17 +926,17 @@ class EngineWebService:
     core/web_services.py): the program a provider exposes at `uri` (or a requester
     calls out from), its request / response copybook members, and the rest."""
 
-    assistant: Optional[str]
-    direction: Optional[str]
-    program: Optional[str]
-    uri: Optional[str]
-    request: Optional[str]
-    response: Optional[str]
-    interface: Optional[str]
-    container: Optional[str]
-    binding: Optional[str]
-    document: Optional[str]
-    transaction: Optional[str]
+    assistant: str | None
+    direction: str | None
+    program: str | None
+    uri: str | None
+    request: str | None
+    response: str | None
+    interface: str | None
+    container: str | None
+    binding: str | None
+    document: str | None
+    transaction: str | None
     line: int
 
 
@@ -762,18 +946,18 @@ class EngineImsGen:
     `ims_gen_data` (see core/ims_gen.py for the kinds)."""
 
     kind: str
-    name: Optional[str]
-    parent: Optional[str]
-    owner: Optional[str]
-    dbd_name: Optional[str]
-    procopt: Optional[str]
-    pcb_type: Optional[str]
-    access: Optional[str]
-    bytes: Optional[int]
-    start: Optional[int]
-    psb_name: Optional[str]
-    program: Optional[str]
-    attributes: Optional[str]
+    name: str | None
+    parent: str | None
+    owner: str | None
+    dbd_name: str | None
+    procopt: str | None
+    pcb_type: str | None
+    access: str | None
+    bytes: int | None
+    start: int | None
+    psb_name: str | None
+    program: str | None
+    attributes: str | None
     line: int
 
 
@@ -785,6 +969,12 @@ class EngineFile:
     program_ids: list[str] = field(default_factory=list)
     units: list[EngineUnit] = field(default_factory=list)
     copy_deps: list[str] = field(default_factory=list)
+    # #4265: per copy_deps path, the COPY forms its edge carries when the scan declared copy libraries
+    # (library-names, "" for an unqualified COPY): `COPY X` and `COPY X IN LIB` can reach two files.
+    copy_dep_libraries: dict[str, list[str]] = field(default_factory=dict)
+    # #4265: the record tree of a COPY ... REPLACING template copybook (names with a pseudo-text tag,
+    # `:TAG:-ID`); its data_items / records stay empty -- the entries exist only once replaced.
+    template_records: list = field(default_factory=list)
     # #3720: every %INCLUDE member a PL/I file names, found or not (file_data.raw_imports);
     # copy_deps holds only the ones the scan resolved to a file. Empty for other languages.
     includes: list[str] = field(default_factory=list)
@@ -792,6 +982,20 @@ class EngineFile:
     calls: list = field(default_factory=list)  # EngineCall, #3200
     datasets: list = field(default_factory=list)  # EngineDataset, #3201
     data_items: list = field(default_factory=list)  # EngineDataItem, flat source order, #3246
+    # #4330: COPY members that stand at section level, not inside the entry above them: a member whose
+    # own first entry is an 01 / 77 (it opens a record of its own), or a later member of a run that did
+    # not resolve. Moved out of that entry's `copy_members` by GalaxyIR._settle_copy_members, as
+    # (member, ordinal of the entry the COPY follows) -- `_copy_extension` still finds a copied record
+    # continued in the program from there.
+    section_copies: list = field(default_factory=list)
+    # #4457: the section-level COPY ... REPLACING statements (EngineCopyStatement, source order). GalaxyIR
+    # materializes each one's replaced records: their roots join `records` (in source order), every entry
+    # of them is in `copied_items` -- never in `data_items`, which stays the text the program itself holds.
+    # `replaced_members` are the (NFC) members whose unreplaced copybook records the program must not also
+    # see under their own names.
+    copy_statements: list = field(default_factory=list)
+    copied_items: list = field(default_factory=list)
+    replaced_members: set = field(default_factory=set)
     records: list = field(default_factory=list)  # EngineDataItem tree roots (01/77), #3246
     # #3348: the DB has record_data, so an empty `data_items` means "no items", not "not read".
     records_read: bool = False
@@ -813,9 +1017,17 @@ class EngineFile:
     ims_gen: list = field(default_factory=list)  # EngineImsGen, source order, #3477
     data_moves: list = field(default_factory=list)  # EngineDataMove, source order, #3452
     web_services: list = field(default_factory=list)  # EngineWebService, source order, #3496
+    special_names: list = field(default_factory=list)  # EngineSpecialName, source order, #3820
+    compiler_options: list = field(default_factory=list)  # EngineCompilerOption, source order, #3828
+    scarcity_bounds: list = field(default_factory=list)  # EngineScarcityBound, source order, #11519
+    temporal_verbs: list = field(default_factory=list)  # EngineTemporalVerb, source order, #11521
+    dispatch_role_sites: list = field(default_factory=list)  # EngineDispatchRoleSite, source order, #11520
     # #3490: symbolic maps generated from BMS source for COPY members no real
     # copybook answers (EngineFile, file_path `<bms>#<MAPSET>`); never in `files`.
     symbolic_copies: list = field(default_factory=list)
+    # #5649: GitGalaxy's stand-in copybooks (core/copy_libraries) for registered system members the
+    # repository does not ship (file_path `stand-in#<MEMBER>`); read only by _copybook_file.
+    stand_in_copies: list = field(default_factory=list)
 
     @property
     def is_program(self) -> bool:
@@ -823,8 +1035,71 @@ class EngineFile:
         procedure copybook has paragraphs but is compiled into its includer."""
         return bool(self.program_ids)
 
+    def compiler_option(self, name: str, default: str | None = None) -> str | None:
+        """#3828: an option's effective value on this file's CBL / PROCESS cards (the last card
+        wins; `compiler_option("INTDATE", "ANSI")`), else `default`."""
+        options = effective_options([{"option": o.option, "value": o.value} for o in self.compiler_options])
+        return options.get(name.upper()) or default
 
-def _symbolic_pattern(dsn: str) -> Optional[re.Pattern]:
+
+# #4891: the symbol values a procedure step takes unread: one carrying a delimiter would change how the statement
+# parses once substituted, so it is left to be refused
+_PLAIN_VALUE = re.compile("[A-Z0-9@#$." + "-]*|" + r"\+[0-9]{1,3}")  # `+n`: a GDG generation
+_PARM_VALUE = re.compile("[^&'(), ]*")
+_QUALIFIER = "[A-Z@#$]" + "[A-Z0-9@#$-]{0,7}"
+# a name a symbol formed: IBM's own nested-symbols example (JCL Reference, Table 13) binds `X&A..&B..&C` to X.456.789, so
+# a qualifier AFTER the first may start with a digit when its symbol gave it; the first still starts with a letter
+_BOUND_QUALIFIER = "[A-Z0-9@#$-]{1,8}"
+_BOUND_DSNAME = re.compile(
+    rf"(?=[^(]{{1,44}}(?:\(|$)){_QUALIFIER}(?:\.{_BOUND_QUALIFIER})*(?:\([A-Z0-9@#$+-]{{1,8}}\))?"
+)
+
+
+def _substituted(text: str | None, values: dict[str, str], allowed: re.Pattern) -> str | None:
+    """#4891: `text` with each `&name` / `&name.` replaced from `values` (`&&` left as written), or `text` as written
+    when any name it holds has no value of the `allowed` shape."""
+    if not text or "&" not in text:
+        return text
+    try:
+        return _jcl_symbols(text, {k: v for k, v in values.items() if allowed.fullmatch(v)})
+    except JclProcRefused:
+        return text
+
+
+# #4891: what a substituted field must read as to replace the text as written. A PGM that turns out to be a runner
+# stays unread: what the runner runs is found from the PGM as written.
+_PROGRAM = re.compile("[A-Z@#$][A-Z0-9@#$]{0,7}")
+_COND_VALUE = re.compile("[A-Z0-9@#$.]+")
+_DISP_STATUS = re.compile("NEW|OLD|SHR|MOD")
+_DISP_END = re.compile("KEEP|CATLG|DELETE|PASS|UNCATLG")
+_SYSOUT_CLASS = re.compile("[A-Z0-9*]")
+_RUNNER_PROGRAMS = _TSO_RUNNERS | _IMS_RUNNERS
+
+
+def _output_named(ref: str, step: str, named: set) -> bool:
+    """#10086: whether `OUTPUT=ref` names an OUTPUT statement (`*.NAME`: this step's, else the job's; `*.STEP.NAME`).
+    A reference of another shape (a symbol, a deeper qualification) is not judged here: True."""
+    parts = ref[2:].split(".") if ref.startswith("*.") else []
+    if len(parts) == 1:
+        return (step or None, parts[0]) in named or (None, parts[0]) in named
+    if len(parts) == 2:
+        return (parts[0], parts[1]) in named
+    return True
+
+
+_SYMBOL_NAME = re.compile(r"&([A-Z@#$][A-Z0-9@#$]*)", re.I)  # #4891: a JCL symbol's name
+_NEST_LEVELS = 15  # JCL Reference: procedures nest up to 15 levels
+_COND_ON_STEP = re.compile(r"[0-9][ \t]*,[ \t]*[A-Z]{2}[ \t]*,")  # a COND test that names a step
+_DD_KINDS = ("DD", "DUMMY", "SYSOUT", "TEMP", "UNCARRIED")
+
+
+def _bound_field(text: str | None, values: dict[str, str], result: re.Pattern) -> str | None:
+    """#4891: `text` with its symbols replaced when that gives a whole `result`, else `text` as written."""
+    bound = _substituted(text, values, _PARM_VALUE)
+    return bound if bound and result.fullmatch(bound) else text
+
+
+def _symbolic_pattern(dsn: str) -> re.Pattern | None:
     symbol_rx = re.compile(r"(@[^@.]+@|<[^>.]+>|&[^.]+\.?)")
     if not symbol_rx.search(dsn):
         return None
@@ -859,7 +1134,20 @@ class GalaxyIR:
     files: dict[str, EngineFile]
     # #3710: the scanned source tree, when the caller has it: a runner step's SYSTSIN read
     # from a dataset member (a `.ctl` file the scan does not record) is read from here.
-    source_root: Optional[Path] = None
+    source_root: Path | None = None
+    # #3909: {file_path: code page} of each file the scan decoded with the estate's declared page
+    # (file_data.source_decode 'declared'), so every later read of it decodes it the same way.
+    source_pages: dict[str, str] = field(default_factory=dict)
+    # #4421: the --copy-libraries reports persisted with the snapshot (repo_data): the members a
+    # program's search order finds in several libraries (#4265) and the COPYs no declared library
+    # holds (#4420). None: the scan declared no copy libraries (or the DB predates the columns).
+    copy_member_collisions: list[dict[str, Any]] | None = None
+    copy_member_gaps: list[dict[str, Any]] | None = None
+
+    def source_page(self, file_path: str) -> str | None:
+        """#3909: the declared code page the scan decoded `file_path` (repo-relative) with; None for a
+        file it read as UTF-8 or by a guess -- a later read then takes the same ladder unaided."""
+        return self.source_pages.get(nfc(file_path.replace("\\", "/")))
 
     def programs(self, language: str = "cobol") -> list[EngineFile]:
         return sorted(
@@ -892,19 +1180,60 @@ class GalaxyIR:
         The job is found through the `EXEC PGM=` call sites that resolve to the
         program, so this only reports a binding a real step actually made.
         """
-        # ddname -> the JCL bindings for it, per (job path, step).
-        bindings: dict[tuple[str, Optional[str], str], list] = {}
+        # ddname -> the JCL bindings for it, per (job path, job in the file (#10008), step).
+        bindings: dict[tuple[str, int, str | None, str], list] = {}
         for f in self.files.values():
             for ds in f.datasets:
                 if ds.is_binding:
-                    bindings.setdefault((f.file_path, ds.step_name, ds.dd_name), []).append(ds)
+                    key = (f.file_path, self._job_at(f, ds.line), ds.step_name, ds.dd_name)
+                    bindings.setdefault(key, []).append(ds)
 
-        # program path -> the (job, step) pairs that EXEC PGM= it.
+        # #5072: the step an EXEC PGM= sits in. The call row has no step name, but its line is the STEP row's line.
+        # Only a top-level step counts: a PROC step (`in_proc`) keeps the whole job (step None).
+        step_at: dict[tuple[str, int], str] = {}
+        job_steps: dict[tuple[str, int], set] = {}
+        for f in self.files.values():
+            for r in f.job_flow:
+                if r.kind == "STEP" and not r.in_proc and r.step_name:
+                    step_at[(f.file_path, r.line)] = r.step_name
+                    job_steps.setdefault((f.file_path, self._job_at(f, r.line)), set()).add(r.step_name)
+
+        # program path -> the (file, job in it, step) that EXEC PGM= it (step None: not known, so the whole job).
         runners: dict[str, list] = {}
         for f in self.files.values():
             for call in f.calls:
                 if call.verb == "EXEC PGM" and call.resolves_to:
-                    runners.setdefault(call.resolves_to, []).append((f.file_path, None))
+                    runners.setdefault(call.resolves_to, []).append(
+                        (f.file_path, self._job_at(f, call.line), step_at.get((f.file_path, call.line)))
+                    )
+        # #5034: a statically CALLed subprogram runs in its caller's step, under that step's DDs (CardDemo CBSTM03B,
+        # called by CBSTM03A): every job that runs a program also runs what it CALLs, however deep. A CALL through a
+        # data item is followed only on one provable value (below).
+        callees: dict[str, set] = {}
+        for f in self.files.values():
+            for call in f.calls:
+                # a CALL through a data item the resolver bound through its VALUE is judged below (#5072): a MOVE of
+                # another value into it makes the target a run-time choice
+                if call.verb == "CALL" and call.resolves_to and call.form != "identifier":
+                    callees.setdefault(f.file_path, set()).add(call.resolves_to)
+        # #5072: a CALL through a data item is followed only where the item has ONE provable value: a single
+        # candidate (VALUE, one MOVE literal) and no MOVE from an item whose content is unknown. Several values, a
+        # table or an unknown source stay unfollowed (the target is chosen at run time). Costly (data_flows over the
+        # whole IR), so only when some job runs a program at all.
+        if runners:
+            for d in self.dynamic_call_targets():
+                cands = d["candidates"]
+                if d["verb"] == "CALL" and len(cands) == 1 and not d["other_sources"] and cands[0]["resolves_to"]:
+                    callees.setdefault(d["file"], set()).add(cands[0]["resolves_to"])
+        for prog, runs in list(runners.items()):
+            seen, todo = {prog}, [prog]
+            while todo:
+                for callee in sorted(callees.get(todo.pop(), ())):
+                    if callee not in seen:
+                        seen.add(callee)
+                        todo.append(callee)
+                        known = runners.setdefault(callee, [])
+                        known.extend(r for r in runs if r not in known)
 
         out = []
         for f in sorted(self.files.values(), key=lambda x: x.file_path):
@@ -914,9 +1243,13 @@ class GalaxyIR:
                 if ds.is_binding:
                     continue
                 matched = False
-                for job_path, _ in runners.get(f.file_path, []):
-                    for (bj, bstep, bdd), bound in bindings.items():
-                        if bj != job_path or bdd != ds.dd_name:
+                for job_path, run_job, run_step in runners.get(f.file_path, []):
+                    for (bj, bn, bstep, bdd), bound in bindings.items():
+                        if bj != job_path or bn != run_job or bdd != ds.dd_name:
+                            continue
+                        # #5072: IBM gives a step only its own DDs; a binding of another top-level step of the job
+                        # is not this run unit's. A binding in a PROC step or override is kept (not scoped here).
+                        if run_step and bstep != run_step and bstep in job_steps.get((bj, bn), ()):
                             continue
                         for b in bound:
                             matched = True
@@ -971,9 +1304,10 @@ class GalaxyIR:
                             "dd_name": ds.dd_name,
                             "dsn": ds.dsn,
                             "dsn_resolved": ds.dsn_resolved,
+                            **self._job_key(f, ds.line),  # #10008
                         }
                     )
-        return {n: b for n, b in sorted(by_name.items()) if len({x["job"] for x in b}) > 1}
+        return {n: b for n, b in sorted(by_name.items()) if len({(x["job"], x.get("job_index")) for x in b}) > 1}
 
     def dataset_flows(self, language: str = "cobol") -> list:
         """Program -> program data flow through a shared dataset (#3345).
@@ -1082,7 +1416,7 @@ class GalaxyIR:
         out.sort(key=lambda t: (t["transid"], t["program"] or "", t["defined_in"]))
         return out
 
-    def csd_resources(self, resource_type: Optional[str] = None) -> list:
+    def csd_resources(self, resource_type: str | None = None) -> list:
         """Every CSD resource definition in the repository (#3356), optionally one type.
 
         Each entry is a dict of the EngineCsdResource fields plus `defined_in` (the
@@ -1095,6 +1429,107 @@ class GalaxyIR:
             for r in f.csd_resources
             if want is None or r.resource_type == want
         ]
+
+    # #5120: the lifted fields two definitions of one resource can disagree on.
+    _RESOURCE_COMPARED = (
+        "dsname",
+        "ddname",
+        "record_format",
+        "key_length",
+        "record_size",
+        "queue_type",
+        "plan",
+        "db2_entry",
+        "program",
+        "transid",
+    )
+
+    def resource_map(self) -> list:
+        """One entry per (resource_type, name) merging every CSD deck and macro table (#5120).
+
+        `definitions` lists each defining statement with its provenance (`source`
+        "CSD" | "MACRO", `macro_table`, `defined_in`, `line`); `sources` is the sorted
+        set of sources. `merged` holds each lifted field's value when every
+        definition that states it agrees -- and None where they disagree: no source
+        silently wins, the disagreement is in `resource_conflicts`. A field a
+        definition does not state (a macro table with no RECSIZE) never conflicts.
+        """
+        grouped: dict[tuple[str, str], list] = {}
+        for r in self.csd_resources():
+            grouped.setdefault((r["resource_type"], r["name"]), []).append(r)
+        out = []
+        for (rtype, name), defs in sorted(grouped.items()):
+            merged: dict[str, Any] = {}
+            for fld in self._RESOURCE_COMPARED:
+                values = {d[fld] for d in defs if d.get(fld) is not None}
+                merged[fld] = next(iter(values)) if len(values) == 1 else None
+            out.append(
+                {
+                    "resource_type": rtype,
+                    "name": name,
+                    "sources": sorted({d.get("source") or "CSD" for d in defs}),
+                    "merged": merged,
+                    "definitions": [
+                        {
+                            "source": d.get("source") or "CSD",
+                            "macro_table": d.get("macro_table"),
+                            "defined_in": d["defined_in"],
+                            "line": d["line"],
+                            **{fld: d.get(fld) for fld in self._RESOURCE_COMPARED},
+                            "group": d.get("group"),
+                        }
+                        for d in defs
+                    ],
+                }
+            )
+        return out
+
+    def resource_conflicts(self) -> list:
+        """Where the definitions of one resource disagree, named (#5120).
+
+        `kind` "attribute": two definitions state different values for `field`
+        (`values`: each distinct value with the definitions that state it). `kind`
+        "only_in": the repository defines resources through both a CSD and macro
+        tables, and this resource appears in just one of them (`only_in` names it).
+        Nothing is resolved: CICS installs whichever is loaded last, which the
+        source tree cannot say.
+        """
+        entries = self.resource_map()
+        out: list = []
+        for e in entries:
+            for fld in self._RESOURCE_COMPARED:
+                by_value: dict[Any, list] = {}
+                for d in e["definitions"]:
+                    if d[fld] is not None:
+                        by_value.setdefault(d[fld], []).append(
+                            {k: d[k] for k in ("source", "macro_table", "defined_in", "line")}
+                        )
+                if len(by_value) > 1:
+                    out.append(
+                        {
+                            "kind": "attribute",
+                            "resource_type": e["resource_type"],
+                            "name": e["name"],
+                            "field": fld,
+                            "values": [{"value": v, "defined": by_value[v]} for v in sorted(by_value, key=str)],
+                        }
+                    )
+        seen = {s for e in entries for s in e["sources"]}
+        if {"CSD", "MACRO"} <= seen:
+            out.extend(
+                {
+                    "kind": "only_in",
+                    "resource_type": e["resource_type"],
+                    "name": e["name"],
+                    "only_in": e["sources"][0],
+                    "defined": [
+                        {k: d[k] for k in ("source", "macro_table", "defined_in", "line")} for d in e["definitions"]
+                    ],
+                }
+                for e in entries
+                if len(e["sources"]) == 1
+            )
+        return out
 
     def _bindings_by_dataset(self) -> dict[str, list]:
         """Joinable dataset name (member/generation suffix dropped) -> its JCL DD bindings."""
@@ -1239,7 +1674,7 @@ class GalaxyIR:
             if t["program"] and t["program"] not in routes.setdefault(t["transid"], []):
                 routes[t["transid"]].append(t["program"])
 
-        def _programs(transid: Optional[str]) -> list:
+        def _programs(transid: str | None) -> list:
             if not transid:
                 return []
             if "*" not in transid and "+" not in transid:
@@ -1275,7 +1710,7 @@ class GalaxyIR:
         return out
 
     # ---- #3355: the COMMAREA contract ----------------------------------------
-    def _copybook_file(self, member: str, *contexts: EngineFile) -> Optional[EngineFile]:
+    def _copybook_file(self, member: str, *contexts: EngineFile, library: str | None = None) -> EngineFile | None:
         """The copybook file a `COPY member` in one of `contexts` resolved to.
 
         Read off each context's resolved COPY edges (copy_deps) by file stem, in
@@ -1283,12 +1718,20 @@ class GalaxyIR:
         into. None when no edge names it (a system copybook, or one not in the
         repository): the layout is then reported unexpanded, never guessed.
         """
+        member = nfc(member)  # #3815: a member name and a file stem meet in NFC
         for ctx in contexts:
-            hits = [p for p in ctx.copy_deps if Path(p).stem.upper() == member]
+            hits = [p for p in ctx.copy_deps if nfc(Path(p).stem.upper()) == member]
+            if len(hits) > 1 and library is not None and ctx.copy_dep_libraries:
+                # #4265: the edge the COPY's own form (its library-name, or none) resolved to
+                hits = [p for p in hits if library in ctx.copy_dep_libraries.get(p, ())] or hits
             if len(hits) == 1 and hits[0] in self.files:
                 return self.files[hits[0]]
         for ctx in contexts:  # #3490: a symbolic map generated from BMS source
             for sym in ctx.symbolic_copies:
+                if sym.file_path.rsplit("#", 1)[-1] == member:
+                    return sym
+        for ctx in contexts:  # #5649: a stand-in, only where the repository has no such member
+            for sym in ctx.stand_in_copies:
                 if sym.file_path.rsplit("#", 1)[-1] == member:
                     return sym
         return None
@@ -1336,21 +1779,38 @@ class GalaxyIR:
         hlasm = [f for f in self.files.values() if f.language == "hlasm" and f.is_program]
         channels: dict = {}
         examples: dict = {}
+        vendor_hits: dict[str, list[dict[str, Any]]] = {}
 
         def note(inp: str, example: str) -> None:
             examples.setdefault(inp, []).append(example)
 
+        def note_vendor(product: str, target: str, file_path: str, line: int | None, verb: str) -> None:
+            vendor_hits.setdefault(product, []).append(
+                {"target": target, "file": file_path, "line": line, "verb": verb}
+            )
+
         # Program calls (JCL EXEC PGM included).
-        calls = [(f, c) for f in self.files.values() for c in f.calls if c.verb not in TRANSACTION_ROUTING_VERBS]
+        # #5736: a SQL `CALL` names a database routine, never a program: it is no program-call gap.
+        calls = [
+            (f, c)
+            for f in self.files.values()
+            if f.language not in SQL_ROUTINE_LANGUAGES
+            for c in f.calls
+            if c.verb not in TRANSACTION_ROUTING_VERBS
+        ]
         # A callee in a language calls are not resolved to (not a copybook or JCL
         # of the same name -- CBSA ships NEWACCNO.cpy and NEWACCNO.jcl, not the program).
         any_stem = {Path(p).stem.upper() for p, f in self.files.items() if f.language in _CALLEE_LANGUAGES}
+        # #11992 estate-first rule: any program present in the estate wins over the vendor catalog.
+        estate_members = any_stem | {
+            pid.upper() for f in self.files.values() if _declares_programs(f) for pid in f.program_ids
+        }
         dynamic = self.dynamic_call_targets()
         # A data-item target resolves when some candidate it can hold is a program here (#3493).
         dyn_ok = {
             (d["copybook"] or d["file"], d["line"]) for d in dynamic if any(c["resolves_to"] for c in d["candidates"])
         }
-        ch: dict = {"resolved": 0, "total": 0, "system": 0,
+        ch: dict = {"resolved": 0, "total": 0, "system": 0, "vendor": 0,
               "gaps": {"missing program": 0, "dynamic target": 0, "non-COBOL program not linked": 0}}  # fmt: skip
         for f, c in calls:
             if c.resolves_to:
@@ -1362,6 +1822,14 @@ class GalaxyIR:
                 # The program IS in the repository, in a language calls are not
                 # resolved to (assembler, PL/I): an engine gap, not a missing input.
                 ch["gaps"]["non-COBOL program not linked"] += 1
+            elif (
+                c.target
+                and c.target.upper() not in estate_members
+                and (entry := lookup_vendor(c.target, verb_to_context(c.verb))) is not None
+            ):
+                ch["vendor"] += 1
+                note_vendor(entry.product, c.target.upper(), f.file_path, c.line, c.verb)
+                continue
             elif c.target:
                 ch["gaps"]["missing program"] += 1
                 note("application programs (source or load-module list)", f"{c.target} ({f.file_path}:{c.line})")
@@ -1373,16 +1841,21 @@ class GalaxyIR:
         channels["program calls"] = ch
 
         # Copybooks.
-        stems = {Path(p).stem.upper() for p, f in self.files.items() if f.language == "cobol"}
-        ch = {"resolved": 0, "total": 0, "system": 0, "gaps": {"missing copybook": 0}}
+        stems = {copy_member_stem(p) for p, f in self.files.items() if f.language == "cobol"}
+        ch = {"resolved": 0, "total": 0, "system": 0, "vendor": 0, "gaps": {"missing copybook": 0}}
         for f in cobol:
             members = {m for it in f.data_items for m in (it.copy_members or "").split(",") if m}
+            members |= {m for m, _ in f.section_copies}  # #4330
             sym = {s.file_path.rsplit("#", 1)[-1] for s in f.symbolic_copies}
             for m in sorted(members):
                 if m in stems or m in sym:
                     ch["resolved"] += 1
                 elif _SYSTEM_COPYBOOK.match(m):
                     ch["system"] += 1
+                    continue
+                elif (entry := lookup_vendor(m, "copybook")) is not None:
+                    ch["vendor"] += 1
+                    note_vendor(entry.product, m.upper(), f.file_path, None, "COPY")
                     continue
                 else:
                     ch["gaps"]["missing copybook"] += 1
@@ -1517,9 +1990,30 @@ class GalaxyIR:
         if len(self.job_steps()) > 1:
             missing.append({"input": "scheduler export (CA-7 / Control-M / TWS)", "count": len(self.job_steps()),
                             "examples": ["cross-job order is not in the repository"]})  # fmt: skip
+        vendor_products: list[dict[str, Any]] = []
+        for product, sites in sorted(vendor_hits.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            meta = VENDOR_PRODUCT_META[product]
+            ordered_sites = sorted(
+                sites, key=lambda s: (s["file"], s["line"] if s["line"] is not None else -1, s["target"])
+            )
+            vp: dict[str, Any] = {
+                "product": product,
+                "count": len(ordered_sites),
+                "purpose": meta["purpose"],
+                "action": meta["action"],
+                "sources": list(meta["sources"]),
+                "call_sites": ordered_sites,
+            }
+            if meta["action_note"]:
+                vp["action_note"] = meta["action_note"]
+            if meta["generated_code"]:
+                vp["generated_code"] = True
+                vp["model_note"] = meta["model_note"]
+            vendor_products.append(vp)
         return {
             "score": round(sum(ratios) / len(ratios), 4) if ratios else None,
             "channels": channels,
+            "vendor_products": vendor_products,
             "missing_inputs": missing,
         }
 
@@ -1550,10 +2044,10 @@ class GalaxyIR:
         copybooks: dict = {}
         for path, f in self.files.items():
             if f.language == "cobol" and not f.is_program:
-                copybooks.setdefault(Path(path).stem.upper(), []).append(path)
+                copybooks.setdefault(nfc(Path(path).stem.upper()), []).append(path)  # #3815: NFC keys
 
-        def book(member: Optional[str]) -> Optional[str]:
-            hits = copybooks.get((member or "").upper(), [])
+        def book(member: str | None) -> str | None:
+            hits = copybooks.get(nfc((member or "").upper()), [])
             return hits[0] if len(hits) == 1 else None
 
         services = [
@@ -1634,14 +2128,158 @@ class GalaxyIR:
             out[mapset] = {"file": sym.file_path.rsplit("#", 1)[0], "items": sorted(items)}
         return out
 
+    def copy_resolution(self, path: str) -> dict:
+        """#4468: the engine's resolution of every COPY the program at `path` reaches -- for a consumer that
+        expands the source itself (the det translator) and must take the member the engine chose, not search for
+        one. `edges`: importer (the program, then every copybook its COPYs reach, repo-relative) -> {resolved
+        file: the COPY forms' library-names (#4265; "" an unqualified COPY, empty when no libraries were
+        declared)}; BMS symbolic maps (`map.bms#MAPSET`) are left out. `gaps`: the sorted [importer, member] pairs
+        of those importers the scan reported (#4420). `collisions` (#4421): the sorted [importer, member, the
+        library the search order took it from, [the other libraries holding it, in search order]] rows (#4486:
+        the det translator takes the first library's member, as the compiler does, and warns with these)."""
+        edges: dict[str, dict[str, list[str]]] = {}
+        todo = [path]
+        while todo:
+            f = todo.pop()
+            ef = self.files.get(f)
+            if f in edges or ef is None:
+                continue
+            edges[f] = {
+                d: sorted(ef.copy_dep_libraries.get(d, ())) for d in ef.copy_deps if not _SYMBOLIC_MAP.search(d)
+            }
+            todo += [d for d in edges[f] if d not in edges]
+
+        def pick(rows: list[dict[str, Any]] | None) -> list[list[str]]:
+            return [list(t) for t in sorted({(r["importer"], str(r["member"]).upper()) for r in rows or []
+                                             if r.get("importer") in edges})]  # fmt: skip
+
+        libraries: dict[tuple[str, str], list[Any]] = {}
+        for r in self.copy_member_collisions or []:
+            if r.get("importer") in edges:
+                libraries.setdefault((r["importer"], str(r["member"]).upper()), [
+                    r.get("library"), [str(x.get("library")) for x in r.get("shadowed") or []]])  # fmt: skip
+        collisions = [[i, m, *libraries[(i, m)]] for i, m in pick(self.copy_member_collisions)]
+        return {"edges": edges, "gaps": pick(self.copy_member_gaps), "collisions": collisions}
+
+    def copy_pages(self, path: str) -> dict[str, str]:
+        """#4462: {file: declared code page} over the program at `path` and every copybook its COPYs reach, for
+        the files the scan decoded with the estate's declaration (`source_page`); empty when it declared none. A
+        consumer that reads the sources again (the det translator) decodes them as the scan did."""
+        return {f: p for f in self.copy_resolution(path)["edges"] if (p := self.source_page(f))}
+
     def _copy_files(self, ef: EngineFile) -> list:
         """The copybooks program `ef` COPYs: its resolved COPY edges, then the
         symbolic maps generated for the BMS mapsets it COPYs (#3490)."""
         return [self.files[p] for p in ef.copy_deps if p in self.files] + ef.symbolic_copies
 
-    def _copy_roots(self, member: str, ef: EngineFile, origin: EngineFile, depth: int) -> tuple:
-        """(copybook file, its record roots) for `COPY member`, or (None, [])."""
-        cb = self._copybook_file(member, ef, origin) if depth < _COPY_DEPTH else None
+    def _settle_copy_members(self) -> None:
+        """#4330: the COPY members that belong to the entry they follow.
+
+        The extractor lists every COPY between an entry and the next level number on that entry
+        (`copy_members`); it cannot see the members' own levels. A level-01 (or 77) entry in copied
+        text begins a new record (Enterprise COBOL), so a member whose first data entry is an 01 / 77
+        ends the entry above it -- CICS `01 WS-COMMAREA.` + `COPY CUSTCOMM.` + `COPY CUSTMS.` (a
+        symbolic map) + `COPY DFHAID.`: only CUSTCOMM is WS-COMMAREA's. A member that does not
+        resolve to records is not guessed at: the first one stays with the entry (a gap in its
+        layout, as before), a later one is a section-level copy. Every member after a moved one
+        moves too (it follows the record the moved one opened). Moved members are kept on
+        `EngineFile.section_copies` with the entry they follow, where they still close the record
+        above them (`_expanded_children`) and a copied record continued in the program is still
+        found (`_copy_extension`)."""
+        for ef in self.files.values():
+            if ef.language != "cobol":
+                continue
+            for it in ef.data_items:
+                forms = [(*f, r) for f, r in zip(_copy_forms(it), _copy_replacings(it), strict=True) if f[0]]
+                if not forms:
+                    continue
+                keep: list = []
+                for i, (member, library, replacing) in enumerate(forms):
+                    cb, roots = self._copy_roots(member, ef, ef, 0, library)
+                    if replacing and cb is not None and not roots:
+                        roots = cb.template_records  # #4265: a REPLACING template's levels are its own
+                    # once one member stands at section level, the ones after it follow it there
+                    if len(keep) == i and ((roots[0].level not in (1, 77)) if roots else i == 0):
+                        keep.append((member, library, replacing))
+                    else:
+                        ef.section_copies.append((member, it.ordinal))
+                        if replacing:  # #4457: the REPLACING rode the entry above; it is still this COPY's
+                            ef.copy_statements.append(
+                                EngineCopyStatement(
+                                    member,
+                                    library or None,
+                                    replacing,
+                                    it.section,
+                                    it.fd_name,
+                                    it.ordinal,
+                                    it.line,
+                                    True,
+                                )
+                            )
+                if len(keep) != len(forms):
+                    it.copy_members = ",".join(m for m, _, _ in keep) or None
+                    # #4265: the library-names and REPLACING operands stay parallel to the members kept
+                    it.copy_libraries = ",".join(lib or "" for _, lib, _ in keep) if any(k[1] for k in keep) else None
+                    it.copy_replacing = json.dumps([r for _, _, r in keep]) if any(k[2] for k in keep) else None
+            self._materialize_replaced_copies(ef)
+
+    def _materialize_replaced_copies(self, ef: EngineFile) -> None:
+        """#4457: the records a section-level `COPY member REPLACING ...` brings into program `ef`.
+
+        The copybook keeps its own names (`01 INQACC-COMMAREA`, or a `:TAG:` template whose entries are no
+        data-names until replaced): the program's records are those entries with the REPLACING applied
+        (`COPY INQACC REPLACING INQACC-COMMAREA BY DFHCOMMAREA` -> `01 DFHCOMMAREA`), in the section and FD
+        the COPY stands in. Each becomes a root in `ef.records` in source order (its entries in
+        `copied_items`, with ordinals of their own). The copybook's unreplaced records are hidden from `ef` (`replaced_members`) unless a plain
+        COPY of the same member also stands in it."""
+        if not ef.copy_statements:
+            return
+        bounds = _program_bounds(ef)
+        next_ordinal = max((it.ordinal for it in ef.data_items), default=-1) + 1
+        plain: dict = {}
+        for it in ef.data_items:
+            for m in filter(None, (it.copy_members or "").split(",")):
+                plain[nfc(m)] = plain.get(nfc(m), 0) + 1
+        for m, _ in ef.section_copies:
+            plain[nfc(m)] = plain.get(nfc(m), 0) + 1
+        for st in ef.copy_statements:
+            if st.moved:
+                plain[nfc(st.member)] = plain.get(nfc(st.member), 0) - 1
+        done: set = set()
+        groups: list = []  # (statement line, the replaced entries, root first)
+        for st in sorted(ef.copy_statements, key=lambda c: c.line):
+            if not st.replacing or st.section == "PROCEDURE":
+                continue  # #5618: a plain or procedure-division COPY row records the statement; it expands no data here
+            cb, roots = self._copy_roots(st.member, ef, ef, 0, st.library)
+            roots = roots or (cb.template_records if cb is not None else [])
+            if cb is None or not roots:
+                continue
+            program = ef.program_ids[min(bisect.bisect_left(bounds, st.line), len(bounds) - 1)] if bounds else None
+            flat: list = []
+
+            def adopt(it: EngineDataItem, parent: int | None, st=st, program=program, flat=flat) -> None:
+                nonlocal next_ordinal
+                it.ordinal, it.parent_ordinal, next_ordinal = next_ordinal, parent, next_ordinal + 1
+                it.section, it.fd_name, it.line, it.program = st.section, st.fd_name, st.line, program
+                flat.append(it)
+                for child in it.children:
+                    adopt(child, it.ordinal)
+
+            for root in roots:
+                new = _replaced(root, st.replacing)
+                adopt(new, None)
+                ef.records.insert(bisect.bisect_right([r.line for r in ef.records], st.line), new)
+            groups.append((st.line, flat))
+            done.add(nfc(st.member))
+        for _, flat in groups:
+            ef.copied_items += flat
+        ef.replaced_members |= {m for m in done if plain.get(m, 0) <= 0}
+
+    def _copy_roots(
+        self, member: str, ef: EngineFile, origin: EngineFile, depth: int, library: str | None = None
+    ) -> tuple:
+        """(copybook file, its record roots) for `COPY member [IN library]`, or (None, [])."""
+        cb = self._copybook_file(member, ef, origin, library=library) if depth < _COPY_DEPTH else None
         if cb is None:
             return None, []
         return cb, [r for r in cb.records if r.level not in (66, 88)]
@@ -1662,29 +2300,85 @@ class GalaxyIR:
         """
         kids: list = []
 
-        def _copies(owner: EngineDataItem) -> bool:
-            """Append `owner`'s COPY members; True when one closes `item`."""
-            for member in (owner.copy_members or "").split(","):
+        def _copies(owner: EngineDataItem, owner_ef: EngineFile, d: int) -> bool:
+            """Append `owner`'s COPY members; True when one closes `item`. A copied root that is elementary and is
+            followed in its copybook by a COPY of its own (IBM DBB EPSMTCOM: `10 PROCESS-INDICATOR` then `COPY
+            EPSMTINP.` and `COPY EPSMTOUT.`) has those members after it, as its siblings, resolved from the copybook."""
+            # #4330: section-level members the extractor recorded on `owner` close `item` after the kept ones
+            moved = any(o == owner.ordinal for _, o in owner_ef.section_copies)
+            for (member, library), replacing in zip(_copy_forms(owner), _copy_replacings(owner), strict=True):
                 if not member:
                     continue
-                cb, roots = self._copy_roots(member, ef, origin, depth)
+                cb, roots = self._copy_roots(member, owner_ef, origin, d, library)
+                if replacing and cb is not None:
+                    roots = self._replaced_roots(cb, roots or cb.template_records, replacing)
                 if cb is None:
-                    if owner is item:
-                        kids.append((None, member))
+                    if owner is not item and _SYSTEM_COPYBOOK.match(nfc(member)):
+                        # #4278: a runtime member after an entry (`EXEC SQL INCLUDE SQLCA`,
+                        # `COPY DFHAID`) is its own 01 record: it closes `item`.
+                        return True
+                    # #4278: any other member that did not resolve is a gap in `item` --
+                    # reported, never silently skipped (the fields after it would sit early).
+                    kids.append((None, member))
                     continue
                 if roots and all(r.level > item.level for r in roots):
-                    kids.extend((cb, root) for root in roots)
+                    for root in roots:
+                        kids.append((cb, root))
+                        if _is_elementary(root) and root.copy_members and _copies(root, cb, d + 1):
+                            return True
                 elif roots:
                     return True
-            return False
+            return moved
 
-        if not _is_elementary(item) and _copies(item):
+        if not _is_elementary(item) and _copies(item, ef, depth):
             return kids
         for child in item.children:
             kids.append((ef, child))
-            if _is_elementary(child) and _copies(child):
+            if _is_elementary(child):
+                # #4278: a COPY after the item's 88 conditions is recorded on the last 88.
+                cond = _last_entry(child)
+                if _copies(child, ef, depth) or (cond is not child and _copies(cond, ef, depth)):
+                    break
+                continue
+            # #4278: a COPY after the LAST entry of a group child's subtree (carddemo COTRTLIC:
+            # `15 FILLER ... VALUE ')'.` then `EXEC SQL INCLUDE CSDB2RWY` of `05` roots) closes
+            # every group deeper than its roots, so the child's own expansion stops there. Its
+            # roots land at the first level that holds them: here, as `item`'s children after
+            # `child` -- or, when they are no deeper than `item`, they close `item` too.
+            leaf = _last_entry(child)
+            # #4458: a member that opens its own 01 was moved off `leaf.copy_members` to `section_copies`
+            # (#4330); it closes `child` and `item` all the same (CardDemo COTRN02C: `10 CSUTLDTC-RESULT-MSG`,
+            # `COPY COCOM01Y.`, then the `05 CDEMO-CT02-INFO` that continues the copied record)
+            if (
+                leaf is not child
+                and (
+                    (leaf.copy_members and self._copy_closes(leaf, child, ef, origin, depth))
+                    or any(o == leaf.ordinal for _, o in ef.section_copies)
+                )
+                and _copies(leaf, ef, depth)
+            ):
                 break
         return kids
+
+    def _replaced_roots(self, cb: EngineFile, roots: list, replacing: list) -> list:
+        """#4265: `cb`'s roots as one COPY ... REPLACING sees them (cached, so a layout is stable)."""
+        cache = self.__dict__.setdefault("_replaced_cache", {})
+        key = (cb.file_path, json.dumps(replacing))
+        if key not in cache:
+            cache[key] = [_replaced(r, replacing) for r in roots]
+        return cache[key]
+
+    def _copy_closes(
+        self, leaf: EngineDataItem, group: EngineDataItem, ef: EngineFile, origin: EngineFile, depth: int
+    ) -> bool:
+        """Whether a resolved COPY recorded on `leaf` (the last entry of `group`'s subtree) has
+        roots no deeper than `group` -- the copybook opened entries at `group`'s level or above."""
+        for member, library in _copy_forms(leaf):
+            if member:
+                _, roots = self._copy_roots(member, ef, origin, depth, library)
+                if roots and not all(r.level > group.level for r in roots):
+                    return True
+        return False
 
     def _copy_extension(self, ef: EngineFile, cb: EngineFile) -> list:
         """The entries of program `ef` that continue copybook `cb`'s LAST record.
@@ -1695,38 +2389,57 @@ class GalaxyIR:
         COPY; this finds the entries after the closing COPY (see
         `_expanded_children`) so the copied record's layout can carry them.
         """
-        member = Path(cb.file_path).stem.upper()
+        member = nfc(copy_member_stem(cb.file_path))  # #3815 / #11988: compared in NFC
         roots = [r for r in cb.records if r.level not in (66, 88)]
         if not roots:
             return []
         by_ordinal = {it.ordinal: it for it in ef.data_items}
+        # #4330: a member that opens its own 01 is a section-level copy now, kept with its entry's ordinal
+        moved = {o for m, o in ef.section_copies if nfc(m) == member}
         for it in ef.data_items:
-            if member not in (it.copy_members or "").split(","):
+            if member not in nfc(it.copy_members or "").split(",") and it.ordinal not in moved:
                 continue
-            group = it if not _is_elementary(it) else by_ordinal.get(it.parent_ordinal)
+            # The COPY is recorded on the entry just before it. A 66 / 88 there (COUSR02C: `88 USR-MODIFIED-NO`
+            # right above `COPY COCOM01Y`) has no PIC but is no group: the record continues after the data item
+            # the condition belongs to, so climb to that item first.
+            climbed = False
+            while it is not None and it.level in (66, 88):
+                it, climbed = by_ordinal.get(it.parent_ordinal), True
+            if it is None:
+                continue
+            group = it if not (climbed or _is_elementary(it)) else by_ordinal.get(it.parent_ordinal)
             if group is None or not all(r.level <= group.level for r in roots):
                 continue
             if group is it:
                 return [(ef, c) for c in it.children]
-            siblings = group.children
-            return [(ef, c) for c in siblings[siblings.index(it) + 1 :]] if it in siblings else []
+            # The entries after the COPY follow `it` -- or, when `it` closes its group (COTRN02C: `10
+            # CSUTLDTC-RESULT-MSG` is the last of `05 CSUTLDTC-RESULT`, then `COPY COCOM01Y` and its own `05
+            # CDEMO-CT02-INFO`), follow the nearest enclosing group that has entries after it.
+            node = it
+            while group is not None and all(r.level <= group.level for r in roots):
+                siblings = group.children
+                after = siblings[siblings.index(node) + 1 :] if node in siblings else []
+                if after:
+                    return [(ef, c) for c in after]
+                node, group = group, by_ordinal.get(group.parent_ordinal)
+            return []
         return []
 
-    def _pli_fragment(self, ef: Optional[EngineFile], member: str) -> Optional[EngineFile]:
+    def _pli_fragment(self, ef: EngineFile | None, member: str) -> EngineFile | None:
         """#3728: the PL/I declaration fragment `%INCLUDE member` names -- a scanned member whose
         items carry section `%INCLUDE` -- preferring the includer's resolved include edges."""
         if ef is None:
             return None
-        want = member.upper()
-        paths = [p for p in ef.copy_deps if Path(p).stem.upper() == want]
-        paths += sorted(p for p, f in self.files.items() if f.language == "pli" and Path(p).stem.upper() == want)
+        want = nfc(member.upper())  # #3815: a member name and a file stem meet in NFC
+        paths = [p for p in ef.copy_deps if nfc(copy_member_stem(p)) == want]
+        paths += sorted(p for p, f in self.files.items() if f.language == "pli" and nfc(Path(p).stem.upper()) == want)
         for p in paths:
             f = self.files.get(p)
             if f is not None and any(r.section == "%INCLUDE" for r in f.records):
                 return f
         return None
 
-    def _pli_mapping(self, root: EngineDataItem, ef: Optional[EngineFile] = None) -> tuple[Optional[dict], dict]:
+    def _pli_mapping(self, root: EngineDataItem, ef: EngineFile | None = None) -> tuple[dict | None, dict]:
         """(pli_mapping.layout of PL/I record `root` -- id(item) -> (bit offset, bits) -- or None
         when a width inside is unknown, the children map it used). Cached per record.
 
@@ -1742,7 +2455,7 @@ class GalaxyIR:
             unexpanded: list = []
             owners: dict = {}
 
-            def flat(it: EngineDataItem, owner: Optional[EngineFile], depth: int) -> list:
+            def flat(it: EngineDataItem, owner: EngineFile | None, depth: int) -> list:
                 owners[id(it)] = owner.file_path if owner is not None else None
                 out = [it]
                 for k in it.children:
@@ -1828,7 +2541,9 @@ class GalaxyIR:
         return {"bytes": None if total is None else (total + 7) // 8, "variable": variable, "fields": fields,
                 "unexpanded": list(unexpanded), "copybooks": spliced, "dialect": "pli"}  # fmt: skip
 
-    def record_layout(self, ef: EngineFile, item: EngineDataItem, extension: Optional[list] = None) -> dict:
+    def record_layout(
+        self, ef: EngineFile, item: EngineDataItem, extension: list | None = None, pointer_bytes: int | None = None
+    ) -> dict:
         """One record's storage layout, COPY-expanded, from the DB alone (#3355).
 
         Returns `bytes` (None when any width is unknown), `variable` (an OCCURS
@@ -1836,31 +2551,53 @@ class GalaxyIR:
         `name`, `level`, `pic`, `usage`, `class`, `offset`, `bytes`, `occurs`,
         `file`), `unexpanded` (COPY members that did not resolve to a copybook in
         the repository) and `copybooks` (the ones that did). A REDEFINES item
-        overlays storage and is skipped, like 66/88 entries. Fields inside an
+        overlays storage and is skipped, like 66/88 entries, but an overlay wider
+        than its target widens the shared storage (#4280). Fields inside an
         OCCURS group are listed once; the group's width carries the repetition.
         `extension` is (file, item) entries appended to the record's own children
         (a copied record continued in the program -- `_copy_extension`).
+
+        #5649: `pointer_bytes` is a POINTER's width (and SYNC boundary): z/OS's 4 by default, the
+        translator's target width when its storage is what is being compared. `stand_ins` lists the
+        GitGalaxy-written stand-in copybooks (core/copy_libraries) the layout read, only when it read one.
         """
         if ef.language == "pli" and not extension:
             return self._pli_record_layout(ef, item)  # #3720: PL/I structure mapping
         fields: list = []
         unexpanded: list = []
         copybooks: list = []
-        state = {"variable": False, "unknown": False}
+        state = {"variable": False, "unknown": False, "align": 1}
         extension_files = sorted({f.file_path for f, _ in extension or []})
 
-        def _walk(owner: EngineFile, it: EngineDataItem, offset: int, depth: int) -> int:
+        def _walk(
+            owner: EngineFile,
+            it: EngineDataItem,
+            offset: int,
+            depth: int,
+            sink: list | None = None,
+            inherited: str | None = None,
+        ) -> int:
+            """`it`'s width; its elementary fields go to `sink` (`fields`, or a throwaway list
+            when only an overlay's width is wanted). `inherited` is the enclosing group's USAGE (#4525)."""
+            out = fields if sink is None else sink
             if it.level in (66, 88):
                 return 0
             if it.occurs_depending_on:
                 state["variable"] = True
             times = it.occurs_max or 1
+            usage = _usage_under(it, inherited)
             # An elementary item's only children are its 88/66 conditions.
-            kids = [] if _is_elementary(it) else self._expanded_children(owner, it, ef, depth)
+            kids = [] if _is_elementary(it, usage) else self._expanded_children(owner, it, ef, depth)
             if it is item and extension:
                 kids = kids + list(extension)
             if kids:
                 size = 0
+                outer_align, state["align"] = state["align"], 1  # #4266: the largest boundary under `it`
+                # #4280: the storage a REDEFINES group shares -- (start, width) of the item last
+                # redefined. An overlay WIDER than its target extends it: the region is the max of
+                # the target and all its overlays (carddemo COADM02Y: 6 option rows of data, a
+                # 9-row OCCURS overlay -- 272 -> 407 bytes; CORPT00C JOB-DATA-2's 1000 x 80 lines).
+                region: list | None = None
                 for kid_file, kid in kids:
                     if kid_file is None:
                         unexpanded.append(kid)
@@ -1868,50 +2605,107 @@ class GalaxyIR:
                         continue
                     if kid_file is not owner and kid_file.file_path not in copybooks + extension_files:
                         copybooks.append(kid_file.file_path)
-                    if kid.redefines or kid.level in (66, 88):
+                    if kid.level in (66, 88):
                         continue
-                    size += _walk(kid_file, kid, offset + size, depth + (kid_file is not owner))
+                    kid_depth = depth + (kid_file is not owner)
+                    if kid.redefines:
+                        if region is not None and region[2] == kid.redefines.upper():
+                            wide = _walk(kid_file, kid, region[0], kid_depth, [], usage)
+                            if wide > region[1]:
+                                size += wide - region[1]
+                                region[1] = wide
+                        continue
+                    size += _slack(kid, usage, offset + size, pointer_bytes)  # #4266: SYNCHRONIZED
+                    kid_width = _walk(kid_file, kid, offset + size, kid_depth, sink, usage)
+                    region = [offset + size, kid_width, kid.name.upper()]
+                    size += kid_width
+                if it.occurs_max:
+                    size += -size % state["align"]  # #4266: slack ends each occurrence of a table group
+                state["align"] = max(outer_align, state["align"])
                 return size * times
-            width = _elementary_bytes(it)
+            state["align"] = max(state["align"], _sync_boundary(it, usage, pointer_bytes))
+            width = _elementary_bytes(it, usage, pointer_bytes)
             if width is None:
                 state["unknown"] = True
                 width = 0
-            fields.append(
+            out.append(
                 {
                     "name": it.name,
                     "level": it.level,
                     "pic": it.pic,
-                    "usage": it.usage,
-                    "class": _item_class(it),
+                    "usage": usage,
+                    "class": _item_class(it, usage),
                     "offset": offset,
                     "bytes": width * times,
                     "occurs": it.occurs_max,
                     "file": owner.file_path,
+                    # #3694: a separate sign's place -- presence-keyed, an embedded sign keeps the old shape
+                    **({"sign": "leading" if it.sign_leading else "trailing"} if it.sign_separate else {}),
                 }
             )
             return width * times
 
         total = _walk(ef, item, 0, 0)
+        stand_ins = [p for p in copybooks if p.startswith(STAND_IN_PREFIX)]
         return {
             "bytes": None if state["unknown"] else total,
             "variable": state["variable"],
             "fields": fields,
             "unexpanded": unexpanded,
             "copybooks": copybooks,
+            **({"stand_ins": stand_ins} if stand_ins else {}),
         }
 
-    def _find_item(self, ef: EngineFile, name: str, qualifier: Optional[str]) -> list:
+    def _program_at(self, ef: EngineFile, line: int | None) -> str | None:
+        """#4245: the program of a multi-program source whose PROCEDURE DIVISION holds a statement
+        at `line`, or None in a one-program source (or with no line)."""
+        bounds = _program_bounds(ef)
+        if not bounds or not line:
+            return None
+        return ef.program_ids[max(bisect.bisect_right(bounds, line) - 1, 0)]
+
+    @staticmethod
+    def _program_scope(ef: EngineFile, program: str | None) -> list:
+        """#4245: the programs whose storage a name written in `program` can mean, in the order
+        COBOL looks: the program itself, then the programs before it in the source, nearest
+        first -- the candidates for the containing programs whose GLOBAL items a nested program
+        sees (IC228A-1 reads IC228A's `01 GLOBAL-DATA IS GLOBAL`). A name a program does not
+        declare can only be such a GLOBAL item (the compiler rejects anything else), so the
+        nearest earlier declaration is taken only when the program's own storage has none.
+        [None] when there is no program to scope by."""
+        if not program:
+            return [None]
+        ids = [p.upper() for p in ef.program_ids]
+        at = ids.index(program.upper()) if program.upper() in ids else 0
+        return [ef.program_ids[i] for i in range(at, -1, -1)]
+
+    def _find_item(
+        self, ef: EngineFile, name: str, qualifier: str | None, program: str | None = None, exact: bool = False
+    ) -> list:
         """Every (file, item, extension) named `name` visible to program `ef`: its
         own DATA DIVISION first, then the copybooks it COPYs (an 01-level COPY
         carries the record's name only in the copybook -- carddemo's `COPY
         COCOM01Y`), with the entries `ef` continues that record with
-        (`_copy_extension`) or None."""
+        (`_copy_extension`) or None.
+
+        #4245: with `program` (a PROGRAM-ID of a multi-program source), only that
+        program's own items answer -- a sibling's same-named item is other storage --
+        else the nearest earlier program's (`_program_scope`); `exact` stops there."""
+        if program and not exact:
+            for scope in self._program_scope(ef, program):
+                found = self._find_item(ef, name, qualifier, scope, exact=True)
+                if found:
+                    return found
+            return []
 
         def _matches(owner: EngineFile) -> list:
-            by_ordinal = {it.ordinal: it for it in owner.data_items}
+            items = [*owner.data_items, *owner.copied_items]  # #4457: a COPY ... REPLACING's records too
+            by_ordinal = {it.ordinal: it for it in items}
             out = []
-            for it in owner.data_items:
+            for it in items:
                 if it.name != name or it.level in (66, 88):
+                    continue
+                if program and it.program and it.program != program:
                     continue
                 if qualifier:
                     parent, seen = by_ordinal.get(it.parent_ordinal), 0
@@ -1926,13 +2720,15 @@ class GalaxyIR:
         if found:
             return found
         for cb in self._copy_files(ef):
+            if nfc(Path(cb.file_path).stem.upper()) in ef.replaced_members:
+                continue  # #4457: its records are the program's, under their replaced names
             for owner, it, _ in _matches(cb):
                 # The copied record the program continues past the COPY (its last root).
                 last = [r for r in cb.records if r.level not in (66, 88)][-1:]
                 found.append((owner, it, self._copy_extension(ef, cb) if last == [it] else None))
         return found
 
-    def _dfhcommarea(self, callee: EngineFile) -> Optional[EngineDataItem]:
+    def _dfhcommarea(self, callee: EngineFile) -> EngineDataItem | None:
         """The callee's LINKAGE SECTION `01 DFHCOMMAREA`, or None.
 
         #3720: a PL/I program's is its external procedure's first parameter -- the structure
@@ -1964,7 +2760,7 @@ class GalaxyIR:
             or ef.file_path in linked
         )
 
-    def _pli_parameter_area(self, ef: EngineFile) -> Optional[EngineDataItem]:
+    def _pli_parameter_area(self, ef: EngineFile) -> EngineDataItem | None:
         entry = next((e for e in ef.entry_points if e.kind == "PROCEDURE"), None)
         if entry is None or not entry.parameters:
             return None
@@ -1988,15 +2784,15 @@ class GalaxyIR:
         entry = next((e for e in ef.entry_points if e.kind == "PROCEDURE"), None)
         if entry is None or not entry.parameters:
             return "the main procedure takes no parameter, and no resolved caller passes this program a COMMAREA"
-        found = {Path(p).stem.upper() for p in ef.copy_deps}
-        missing = [m for m in ef.includes if m not in found and not _SYSTEM_COPYBOOK.match(m)]
+        found = {nfc(Path(p).stem.upper()) for p in ef.copy_deps}  # #3815: compared in NFC
+        missing = [m for m in ef.includes if nfc(m) not in found and not _SYSTEM_COPYBOOK.match(m)]
         where = f"; %INCLUDE members not in the repository: {', '.join(missing)}" if missing else ""
         return (
             f"no structure parameter, or structure BASED on the main procedure's parameter {entry.parameters[0]}, "
             f"is declared in the program or its %INCLUDE members{where}; no resolved caller passes a COMMAREA"
         )
 
-    def _transaction_program(self, transid: Optional[str]) -> Optional[str]:
+    def _transaction_program(self, transid: str | None) -> str | None:
         """The one program file a transaction id routes to, via the CSD map."""
         if not transid:
             return None
@@ -2107,7 +2903,7 @@ class GalaxyIR:
                     entry["mismatches"] += _layout_mismatches(caller_layout, callee_layout)
         return out
 
-    def _length_expr(self, ef: EngineFile, expr: str) -> Optional[int]:
+    def _length_expr(self, ef: EngineFile, expr: str) -> int | None:
         """The value of a reference-modification operand: integers, `LENGTH OF item` (its
         byte width, COPY-expanded), `+` and `-`. None for anything else -- `EIBCALEN`, a data
         name -- whose value is only known at run time."""
@@ -2138,7 +2934,7 @@ class GalaxyIR:
             expect_term = False
         return None if expect_term else total
 
-    def _commarea_unpack(self, ef: EngineFile) -> Optional[dict]:
+    def _commarea_unpack(self, ef: EngineFile) -> dict | None:
         """How program `ef` reads its own DFHCOMMAREA (#3655): every `MOVE DFHCOMMAREA
         [(start:length)] TO record`, as `segments` (`offset`, `bytes`, `record`, `file`,
         `layout`, `line`, `refmod`) in offset order. A length of `EIBCALEN` (whatever the
@@ -2194,7 +2990,7 @@ class GalaxyIR:
             pos += sg["bytes"]
         return {"segments": ordered, "tiled": tiled, "opaque": opaque, "bytes": pos if tiled else None}
 
-    def _declared_over_callers(self, ef: EngineFile, options: list) -> Optional[dict]:
+    def _declared_over_callers(self, ef: EngineFile, options: list) -> dict | None:
         """#3688: the program's own DFHCOMMAREA as its COMMAREA when it is concrete and the
         best caller record is of unknown width or disagrees with it; else None (the caller
         record stands). `options` is program_interfaces' sorted caller-record list."""
@@ -2202,9 +2998,15 @@ class GalaxyIR:
         if own is None:
             return None
         layout = self.record_layout(ef, own)
-        if layout["variable"] or not layout["bytes"] or len(layout["fields"]) < 2:
-            return None  # opaque (`PIC X OCCURS ... DEPENDING ON EIBCALEN`, one PIC X(n)): callers define it
+        if layout["variable"] or not layout["bytes"]:
+            return None  # opaque (`PIC X OCCURS ... DEPENDING ON EIBCALEN`): callers define it
         unusable, _, _, _, best, _ = options[0]
+        if len(layout["fields"]) < 2 and (unusable or best["bytes"] <= layout["bytes"]):
+            # one PIC X(n): a caller record inside its n bytes is a finer view of them, so the callers define it. A
+            # WIDER one is not: the program reads only its first n bytes, and the caller's fields need not line up
+            # with them (GenApp LGSTSQ reads COMMA-DATA X(90) from byte 0 of the 99-byte CA-ERROR-MSG its callers
+            # pass, whose CA-DATA starts at byte 9 behind a 'COMMAREA=' FILLER)
+            return None
         if not unusable and (not _layout_mismatches(best, layout) or _coarser_view(layout, best)):
             return None  # the callers pass what the program declares (or a finer view of it): keep theirs
 
@@ -2244,7 +3046,9 @@ class GalaxyIR:
         and every caller's record is an `alternative` carrying its `mismatches`
         (empty when its width is unknown) -- a conflict for a person to settle, not
         a choice made silently. A caller record that matches the declaration keeps
-        `caller_record` (same bytes, the caller's names). None when neither is known, with
+        `caller_record` (same bytes, the caller's names). A one-field fixed DFHCOMMAREA
+        (`PIC X(n)`) leaves the layout to a caller record of known width that fits in its n
+        bytes, and outranks one WIDER than n the same way. None when neither is known, with
         the reason in `commarea_gap`: a variable-length DFHCOMMAREA (`OCCURS ...
         DEPENDING ON EIBCALEN`) no caller pairs with, or no DFHCOMMAREA at all.
         `containers` -- every GET / PUT CONTAINER naming a resolved container:
@@ -2304,7 +3108,7 @@ class GalaxyIR:
                         }
                     )
 
-        def layout_of(ef: EngineFile, operand: Optional[str]) -> Optional[tuple]:
+        def layout_of(ef: EngineFile, operand: str | None) -> tuple | None:
             name, qualifier = _operand_name(operand)
             found = self._find_item(ef, name, qualifier) if name else []
             if not found:
@@ -2360,6 +3164,11 @@ class GalaxyIR:
                 commarea["alternatives"] = [
                     {"record": o[3], "file": o[2], "bytes": o[4]["bytes"], "sources": o[5]} for o in options[1:]
                 ]
+                own = self._dfhcommarea(ef)
+                if own is not None and any(src["verb"] in ("LINK", "XCTL") for src in sources):
+                    # a LINKed / XCTLed-to program only knows its own LINKAGE: its DTO is named after this, whatever
+                    # the caller passes (a RETURN TRANSID hands the next task the caller's own record: that name stays)
+                    commarea["declared_record"] = own.name
             else:
                 own = self._dfhcommarea(ef)
                 area = "the main procedure's parameter area" if ef.language == "pli" else "DFHCOMMAREA"
@@ -2533,9 +3342,25 @@ class GalaxyIR:
         several). `statements`: one per embedded statement that names the table --
         `file`, `line`, `verb`, `access`, `cursor`, `host_variables`, `statement`
         (the text, #3618) -- plus, for a DECLARE CURSOR, `cursor_use`: the OPEN /
-        FETCH / CLOSE lines of that cursor in the same file. Facts only.
+        FETCH / CLOSE lines of that cursor in the same file, and, for a statement in a
+        member a program COPYs or EXEC SQL INCLUDEs (CardDemo's CSDB2RPY: a priming
+        query), `included_by`: the programs that include it, directly or through other
+        members (presence-keyed). Facts only.
         """
         tables: dict[str, dict] = {}
+        includers: dict[str, set] = {}  # a member's path -> the programs (files with PROGRAM-IDs) that include it
+        for f in self.files.values():
+            if not f.program_ids:
+                continue
+            todo, seen_members = list(f.copy_deps), set()
+            while todo:
+                m = todo.pop()
+                if m in seen_members:
+                    continue
+                seen_members.add(m)
+                includers.setdefault(m, set()).add(f.file_path)
+                if m in self.files:
+                    todo += self.files[m].copy_deps
 
         def entry(name: str) -> dict:
             key = name.upper().split(".")[-1]
@@ -2573,12 +3398,44 @@ class GalaxyIR:
                 }
                 if st.verb == "DECLARE CURSOR" and st.cursor:
                     row["cursor_use"] = uses.get(st.cursor, [])
+                if not f.program_ids and includers.get(f.file_path):
+                    row["included_by"] = sorted(includers[f.file_path])
                 entry(st.table)["statements"].append(row)
         out = []
         for key in sorted(tables):
             e = tables[key]
             e["names"] = sorted(e["names"])
             out.append(e)
+        return out
+
+    def db2_values(self) -> list:
+        """Every embedded statement that sets host variables from an expression and names no table -- `SET :H =
+        expr` (GenApp's `SET :DB2-CUSTOMERNUM-INT = IDENTITY_VAL_LOCAL()`) -- which db2_tables, being per table,
+        leaves out. One row per statement, the keys of a db2_tables statement (`file`, `line`, `verb`,
+        `host_variables`, `statement`, `included_by` for a statement in an included member). Facts only."""
+        includers: dict[str, set] = {}
+        for f in self.files.values():
+            if not f.program_ids:
+                continue
+            todo, seen_members = list(f.copy_deps), set()
+            while todo:
+                m = todo.pop()
+                if m in seen_members:
+                    continue
+                seen_members.add(m)
+                includers.setdefault(m, set()).add(f.file_path)
+                if m in self.files:
+                    todo += self.files[m].copy_deps
+        out = []
+        for f in sorted(self.files.values(), key=lambda x: x.file_path):
+            for st in f.sql_statements:
+                if st.table or st.verb != "SET" or not re.match(r"\A\s*SET\s*+\(?\s*:", st.statement or "", re.I):
+                    continue  # SET CURRENT ... (a special register) sets no host variable
+                row = {"file": f.file_path, "line": st.line, "verb": st.verb, "access": None, "cursor": None,
+                       "host_variables": list(st.host_variables), "statement": st.statement}  # fmt: skip
+                if not f.program_ids and includers.get(f.file_path):
+                    row["included_by"] = sorted(includers[f.file_path])
+                out.append(row)
         return out
 
     def queue_flows(self) -> list:
@@ -2602,6 +3459,101 @@ class GalaxyIR:
             )
         return flows
 
+    _TEMPLATE_WILD = re.compile(r"@[^@.\s]+@|#+")
+    _TEMPLATE_FIGURATIVE = frozenset({"SPACE", "SPACES", "ZERO", "ZEROS", "ZEROES", "LOW-VALUE", "LOW-VALUES", "HIGH-VALUE",
+                                      "HIGH-VALUES", "QUOTE", "QUOTES", "NULL", "NULLS"})  # fmt: skip
+
+    _RUNTIME_CHAR = "\x00"  # one character a task fills in at run time (a blank X leaf of a file-name group)
+
+    def _group_template(self, ef: EngineFile, operand: str | None, runtime: bool = False) -> str | None:
+        """#4771: the name a group operand spells, from its elementary items' VALUEs in order (zECS's
+        `01 ZF-FCT. 02 ZF-TRANID PIC X(04) VALUE 'ZC##'. 02 FILLER PIC X(04) VALUE 'FILE'.` -> `ZC##FILE`, the `##`
+        the install's table suffix). None unless the item is a group of plain, valued, single-occurrence X items.
+        #5089: with `runtime`, an X item with no VALUE (or VALUE SPACES) is a run-time part of the name, one
+        `_RUNTIME_CHAR` per character (ZECS000's `ZF-TRANID PIC X(04)` MOVEd from the RETRIEVEd transaction id)."""
+        item, qual = _operand_name(operand)
+        found = self._find_item(ef, item, qual) if item else []
+        if not found or not found[0][1].children:
+            return None
+        parts: list[str] = []
+
+        def leaves(it: EngineDataItem) -> bool:
+            for c in it.children:
+                if c.level == 88:
+                    continue
+                if c.redefines or c.occurs_max:
+                    return False
+                if c.children:
+                    if not leaves(c):
+                        return False
+                    continue
+                size = re.fullmatch(r"X\((\d+)\)|(X+)", (c.pic or "").upper().replace(" ", ""))
+                value = c.value
+                if size is None:
+                    return False
+                width = int(size.group(1)) if size.group(1) else len(size.group(2))
+                if runtime and (value is None or value.upper() in ("SPACE", "SPACES")):
+                    parts.append(self._RUNTIME_CHAR * width)
+                    continue
+                if value is None or value.upper() in self._TEMPLATE_FIGURATIVE:
+                    return False
+                parts.append(value[:width].ljust(width))
+            return True
+
+        if not leaves(found[0][1]):
+            return None
+        return "".join(parts).rstrip().upper() or None
+
+    def _template_names(self, ef: EngineFile, op: EngineCicsResource, defined: Sequence[str]) -> set[str]:
+        """#4771: the CSD file name(s) a FILE operand with no resolved name stands for -- its group's template
+        (`_group_template`) read against the defined names with every `#` run and `@SYMBOL@` one wildcard
+        (`ZC##FILE` ~ `ZC@ID@FILE`). Exactly one definition or none: two would be a guess."""
+        if op.name or op.candidates or op.resolution not in ("unresolved", None):
+            return set()
+        template = self._group_template(ef, op.operand)
+        if not template:
+            return self._runtime_names(ef, op, defined)
+        shape = self._TEMPLATE_WILD.sub("*", template)
+        hits = {d.upper() for d in defined if self._TEMPLATE_WILD.sub("*", d.upper()) == shape}
+        return hits if len(hits) == 1 else set()
+
+    def _runtime_names(self, ef: EngineFile, op: EngineCicsResource, defined: Sequence[str]) -> set[str]:
+        """#5089 (#4771): a group with run-time parts (`_group_template(runtime=True)`: ZECS000's `ZF-FCT` = the
+        transaction id MOVEd into a blank X(04) + 'FILE') read against the defined names: the one whose fixed
+        characters agree at every position, a `#` run or an `@SYMBOL@` standing for characters the install chooses.
+        At least three fixed characters, and exactly one definition: a pattern that fits several names, or that
+        says too little, names no file."""
+        pattern = self._group_template(ef, op.operand, runtime=True)
+        if not pattern or pattern.count(self._RUNTIME_CHAR) == 0:
+            return set()
+        if sum(c not in (self._RUNTIME_CHAR, "#") for c in pattern) < 3:
+            return set()
+        hits = {d.upper() for d in defined if self._fits(pattern, d.upper())}
+        return hits if len(hits) == 1 else set()
+
+    def _fits(self, pattern: str, name: str) -> bool:
+        """`name` (with `#` runs and `@SYMBOL@` wildcards) can spell `pattern` (run-time characters, `#` any)."""
+        toks: list[tuple[str, int]] = []
+        pos = 0
+        for m in self._TEMPLATE_WILD.finditer(name):
+            toks += [(ch, 0) for ch in name[pos : m.start()]]
+            toks.append(("#", len(m.group()) if m.group().startswith("#") else -1))
+            pos = m.end()
+        toks += [(ch, 0) for ch in name[pos:]]
+        any_char = (self._RUNTIME_CHAR, "#")
+
+        def go(t: int, p: int) -> bool:
+            if t == len(toks):
+                return p == len(pattern)
+            ch, width = toks[t]
+            if width == 0:  # a literal character
+                return p < len(pattern) and pattern[p] in (ch, *any_char) and go(t + 1, p + 1)
+            if width > 0:  # a `#` run: that many characters the install chooses
+                return p + width <= len(pattern) and go(t + 1, p + width)
+            return any(go(t + 1, p + k) for k in range(1, len(pattern) - p + 1))  # @SYMBOL@: one or more
+
+        return go(0, 0)
+
     def _cics_ops_lineage(self, kind: str, csd_join: str, key: str) -> list:
         """Program -> CICS resource of `kind` -> the CSD join `csd_join` (#3356).
 
@@ -2619,7 +3571,8 @@ class GalaxyIR:
             for op in f.cics_resources:
                 if op.kind != kind or (kind == "QUEUE" and op.qualifier != "TD"):
                     continue
-                for name in sorted(op.names):
+                names = op.names or (self._template_names(f, op, list(by_name)) if kind == "FILE" else set())
+                for name in sorted(names):
                     entry = grouped.setdefault(
                         (f.file_path, name),
                         {"program": f.file_path, "name": name, "accesses": set(), "verbs": set(), "lines": []},
@@ -2671,7 +3624,7 @@ class GalaxyIR:
                     out.setdefault(pid.upper(), f.file_path)
         return out
 
-    def _nearest_program(self, name: str, from_file: str) -> Optional[str]:
+    def _nearest_program(self, name: str, from_file: str) -> str | None:
         """The file declaring PROGRAM-ID `name` as seen from `from_file`: the only
         declarer, else the one sharing the longest directory prefix with `from_file`
         (zOE's COBOL/SAM1 -> COBOL/SAM2, not multiroot/sam/SAM2); None when none
@@ -2687,7 +3640,7 @@ class GalaxyIR:
 
         def shared(path: str) -> int:
             n = 0
-            for a, b in zip(home, Path(path).parent.parts):
+            for a, b in zip(home, Path(path).parent.parts, strict=False):  # reason: path parts may differ in length
                 if a != b:
                     break
                 n += 1
@@ -2697,7 +3650,7 @@ class GalaxyIR:
         nearest = [h for h in hits if shared(h) == best]
         return nearest[0] if len(nearest) == 1 else None
 
-    def _program_file(self, name: Optional[str]) -> Optional[str]:
+    def _program_file(self, name: str | None) -> str | None:
         """The file declaring PROGRAM-ID `name`, when exactly one does."""
         if not name:
             return None
@@ -2708,7 +3661,7 @@ class GalaxyIR:
         ]
         return hits[0] if len(hits) == 1 else None
 
-    def _transaction_file(self, transid: Optional[str]) -> Optional[str]:
+    def _transaction_file(self, transid: str | None) -> str | None:
         """The program file a transaction id routes to (CSD map), when exactly one."""
         if not transid:
             return None
@@ -2738,7 +3691,7 @@ class GalaxyIR:
         resolved name or a MOVE candidate (an `ambiguous` producer that PUTs one
         of CIPA..CIPI in a loop reaches every consumer of one of them).
         """
-        handoffs: set[tuple[str, str, Optional[str]]] = set()
+        handoffs: set[tuple[str, str, str | None]] = set()
         for f in self.files.values():
             for op in f.cics_resources:
                 if op.kind != "CHANNEL":
@@ -2763,7 +3716,7 @@ class GalaxyIR:
         rank = {"channel": 0, "handoff": 1, "unverified": 2}
         best: dict[tuple[str, str, str], dict] = {}
 
-        def handed(src: str, dst: str, chan: Optional[str]) -> bool:
+        def handed(src: str, dst: str, chan: str | None) -> bool:
             return any(a == src and b == dst and (chan is None or c in (None, chan)) for a, b, c in handoffs)
 
         for p_file, p_names, p_chan, p_explicit in puts:
@@ -2874,9 +3827,10 @@ class GalaxyIR:
                 )
         return out
 
-    def _jcl_member(self, name: Optional[str], proc: bool) -> tuple[Optional[str], list]:
+    def _jcl_member(self, name: str | None, proc: bool, order: Sequence[str] = ()) -> tuple[str | None, list]:
         """(the one JCL file named `name`, every candidate). A PROC prefers a
-        procedure member (`.prc`/`.proc`, or a `proc` directory); a job the rest."""
+        procedure member (`.prc`/`.proc`, or a `proc` directory); a job the rest. Where that leaves several, `order`
+        (the job's JCLLIB ORDER, #4891) picks: see `_ordered_member`."""
         if not name:
             return None, []
         hits = sorted(
@@ -2889,7 +3843,146 @@ class GalaxyIR:
             return Path(p).suffix.lower() in (".prc", ".proc") or "proc" in {x.lower() for x in Path(p).parts[:-1]}
 
         preferred = [p for p in hits if is_proc(p) == proc] or hits
-        return (preferred[0] if len(preferred) == 1 else None), hits
+        if len(preferred) == 1:
+            return preferred[0], hits
+        return self._ordered_member(hits, order), hits
+
+    def _ordered_member(self, hits: list, order: Sequence[str]) -> str | None:
+        """#4891: JCL Reference, JCLLIB: "The system searches the libraries in the order in which you specify them".
+        A library is a directory named for it. A library with no such directory may hold the member unseen, and two
+        copies under one library name leave it open: neither is answered (None)."""
+        if not hits or not order:
+            return None
+        libraries = {Path(f.file_path).parent.name.upper() for f in self.files.values() if f.language == "jcl"}
+        for library in order:
+            if library not in libraries:
+                return None
+            found = [p for p in hits if Path(p).parent.name.upper() == library]
+            if found:
+                return found[0] if len(found) == 1 else None
+        return None
+
+    def _jcl_text(self, ef: EngineFile) -> str | None:
+        """The source of a scanned JCL file, when the caller has the tree (`source_root`)."""
+        if self.source_root is None or not (path := self.source_root / ef.file_path).is_file():
+            return None
+        return read_source(path, declared=self.source_page(ef.file_path)).text
+
+    def _jcllib(self, ef: EngineFile, rows: list) -> list[str]:
+        """#4891: the libraries the JCLLIB ORDER of the job whose rows are `rows` names, in coded order. [] when it
+        codes none, the source is not at hand, or its symbols do not resolve."""
+        job = next((r for r in rows if r.kind == "JOB"), None)
+        text = self._jcl_text(ef) if job else None
+        if job is None or text is None:
+            return []
+        cards = sorted(r.line for r in ef.job_flow if r.kind == "JOB")
+        end = next((n for n in cards if n > job.line), None)
+        first = 0 if job.line == cards[0] else job.line
+        try:
+            return _jcllib_order([s for s in _statements(text) if first <= s[0] and (end is None or s[0] < end)])
+        except JclProcRefused:
+            return []
+
+    @staticmethod
+    def _apply_set(table: dict[str, str], r: EngineJobFlow) -> None:
+        """#4891: a SET row's value into `table`, read through the values already in it; one still holding a symbol
+        takes the name out (never a value from a lower layer)."""
+        value = _substituted(r.parm or "", table, _PARM_VALUE) or ""
+        if "&" in value:
+            table.pop((r.name or "").upper(), None)
+        else:
+            table[(r.name or "").upper()] = value
+
+    @staticmethod
+    def _bound_dd(r: EngineJobFlow, table: dict[str, str]) -> EngineJobFlow | None:
+        """#4891: DD row `r` with the symbols of its dataset name, DISP and SYSOUT replaced from `table`, or None when
+        one is left (a `&&` temporary, an unset or unusable symbol): the row is then not carried."""
+        if "&" not in str((r.dsn, r.disp, r.disp_normal, r.disp_abnormal, r.sysout)):
+            return r
+        dsn = r.dsn
+        if dsn and "&" in dsn:
+            dsn = (_substituted(dsn, table, _PLAIN_VALUE) or "").upper()
+            if not _BOUND_DSNAME.fullmatch(dsn) or dsn.split("(")[0] == "NULLFILE":
+                return None
+        out = dataclasses.replace(
+            r,
+            dsn=dsn,
+            bound=True,
+            disp=_bound_field(r.disp, table, _DISP_STATUS),
+            disp_normal=_bound_field(r.disp_normal, table, _DISP_END),
+            disp_abnormal=_bound_field(r.disp_abnormal, table, _DISP_END),
+            sysout=_bound_field(r.sysout, table, _SYSOUT_CLASS),
+        )
+        return None if "&" in str((out.dsn, out.disp, out.disp_normal, out.disp_abnormal, out.sysout)) else out
+
+    @staticmethod
+    def _symbols_before(rows: Sequence[EngineJobFlow], line: int) -> dict[str, str]:
+        """#4891: the job-level SET values in force at `line` (a group's SETs carry the line of its INCLUDE)."""
+        table: dict[str, str] = {}
+        for r in rows:
+            if r.kind == "SET" and not r.in_proc and r.name and r.line < line:
+                GalaxyIR._apply_set(table, r)
+        return table
+
+    def _group_sets(
+        self,
+        name: str | None,
+        order: Sequence[str],
+        depth: int = 1,
+        values: dict[str, str] | None = None,
+        allow_exec: bool = False,
+    ) -> list | None:
+        """#4891: the SET, DD and (`allow_exec`) EXEC rows INCLUDE group `name` holds, nested groups in place, for a
+        group that holds nothing but SET, OUTPUT, DD, INCLUDE and EXEC statements; else None (not spliced). `values`
+        are the symbols in force at the INCLUDE: a DD of the group takes them, and the SETs before it in the group.
+        Read from the member's source: a statement the scan records no row for must not pass unseen. Without the
+        source only an OUTPUT-only group is answered."""
+        member, _cands = self._jcl_member(name, False, order)
+        mf = self.files.get(member or "")
+        if mf is None or depth > _NEST_LEVELS:
+            return None
+        text = self._jcl_text(mf)
+        if text is None:
+            return [] if mf.job_flow and all(r.kind == "OUTPUT" for r in mf.job_flow) else None
+        ops = [s[2] for s in _statements(text)]
+        if set(ops) - {"SET", "OUTPUT", "INCLUDE", "DD", "EXEC"} or ("EXEC" in ops and not allow_exec):
+            return None
+        # a step the scan records no row for is not carried; a DD that names another step is not either
+        steps = [r for r in mf.job_flow if r.kind == "STEP"]
+        dds = [r for r in mf.job_flow if r.kind in _DD_KINDS]
+        if len(steps) != ops.count("EXEC") or len(dds) != ops.count("DD"):
+            return None
+        if any(line.strip() and not line.startswith(("//", "/*")) for line in text.splitlines()):
+            return None  # in-stream data
+        table = dict(values or {})
+        out: list = []
+        current = None  # the step in this group a DD follows
+        for r in mf.job_flow:
+            if r.kind == "SET":
+                self._apply_set(table, r)
+                out.append(r)
+            elif r.kind == "STEP":
+                if r.in_proc or r.if_cond or r.if_chain:
+                    return None
+                current = r
+                out.append(r)
+            elif r.kind in _DD_KINDS:
+                if r.step_name and (current is None or r.step_name.upper() != (current.step_name or "").upper()):
+                    return None
+                if (bound := self._bound_dd(r, table)) is None:
+                    return None
+                out.append(bound)
+            elif r.kind == "INCLUDE":
+                inner = self._group_sets(r.name, order, depth + 1, table, allow_exec)
+                if inner is None:
+                    return None
+                for x in inner:
+                    if x.kind == "SET":
+                        self._apply_set(table, x)
+                    elif x.kind == "STEP":
+                        current = None  # a DD after it is the scan's guess at which step it follows
+                out += inner
+        return out
 
     def job_submissions(self) -> list:
         """Every job submission to the internal reader the repository shows (#3448).
@@ -3028,7 +4121,7 @@ class GalaxyIR:
         ]
 
     @staticmethod
-    def _owning_unit(ef: EngineFile, line: int) -> Optional[str]:
+    def _owning_unit(ef: EngineFile, line: int) -> str | None:
         """The paragraph / section a line belongs to: the last unit starting at or before it."""
         owner = None
         for u in sorted(ef.units, key=lambda x: x.start_line):
@@ -3113,7 +4206,7 @@ class GalaxyIR:
         (the WRITEQ), `queue`, `trigger_level`, `transid`, `program` (the CSD
         transaction's program) and `resolves_to` (its file, or None).
         """
-        triggered: dict[str, tuple[str, Optional[int]]] = {}
+        triggered: dict[str, tuple[str, int | None]] = {}
         for f in self.files.values():
             for r in f.csd_resources:
                 if r.resource_type != "TDQUEUE" or not r.transid:
@@ -3146,8 +4239,8 @@ class GalaxyIR:
         return out
 
     def _key_position(
-        self, ef: EngineFile, fd_name: str, key: Optional[str], copies: Optional[list] = None
-    ) -> tuple[Optional[int], Optional[int]]:
+        self, ef: EngineFile, fd_name: str, key: str | None, copies: list | None = None
+    ) -> tuple[int | None, int | None]:
         """(byte offset, length) of data-name `key` inside the FD `fd_name`'s record:
         a 01 of the FD in the program, or a record of a COPY member inside the FD
         entry (`FD X. COPY Y.`). Offsets are from the record's start."""
@@ -3294,14 +4387,21 @@ class GalaxyIR:
         names the path). Its `users` are the programs that touch it:
           - `cics`: `program`, `name` (the CICS file), `via` (the AIX path, or
             None), `verbs`, `lines`, `records` (each INTO / FROM area: `record`,
-            `file`, `layout`) and `ridflds` (each RIDFLD with its `offset` /
+            `file`, `layout`; a FROM area written with a LENGTH that is not its
+            size is the window of that many bytes from it -- `length`,
+            `window_of` / `window_offset` its 01 record and offset, `overlay` the
+            REDEFINES that lays out the window's end) and `ridflds` (each RIDFLD with its `offset` /
             `length` in the program's record, None when not a field of it);
           - `batch`: `program`, `name` (the SELECT), `dd`, `access_mode`,
             `modes` (OPEN modes from the JCL lineage), `record_key` with its
             `key_offset` / `key_length`, `alternate_keys`, and the FD record
             (`records`, as above).
         A CICS file with no CSD DSNAME in the repository is its own store,
-        `dataset` None and `name` the CICS file. `defined_by` says how the store's
+        `dataset` None and `name` the CICS file.
+        An INDEXED SELECT whose DD name no JCL in the repository binds (#11410, P148)
+        is its own store, listed last: `dataset` None, `name` the DD name,
+        `organization` INDEXED and the key the program's RECORD KEY (`_unbound_ksds`).
+        `defined_by` says how the store's
         DEFINE was found: `{"match": "exact"}`, None (no DEFINE), or -- #3656 -- a
         CANDIDATE join `{"match": "symbolic", "pattern", "evidence"}`: an IDCAMS name
         written with installation symbols (`@BANK_PREFIX@.CUSTOMER`, `<USRHLQ>.X`,
@@ -3320,7 +4420,7 @@ class GalaxyIR:
         def first(name: str, kind: str):
             return next(((d, w) for d, w in defines.get(name.upper(), []) if d.kind == kind), (None, None))
 
-        def base_of(dsn: str) -> tuple[str, Optional[str]]:
+        def base_of(dsn: str) -> tuple[str, str | None]:
             """(base cluster, the path it is opened through) for a dataset name."""
             dsn = dsn.upper()
             path, _ = first(dsn, "PATH")
@@ -3334,7 +4434,7 @@ class GalaxyIR:
 
         stores: dict[str, dict] = {}
 
-        def store(key: str, dataset: Optional[str], name: Optional[str] = None) -> dict:
+        def store(key: str, dataset: str | None, name: str | None = None) -> dict:
             if key not in stores:
                 cluster, where = first(dataset, "CLUSTER") if dataset else (None, None)
                 stores[key] = {
@@ -3394,34 +4494,50 @@ class GalaxyIR:
                             }
                         )
 
-        def record_of(ef: EngineFile, name: Optional[str]) -> Optional[dict]:
+        def record_of(ef: EngineFile, name: str | None, op: EngineCicsResource | None = None) -> dict | None:
             item, _q = _operand_name(name)
             found = self._find_item(ef, item, _q) if item else []
             if not found:
                 return None
             owner, it, extension = found[0]
             layout = self.record_layout(owner, it, extension)
-            return {"record": it.name, "file": owner.file_path, "layout": layout}
+            rec = {"record": it.name, "file": owner.file_path, "layout": layout}
+            # A WRITE / REWRITE FROM(area) LENGTH(n) writes the n bytes AT the area: when n is more
+            # than the area's own size (GenApp's FROM(CA-CUSTOMER-NUM) LENGTH(CUSTOMER-RECORD-SIZE) =
+            # 225 bytes from a 10-byte field), the record is that window of the area's 01 record.
+            if op is not None and (op.record_clause or "").upper() == "FROM":
+                n = self._length_value(ef, op.attributes)
+                if n is not None and layout.get("bytes") is not None and n > layout["bytes"]:
+                    window = self._record_window(ef, owner, it, it.name, _q, n)
+                    if window is not None:
+                        rec.update(window)
+            return rec
 
         # CICS: every EXEC CICS FILE command, per (program, file)
         for f in sorted(self.files.values(), key=lambda x: x.file_path):
             per: dict[str, dict] = {}
             for op in f.cics_resources:
-                if op.kind != "FILE" or not op.name:
+                if op.kind != "FILE":
                     continue
-                fname = op.name.upper()
+                if op.name:
+                    fname = op.name.upper()
+                else:  # #4771: a group operand spelling a template (ZC##FILE) is the CSD file it matches (ZC@ID@FILE)
+                    template_hit = self._template_names(f, op, list(csd_files))
+                    if not template_hit:
+                        continue
+                    (fname,) = template_hit
                 u = per.setdefault(fname, {"verbs": set(), "lines": [], "records": {}, "ridflds": {}})
                 u["verbs"].add(op.verb)
                 u["lines"].append(op.line)
-                rec = record_of(f, op.record) if op.record else None
+                rec = record_of(f, op.record, op) if op.record else None
                 if rec:
-                    u["records"].setdefault((rec["file"], rec["record"]), rec)
+                    u["records"].setdefault((rec["file"], rec["record"], rec["layout"].get("bytes")), rec)
                 m = re.search(r"\bRIDFLD\(([^)]*)\)", op.attributes or "")
                 if m:
                     u["ridflds"].setdefault(m.group(1).strip().upper(), rec)
             for fname, u in sorted(per.items()):
                 defs = [(r, w) for r, w in csd_files.get(fname, []) if r.dsname]
-                targets: list[tuple[Optional[str], Optional[str]]] = sorted({base_of(r.dsname) for r, _ in defs})
+                targets: list[tuple[str | None, str | None]] = sorted({base_of(r.dsname) for r, _ in defs})
                 if not targets:
                     targets = [(None, None)]
                 ridflds = []
@@ -3444,6 +4560,7 @@ class GalaxyIR:
                     )
 
         # batch: every keyed SELECT, through the datasets the JCL binds its DD to
+        unbound: list[tuple[dict, dict]] = []
         modes: dict[tuple[str, str], set] = {}
         for e in self.dataset_lineage():
             modes.setdefault((e["program"], (e["dd_name"] or "").upper()), set()).update(e["modes"] or [])
@@ -3453,24 +4570,25 @@ class GalaxyIR:
             rec = None
             if fd is not None:
                 rec = {"record": fd.name, "file": f.file_path, "layout": self.record_layout(f, fd)}
+            user = {
+                "kind": "batch",
+                "program": v["program"],
+                "name": v["select"],
+                "via": None,
+                "dd": v["dd"],
+                "access_mode": v["access_mode"],
+                "modes": sorted(modes.get((v["program"], (v["dd"] or "").upper()), set())),
+                "record_key": v["record_key"],
+                "key_offset": v["key_offset"],
+                "key_length": v["key_length"],
+                "alternate_keys": v["alternate_keys"],
+                "records": [rec] if rec else [],
+            }
             for ds in v["datasets"] or []:
                 base, via = base_of(ds)
-                store(base, base)["users"].append(
-                    {
-                        "kind": "batch",
-                        "program": v["program"],
-                        "name": v["select"],
-                        "via": via,
-                        "dd": v["dd"],
-                        "access_mode": v["access_mode"],
-                        "modes": sorted(modes.get((v["program"], (v["dd"] or "").upper()), set())),
-                        "record_key": v["record_key"],
-                        "key_offset": v["key_offset"],
-                        "key_length": v["key_length"],
-                        "alternate_keys": v["alternate_keys"],
-                        "records": [rec] if rec else [],
-                    }
-                )
+                store(base, base)["users"].append({**user, "via": via})
+            if not v["datasets"]:
+                unbound.append((v, user))
 
         for s in stores.values():
             if s.get("defined"):
@@ -3546,11 +4664,198 @@ class GalaxyIR:
                 cand["defined"] = True
 
                 cand["defined_by"] = {"match": "symbolic", "pattern": sym["dataset"], "evidence": evidence}
+                # #4949: the programs the JCL binds to the symbolic dataset (a batch step's DD) are users of the merged
+                # store; dropping them left the batch SELECT with no repository in the generated project
+                cand["users"].extend(sym["users"])
+                cand["cics_files"].extend(c for c in sym["cics_files"] if c not in cand["cics_files"])
                 to_drop.add(sym_key)
 
-        return [stores[k] for k in sorted(stores) if k not in to_drop]
+        # Last, so that a consumer naming the stores in order keeps the names of the others.
+        return [stores[k] for k in sorted(stores) if k not in to_drop] + self._unbound_ksds(unbound)
 
-    def _position_in(self, ef: EngineFile, operand: str, layout: Optional[dict]) -> tuple[Optional[int], Optional[int]]:
+    def _unbound_ksds(self, unbound: list) -> list:
+        """The stores of the INDEXED SELECTs that no JCL gives a data set (#11410, P148).
+
+        IBM: SELECT, RECORD KEY and FD describe the file completely; the data set is the one the DD
+        name is given at run time. So the program's own entry is enough for a store when the ASSIGN
+        is a DD name (not a data item: a dynamic assignment) and the key is a field of the FD's
+        record. A DD name that any JCL in the repository gives, even to an unknown data set or DUMMY,
+        is left alone. Programs share a store when DD name, key and record length agree (one DD of a
+        step is one data set); other shapes are stores of their own."""
+        given = {
+            d.dd_name.upper().split(".")[-1]
+            for f in self.files.values()
+            for d in [*(x for x in f.datasets if x.is_binding), *f.job_flow]
+            if d.dd_name
+        }
+        found: dict[tuple, dict] = {}
+        for v, user in unbound:
+            # assignment-name is [label-][S-|AS-]ddname
+            dd = (v["dd"] or "").upper().split("-")[-1]
+            records = user["records"]
+            if (
+                v["organization"] != "INDEXED"
+                or not records
+                or v["key_offset"] is None
+                or not re.fullmatch(r"[A-Z@#$][A-Z0-9@#$]{0,7}", dd)
+                or dd in ("DYNAMIC", "EXTERNAL")
+                or self._find_item(self.files[v["program"]], v["dd"], None)
+                or dd in given
+            ):
+                continue
+            shape = (dd, v["key_offset"], v["key_length"], records[0]["layout"].get("bytes"))
+            found.setdefault(
+                shape,
+                {
+                    "dataset": None,
+                    "name": dd,
+                    "defined": False,
+                    "organization": "INDEXED",
+                    "key_offset": None,
+                    "key_length": None,
+                    "record_max": None,
+                    "defined_in": None,
+                    "line": None,
+                    "alternate_indexes": [],
+                    "cics_files": [],
+                    "users": [],
+                    "defined_by": None,
+                },
+            )["users"].append(user)
+        return [found[k] for k in sorted(found, key=str)]
+
+    @staticmethod
+    def _length_value(ef: EngineFile, attributes: str | None) -> int | None:
+        """The byte count of an EXEC CICS command's LENGTH(...): an integer literal, or a data-name
+        whose VALUE is one (GenApp's `CUSTOMER-RECORD-SIZE PIC S9(4) BINARY VALUE 0225`) and that the
+        program does not change -- no data move targets it and no INTO / SET command returns a length
+        in it. None for `LENGTH OF x`, an expression, or a data-name with no numeric VALUE. (A COMPUTE
+        whose expression names no data item -- `COMPUTE L = LENGTH OF X` -- leaves no data move row, so
+        such a VALUE must not be trusted alone: callers use it only where it exceeds the area.)"""
+        m = re.search(r"(?<![A-Z0-9-])LENGTH\(\s*+((?:[^()]*?[^()\s])??)\s*+\)", attributes or "", re.I)
+        if not m:
+            return None
+        arg = m.group(1)
+        if re.fullmatch(r"\+?[0-9]{1,9}", arg):
+            return int(arg)
+        name, qualifier = _operand_name(arg)
+        if not name or not re.fullmatch(r"[A-Z0-9][A-Z0-9-]*", name, re.I):
+            return None
+        hits = [it for it in ef.data_items if it.name.upper() == name.upper() and it.level not in (66, 88)]
+        if len(hits) != 1 or qualifier:
+            return None
+        value = (hits[0].value or "").strip()
+        if not re.fullmatch(r"\+?[0-9]{1,9}", value) or int(value.lstrip("+")) == 0:
+            return None
+        if any((_operand_name(m.target)[0] or "").upper() == name.upper() for m in ef.data_moves):
+            return None
+        for op in ef.cics_resources:
+            if (op.record_clause or "").upper() in ("INTO", "SET"):
+                m2 = re.search(r"(?<![A-Z0-9-])LENGTH\(\s*+((?:[^()]*?[^()\s])??)\s*+\)", op.attributes or "", re.I)
+                if m2 and (_operand_name(m2.group(1))[0] or "").upper() == name.upper():
+                    return None
+        return int(value.lstrip("+"))
+
+    def _record_window(self, ef: EngineFile, owner: EngineFile, item: EngineDataItem, name: str,
+                       qualifier: str | None, length: int) -> dict | None:  # fmt: skip
+        """The `length` bytes of storage that start at data item `item`, as a record layout (offsets from
+        the item), or None when they cannot be laid out exactly.
+
+        The bytes come from the 01 record that holds the item in program `ef`. Where the window ends
+        inside an item that other items REDEFINE, the first redefinition (in source order) whose
+        fields end exactly at the window's end lays that part out: GenApp's 225 bytes from
+        CA-CUSTOMER-NUM end inside CA-REQUEST-SPECIFIC, and CA-CUSTOMER-REQUEST (FIRST-NAME ..
+        EMAIL-ADDRESS) is the one of its redefinitions that ends there. None when no root holds the
+        item, a width is unknown, the window runs past the record, or a field straddles its end."""
+        if owner is ef:
+            by_ordinal = {it.ordinal: it for it in ef.data_items}
+            root, seen = item, 0
+            while root.parent_ordinal is not None and root.parent_ordinal in by_ordinal and seen < 64:
+                root, seen = by_ordinal[root.parent_ordinal], seen + 1
+            roots = [root]
+        else:
+            roots = [r for r in ef.records if r.level not in (66, 88)]
+        for root in roots:
+            layout = self.record_layout(ef, root)
+            if layout.get("bytes") is None or layout.get("variable"):
+                continue
+            fields = layout["fields"]
+            if owner is not ef and not any(
+                (f.get("name") or "").upper() == name.upper() and f.get("file") == owner.file_path for f in fields
+            ):
+                continue
+            start, _width = self._position_in(ef, name if not qualifier else f"{name} OF {qualifier}", layout)
+            if start is None:
+                continue
+            end = start + length
+            if end > layout["bytes"]:
+                return None
+            overlay = None
+            for _ in range(8):  # a redefinition may itself end inside a redefined item
+                cut = next((f for f in fields if f["offset"] < end < f["offset"] + f["bytes"]), None)
+                if cut is None:
+                    break
+                swap = self._overlay_at(ef, root, cut["offset"], end)
+                if swap is None:
+                    return None
+                lo, hi, overlay, sub = swap
+                fields = sorted([f for f in fields if not lo <= f["offset"] < hi] + sub, key=lambda f: f["offset"])
+            else:
+                return None
+            inside = [dict(f, offset=f["offset"] - start) for f in fields if start <= f["offset"] < end]
+            if any(f["offset"] + f["bytes"] > length for f in inside):
+                return None
+            window = {"bytes": length, "variable": False, "fields": inside,
+                      "unexpanded": layout.get("unexpanded", []), "copybooks": layout.get("copybooks", [])}  # fmt: skip
+            out: dict = {"layout": window, "length": length, "window_of": root.name, "window_offset": start}
+            if overlay:
+                out["overlay"] = overlay
+            return out
+        return None
+
+    def _overlay_at(self, ef: EngineFile, root: EngineDataItem, at: int, end: int) -> tuple | None:
+        """(lo, hi, redefining item's name, its fields at lo) for the innermost item of `root` that
+        holds offset `at` and is REDEFINEd by an item whose own fields end exactly at `end`; None when none."""
+        junctions: list = []  # (offset, bytes, [(file, redefining item)])
+
+        def walk(owner: EngineFile, it: EngineDataItem, offset: int, depth: int) -> bool:
+            if _is_elementary(it) or it.occurs_max:
+                return True
+            placed: dict = {}
+            pos = offset
+            for kid_file, kid in self._expanded_children(owner, it, ef, depth):
+                if kid_file is None or kid.level in (66, 88):
+                    continue
+                if kid.redefines:
+                    base = placed.get(kid.redefines.upper())
+                    if base is not None:
+                        base[2].append((kid_file, kid))
+                    continue
+                size = self.record_layout(kid_file, kid).get("bytes")
+                if size is None:
+                    return False
+                entry: tuple[int, int, list] = (pos, size, [])
+                placed[kid.name.upper()] = entry
+                junctions.append(entry)
+                if pos <= at < pos + size and not walk(kid_file, kid, pos, depth + (kid_file is not owner)):
+                    return False
+                pos += size
+            return True
+
+        if not walk(ef, root, 0, 0):
+            return None
+        for lo, size, redefiners in sorted((j for j in junctions if j[2] and j[0] <= at < end < j[0] + j[1]),
+                                           key=lambda j: j[1]):  # fmt: skip
+            for rfile, ritem in redefiners:
+                sub = self.record_layout(rfile, ritem)
+                if sub.get("bytes") is None or sub["bytes"] < end - lo:
+                    continue
+                shifted = [dict(f, offset=f["offset"] + lo) for f in sub["fields"]]
+                if not any(f["offset"] < end < f["offset"] + f["bytes"] for f in shifted):
+                    return lo, lo + size, ritem.name, shifted
+        return None
+
+    def _position_in(self, ef: EngineFile, operand: str, layout: dict | None) -> tuple[int | None, int | None]:
         """(offset, length) of data item `operand` inside a record layout: an elementary
         field by name, or a group whose own elementary fields appear, in order, as one
         run of the record's (CBSA's RIDFLD CUSTOMER-KEY = SORTCODE + NUMBER). None
@@ -3578,59 +4883,459 @@ class GalaxyIR:
                 return fields[i]["offset"], sub["bytes"]
         return None, None
 
-    def _proc_steps(self, ef: EngineFile, proc: str) -> tuple[Optional[str], list]:
-        """(defining file, STEP rows) of procedure `proc`: in-stream in `ef`, else the
-        cataloged member of that name (a procedure member preferred)."""
-        own = [r for r in ef.job_flow if r.kind == "STEP" and (r.in_proc or "").upper() == proc.upper()]
+    def _jobs_of(self, ef: EngineFile) -> list:
+        """(job key, JOB row, that job's rows) per JOB card of `ef`, in file order (#10008). A job runs
+        from its card to the next one; rows above the first card stay with the first. The job key is
+        {} for a one-job file, else {"job_index": n} (1-based): job names may repeat or be absent."""
+        rows = ef.job_flow
+        starts = [i for i, r in enumerate(rows) if r.kind == "JOB"]
+        ends = [*starts[1:], len(rows)] if starts else []
+        return [
+            ({"job_index": n + 1} if len(starts) > 1 else {}, rows[i], self._with_group_sets(ef, rows[a:end]))
+            for n, (i, end) in enumerate(zip(starts, ends, strict=True))
+            for a in (0 if n == 0 else i,)
+        ]
+
+    def _with_group_sets(self, ef: EngineFile, rows: list) -> list:
+        """#4891: `rows` with, after each job-level INCLUDE row, the SETs, DDs and EXEC steps its group holds, as if
+        coded on the INCLUDE's line: "the values are valid for use on subsequent JCL statements" (JCL Reference,
+        INCLUDE). The steps after it are numbered on; a dataset name of the job after a group that assigns a symbol is
+        bound from the values then in force (the scan read it before the group)."""
+        if not any(r.kind == "INCLUDE" for r in rows):
+            return rows
+        order = self._jcllib(ef, rows)
+        allow_exec = not any(r.kind == "STEP" and (r.if_cond or r.if_chain) for r in rows)
+        base = next((x.step_ordinal for x in rows if x.kind == "STEP" and not x.in_proc and x.step_ordinal), 1)
+        table: dict[str, str] = {}
+        assigned = False
+        count = 0
+        out: list = []
+        ptable: dict[str, dict[str, str]] = {}  # in-stream procedure -> the symbols its INCLUDE groups assign
+        plast: dict[str, int] = {}  # ... the ordinal of its last step so far
+        own_sets = {(x.in_proc or "").upper() for x in rows if x.kind == "SET" and x.in_proc}
+        for r in rows:
+            if r.in_proc:
+                out += self._proc_row_with_group(r, order, allow_exec, ptable, plast, own_sets)
+                continue
+            if r.kind == "SET" and r.name:
+                self._apply_set(table, r)
+            elif r.kind == "STEP":
+                r = dataclasses.replace(r, step_ordinal=base + count) if r.step_ordinal else r
+                count += 1
+            elif assigned and r.kind == "DD" and "&" in (r.dsn or ""):
+                r = self._bound_dd(r, table) or r
+            out.append(r)
+            if r.kind == "INCLUDE":
+                sets = self._group_sets(r.name, order, 1, table, allow_exec) or []
+                for s in sets:
+                    s = dataclasses.replace(s, line=r.line, in_proc=None)
+                    if s.kind == "SET":
+                        self._apply_set(table, s)
+                        assigned = True
+                    elif s.kind == "STEP":
+                        s = dataclasses.replace(s, step_ordinal=base + count)
+                        count += 1
+                    out.append(s)
+        return out
+
+    def _proc_row_with_group(
+        self, r: EngineJobFlow, order: Sequence[str], allow_exec: bool, ptable: dict, plast: dict, own_sets: set
+    ) -> list:
+        """#4891: row `r` of an in-stream procedure, and after an INCLUDE its group's DD and EXEC rows as coded in the
+        procedure (JCL Reference, INCLUDE: the group replaces the statement; a cataloged procedure may hold INCLUDE).
+        The steps are numbered on within the procedure. A SET of the group is not carried as a row (a procedure with a
+        SET has no symbol table): the dataset names after it are bound from it here, and `_include_refusal` refuses
+        a later statement that reads the symbol any other way."""
+        proc = (r.in_proc or "").upper()
+        table = ptable.setdefault(proc, {})
+        if r.kind == "STEP":
+            r = dataclasses.replace(r, step_ordinal=plast[proc] + 1) if r.step_ordinal and proc in plast else r
+            plast[proc] = r.step_ordinal or plast.get(proc, 0)
+        elif table and r.kind == "DD" and "&" in (r.dsn or ""):
+            r = self._bound_dd(r, table) or r
+        if r.kind != "INCLUDE":
+            return [r]
+        if proc in own_sets:
+            return [r]
+        sets = self._group_sets(r.name, order, 1, table, allow_exec) or []
+        out = [r]
+        step = r.step_name
+        for s in sets:
+            s = dataclasses.replace(s, line=r.line, in_proc=r.in_proc)
+            if s.kind == "SET":
+                self._apply_set(table, s)
+                continue
+            if s.kind == "STEP":
+                plast[proc] = plast.get(proc, 0) + 1
+                s = dataclasses.replace(s, step_ordinal=plast[proc])
+                step = s.step_name
+            elif s.kind in _DD_KINDS and not s.step_name:
+                s = dataclasses.replace(s, step_name=step)
+            out.append(s)
+        return out
+
+    def _job_at(self, ef: EngineFile, line: int) -> int:
+        """Which job of `ef` a line is in (1-based, #10008); 1 above the first card or with no card."""
+        return max(1, sum(1 for r in ef.job_flow if r.kind == "JOB" and r.line <= line))
+
+    def _job_key(self, ef: EngineFile, line: int) -> dict:
+        """The presence-keyed `job_index` of a line (#10008): {} unless `ef` has several JOB cards."""
+        several = sum(1 for r in ef.job_flow if r.kind == "JOB") > 1
+        return {"job_index": self._job_at(ef, line)} if several else {}
+
+    def _proc_steps(self, ef: EngineFile, proc: str, rows: list) -> tuple[str | None, list]:
+        """(defining file, STEP rows) of procedure `proc` called by the job whose rows are `rows`:
+        in-stream in that job (#10008: another job's PROC is not visible), else the cataloged member of
+        that name (a procedure member preferred)."""
+        own = [r for r in rows if r.kind == "STEP" and (r.in_proc or "").upper() == proc.upper()]
         if own:
             return ef.file_path, own
-        member, _cands = self._jcl_member(proc, True)
+        member, _cands = self._jcl_member(proc, True, self._jcllib(ef, rows))
         mf = self.files.get(member or "")
         if mf is None:
             return None, []
         return mf.file_path, [r for r in mf.job_flow if r.kind == "STEP" and r.in_proc]
 
+    @staticmethod
+    def _call_symbols(
+        call: EngineJobFlow, rows: list, proc_rows: list, inner: list, outer: dict[str, str] | None = None
+    ) -> dict[str, str]:
+        """#4891: the symbol values in force in the procedure steps one EXEC runs: what the EXEC assigns, over the
+        PROC statement's defaults, over the job's SETs coded before it (JCL Reference, SA23-1385). A name whose value
+        holds another symbol is left out, never taken from a lower layer; a procedure with a SET of its own has no
+        table at all (`core/jcl_proc.py` does not answer every such SET). What is not in the table stays as written,
+        so the forged job refuses the call by name. For an EXEC inside a procedure, `outer` is the calling level's
+        table and stands where the job's SETs do (symbols in nested procedures)."""
+        if not inner:
+            return {}
+        proc = (inner[0].in_proc or "").upper()
+        if any(r.kind == "SET" and (r.in_proc or "").upper() == proc for r in proc_rows):
+            return {}
+        sets: dict[str, str | None] = dict(outer or {})
+        # a group's SET and the call after it carry the INCLUDE's line: the order of the rows then decides
+        at = next((i for i, x in enumerate(rows) if x is call), None)
+        for i, r in enumerate(rows if outer is None else []):
+            before = i < at if at is not None and r.line == call.line else r.line < call.line
+            if r.kind == "SET" and not r.in_proc and before and r.name:
+                value = r.parm or ""
+                sets[r.name.upper()] = None if "&" in value else value
+        known = {k: v for k, v in sets.items() if v is not None}
+        table = dict(sets)
+        table.update({k: None if "&" in v else v for k, v in ((inner[0].symbols or {}).get("defaults") or {}).items()})
+        for k, v in ((call.symbols or {}).get("call") or {}).items():
+            value = _substituted(v, known, _PARM_VALUE) or ""
+            table[k] = None if "&" in value else value
+        return {k: v for k, v in table.items() if v is not None}
+
+    def _include_refusal(self, ef: EngineFile, job_rows: list, rows: list) -> str | None:
+        """#4891: why an INCLUDE among `rows` (the job's statements, `job_rows`, and those of the procedures it calls)
+        is not applied. Only a group `_group_sets` reads is; inside a procedure only in an in-stream one with no SET of its
+        own (`_proc_row_with_group`). A symbol a group assigns is carried to the procedures called after it, not to the job's own
+        statements (`_with_group_sets`), so one that uses it is not answered."""
+        order = self._jcllib(ef, job_rows)
+        allow_exec = not any(r.kind == "STEP" and (r.if_cond or r.if_chain) for r in job_rows)
+        assigned: dict[str, int] = {}  # symbol -> the line of the first INCLUDE whose group sets it
+        in_values: dict[str, dict[str, str]] = {}  # in-stream procedure -> the symbols its groups assign
+        in_assigned: dict[str, dict[str, int]] = {}  # ... and the line of the first INCLUDE that sets each
+        last_step = None  # the job-level step a group's DD statements follow
+        for r in rows:
+            if r.kind == "STEP" and not r.in_proc:
+                last_step = r
+            if r.kind != "INCLUDE":
+                continue
+            proc = (r.in_proc or "").upper()
+            # a group in a procedure is spliced only into an in-stream one with no SET of its own
+            # (`_proc_row_with_group`); one in a cataloged member is not
+            if r.in_proc and (
+                all(r is not x for x in job_rows)
+                or any(x.kind == "SET" and (x.in_proc or "").upper() == proc for x in job_rows)
+            ):
+                return f"uses INCLUDE MEMBER={r.name}, whose statements are not applied to the forged job"
+            values = dict(in_values.setdefault(proc, {})) if r.in_proc else self._symbols_before(job_rows, r.line)
+            sets = self._group_sets(r.name, order, 1, values, allow_exec)
+            if sets is None:
+                return f"uses INCLUDE MEMBER={r.name}, whose statements are not applied to the forged job"
+            # a DD after a procedure call overrides that call's DD, and one before any step belongs to none
+            current = last_step
+            if r.in_proc:
+                current = next(
+                    (
+                        x
+                        for x in job_rows
+                        if x.kind == "STEP" and (x.in_proc or "").upper() == proc and x.step_name == r.step_name
+                    ),
+                    None,
+                )
+                for x in sets:
+                    if x.kind == "SET":
+                        self._apply_set(in_values[proc], x)
+                        in_assigned.setdefault(proc, {}).setdefault((x.name or "").upper(), r.line)
+            for x in sets:
+                if x.kind == "STEP":
+                    current = x
+                elif x.kind in _DD_KINDS and (current is None or current.proc):
+                    return f"uses INCLUDE MEMBER={r.name}, whose statements are not applied to the forged job"
+            for x in sets:
+                if x.kind == "SET" and x.name:
+                    assigned.setdefault(x.name.upper(), r.line)
+        own = {x.name.upper() for x in ef.job_flow if x.kind == "SET" and x.name}
+        for r in job_rows:
+            if r.kind not in ("STEP", *_DD_KINDS):
+                continue
+            for value in (r.program, r.parm, r.cond, r.dsn, r.disp, r.sysout):
+                used = {n.upper() for n in _SYMBOL_NAME.findall(str(value or "").replace("&&", ""))}
+                # an in-stream procedure's own statements take the call's table, unless the engine read an older SET
+                # a statement coded before the group has the values the job's own SETs gave it
+                late = set(assigned) & own if r.in_proc else {n for n, line in assigned.items() if r.line >= line}
+                if hit := sorted(used & late):
+                    return f"uses the symbol &{hit[0]}, which an INCLUDE group sets, on a statement of the job file"
+                # a group's SET in a procedure binds only the DD statements after it (`_proc_row_with_group`)
+                mine = in_assigned.get((r.in_proc or "").upper(), {}) if r.in_proc and not r.bound else {}
+                if hit := sorted(used & {n for n, line in mine.items() if r.line > line}):
+                    return f"uses the symbol &{hit[0]}, which an INCLUDE group sets, on a statement of the job file"
+        return None
+
+    @staticmethod
+    def _unqualified_dds(call: EngineJobFlow, rows: list, inner: list) -> list:
+        """#10086: `rows` with each DUMMY / SYSOUT DD coded on `call` without a procstepname re-pointed at the step it
+        belongs to. JCL Reference, "Adding an OUTPUT JCL or DD statement": the step named by the previous DD / OUTPUT
+        statement that named one, else the procedure's first step. A qualifier spelled like the calling step reads as
+        unqualified unless the procedure has a step of that name (job_flow rows do not keep the difference)."""
+        if not inner:
+            return rows
+        names = {(s.step_name or "").upper() for s in inner}
+        scope, caller = (call.in_proc or "").upper(), (call.step_name or "").upper()
+        step, mine, out = inner[0].step_name, False, []
+        for r in rows:
+            if (r.in_proc or "").upper() == scope:
+                if r.kind == "STEP":
+                    mine = r is call
+                elif mine:
+                    qualifier = (r.step_name or "").upper()
+                    if qualifier in names or (r.dd_name and qualifier != caller):
+                        step = r.step_name
+                    elif r.dd_name and r.kind in ("DUMMY", "SYSOUT"):
+                        r = dataclasses.replace(r, step_name=step)
+            out.append(r)
+        return out
+
+    @staticmethod
+    def _override_refusal(call: EngineJobFlow, rows: list, proc_rows: list, inner: list) -> str | None:
+        """#4891: why `job_dds` cannot carry a DD statement coded after the EXEC of a procedure: one naming no
+        dataset (in-stream, DISP only; not DUMMY, NULLFILE or SYSOUT, which `job_dds` carries as the DD's replacement, #10086) over a
+        procedure DD that names one, which would stay bound; one naming a dataset that is not qualified by a step of the procedure, which is dropped; or one
+        addressed to a step the procedure does not hold (JCL Reference, "Modifying nested procedures": invalid).
+        Also why the call itself is not run: its in-stream procedure is coded after it, where JCL Reference says an
+        in-stream procedure must come before the EXEC that calls it."""
+        if not inner:
+            return None
+        if proc_rows is rows and not call.in_proc and inner[0].line > call.line:
+            return f"calls procedure {call.proc} before the in-stream PROC statement that defines it"
+        rows = GalaxyIR._unqualified_dds(call, rows, inner)
+        names = [(s.step_name or "").upper() for s in inner]
+        scope = (call.in_proc or "").upper()  # the job's statements, or the calling procedure's
+        bound: dict[str, set] = {}
+        current = None
+        for r in proc_rows:
+            if (r.in_proc or "").upper() != (inner[0].in_proc or "").upper():
+                continue
+            if r.kind == "STEP":
+                current = (r.step_name or "").upper()
+            elif r.kind == "DD" and current is not None:
+                bound.setdefault(current, set()).add(r.dd_name)
+        after: dict[tuple, bool] = {}  # (qualifier, ddname) -> the override names a dataset
+        dummy: dict[tuple, bool] = {}  # ... or is a DUMMY
+        sysout: dict[tuple, bool] = {}  # ... or is a SYSOUT (#10086: mutually exclusive with DSN, replaces it)
+        disp_only: set[tuple] = set()  # ... or codes only a DISP
+        mine = False
+        for r in rows:
+            if (r.in_proc or "").upper() != scope:
+                continue
+            if r.kind == "STEP":
+                mine = r is call
+            elif mine and r.dd_name and r.kind == "DD_DISP":  # #10086: merged into the DD it names (`overlaid`)
+                disp_only.add(((r.step_name or "").upper(), r.dd_name))
+            elif mine and r.dd_name:
+                key = ((r.step_name or "").upper(), r.dd_name)
+                # DUMMY (and DSN=NULLFILE) replaces the DD in place as a dummy: `job_dds` carries it as one (JCL
+                # Reference, DD DUMMY nullifies the procedure DD's DSN), so only SYSOUT, in-stream, DISP only stay
+                after[key] = after.get(key, False) or (r.kind == "DD" and bool(r.dsn))
+                dummy[key] = dummy.get(key, False) or r.kind == "DUMMY"
+                sysout[key] = sysout.get(key, False) or r.kind == "SYSOUT"
+        for (qualifier, dd), has_dsn in after.items():
+            known = qualifier in names
+            # an unqualified DD applies to the procedure's first step
+            target = qualifier if known else names[0] if qualifier == (call.step_name or "").upper() else None
+            if has_dsn and not known:
+                return f"codes DD {dd} on a call of {call.proc} without a step of it, which the forged job drops"
+            # a procedure that nests leaves this to `_nested_call`: a deeper step is not "no step"
+            if not known and qualifier != (call.step_name or "").upper() and not any(s.proc for s in inner):
+                return f"codes DD {dd} for step {qualifier}, which procedure {call.proc} has no step named"
+            if (
+                not has_dsn
+                and not dummy[(qualifier, dd)]
+                and not (sysout[(qualifier, dd)] and known)
+                and dd in bound.get(target or "", set())
+            ):
+                return f"overrides DD {target}.{dd}, which names a dataset, with a statement that names none"
+        for qualifier, dd in sorted(disp_only):
+            if qualifier not in names or dd not in bound.get(qualifier, set()):
+                return f"codes a DISP-only override of DD {qualifier}.{dd}, which procedure {call.proc} does not hold"
+        return None
+
+    def _nested_call(self, f: EngineFile, call: EngineJobFlow, rows: list) -> tuple[list, str | None, list]:
+        """#4891: the PGM steps one job EXEC runs when its procedure calls procedures, levels flattened under the
+        calling step (`CALL.PGMSTEP`): (leaves, why it is refused, the rows of every procedure read). A leaf is
+        (its file, its STEP row, its level's symbol values, the file of the EXEC that calls its procedure, that
+        EXEC's override DD rows for it). What is not answered is refused by name for the whole call."""
+        leaves: list = []
+        read: list = []
+
+        def walk(
+            exec_row: EngineJobFlow, sf: EngineFile, scope_rows: list, outer: dict | None, chain: tuple
+        ) -> str | None:
+            where, inner = self._proc_steps(f, exec_row.proc or "", rows)
+            pf = self.files.get(where or "")
+            if pf is None or not inner:
+                return f"nests a call of procedure {exec_row.proc}, which is not expanded"
+            proc_rows = rows if pf is f else pf.job_flow
+            proc = (inner[0].in_proc or "").upper()
+            if (where, proc) in chain or len(chain) >= _NEST_LEVELS:
+                return f"nests procedure {exec_row.proc} in itself or past {_NEST_LEVELS} levels, which is invalid"
+            read.extend(proc_rows)
+            if any(r.kind == "SET" and (r.in_proc or "").upper() == proc for r in proc_rows):
+                return f"nests procedures and {exec_row.proc} holds a SET statement: not answered"
+            if why := self._override_refusal(exec_row, scope_rows, proc_rows, inner):
+                return why
+            scope_rows = self._unqualified_dds(exec_row, scope_rows, inner)
+            over: list = []  # the DD statements coded after this EXEC, in-stream data included
+            aimed: list = []  # its qualified DD * / DATA statements: only their target step is checked
+            mine = False
+            for r in scope_rows:
+                if (r.in_proc or "").upper() != (exec_row.in_proc or "").upper():
+                    continue
+                if r.kind == "STEP":
+                    mine = r is exec_row
+                elif mine and r.kind == "INSTREAM" and exec_row.in_proc:
+                    return f"nests a call of {exec_row.proc} with in-stream data inside a procedure: not answered"
+                elif mine and r.kind == "DD_DISP":
+                    return f"nests procedures and codes a DISP-only override of DD {r.dd_name}: not answered"
+                elif mine and r.kind in (*_DD_KINDS, "INSTREAM"):
+                    over.append(r)
+                elif mine and r.kind == "DD_STAR":  # #10065: no body kept
+                    aimed.append(r)
+            direct = {(s.step_name or "").upper() for s in inner if not s.proc}
+            for r in (*over, *aimed):
+                to = (r.step_name or "").upper()
+                if to not in direct or to == (exec_row.step_name or "").upper():
+                    return (f"nests procedures and codes DD {r.dd_name} for {to}, which is not shown to be a program "
+                            f"step of {exec_row.proc}: not answered")  # fmt: skip
+            values = self._call_symbols(exec_row, rows, proc_rows, inner, outer)
+            for s in inner:
+                if s.if_cond or s.if_chain:
+                    return f"nests procedures and {exec_row.proc} holds an IF construct: not answered"
+                if s.proc:
+                    if s.parm or s.cond or s.parm_overrides or s.cond_overrides:
+                        return f"codes PARM= / COND= on the nested call {s.step_name} of {s.proc}: not answered"
+                    if why := walk(s, pf, proc_rows, values, (*chain, (where, proc))):
+                        return why
+                    continue
+                if _COND_ON_STEP.search(_substituted(s.cond, values, _COND_VALUE) or ""):
+                    return f"nests procedures and the COND of {s.step_name} names a step: not answered"
+                to = (s.step_name or "").upper()
+                dd_over = [r for r in over if r.kind != "INSTREAM" and (r.step_name or "").upper() == to]
+                leaves.append((pf, s, values, sf, dd_over))  # `job_sysin` carries the in-stream data
+            return None
+
+        why = walk(call, f, rows, None, ())
+        names = Counter((leaf[1].step_name or "").upper() for leaf in leaves)
+        if not why and (twice := sorted(n for n, count in names.items() if count > 1)):
+            why = f"runs two steps named {', '.join(twice)} once its nested procedures are flattened: not answered"
+        return leaves, why, read
+
+    def _proc_step_entry(self, f: EngineFile, s_: EngineJobFlow, where: str | None, values: dict) -> dict:
+        """One `expands_to` row of `job_steps`: a procedure step, with its level's symbol values (#4891)."""
+        return {
+            "step": s_.step_name,
+            "program": s_.program if (pgm := _bound_field(s_.program, values, _PROGRAM)) in _RUNNER_PROGRAMS else pgm,
+            "cond": _substituted(s_.cond, values, _COND_VALUE),
+            "if_cond": s_.if_cond,
+            # #4891: unless the PARM names the program a runner runs, read as written
+            "parm": s_.parm
+            if any(x["source"] == "parm" for x in self.runner_runs(s_, where or f.file_path))
+            else _substituted(s_.parm, values, _PARM_VALUE),
+            "runner_programs": self.runner_runs(s_, where or f.file_path),
+            **({"if_chain": s_.if_chain} if s_.if_chain else {}),
+            **({"rd": s_.rd} if s_.rd else {}),  # #4891: presence-keyed
+            **({"proc": s_.proc} if s_.proc else {}),  # a nested call that `nest_refused` leaves unexpanded
+        }
+
     def job_steps(self) -> list:
-        """Every job's steps in order (#3451): per JCL file with a JOB card, `file`,
-        `job`, `cond` (JOB COND=) and `steps` -- `ordinal`, `step`, `program`, `proc`,
+        """Every job's steps in order (#3451): per JOB card of a JCL file (#10008; a file with
+        several gives each row a 1-based `job_index`), `file`, `job`, `cond` (JOB COND=) and `steps` -- `ordinal`, `step`, `program`, `proc`,
         `cond`, `if_cond`, `line`, and for a PROC call `proc_file` plus `expands_to`
-        (the procedure's own steps with their program and conditions)."""
+        (the procedure's own steps with their program and conditions, as the procedure writes them; the
+        call's `cond`, `parm`, `parm_overrides` and `cond_overrides` are not applied to them, the reader does that).
+        The call's symbol values (`_call_symbols`) are substituted in each such step's `parm`, `program` (not when
+        it names a runner) and `cond`, #4891. A procedure that calls procedures has `nested`, and `expands_to` the
+        program steps of every level (`_nested_call`), or `nest_refused` says why not."""
         out = []
         for f in sorted(self.files.values(), key=lambda x: x.file_path):
-            job = next((r for r in f.job_flow if r.kind == "JOB"), None)
-            if job is None:
-                continue
-            steps = []
-            for r in f.job_flow:
-                if r.kind != "STEP" or r.in_proc:
-                    continue
-                entry = {
-                    "ordinal": r.step_ordinal,
-                    "step": r.step_name,
-                    "program": r.program,
-                    "proc": r.proc,
-                    "cond": r.cond,
-                    "if_cond": r.if_cond,
-                    "line": r.line,
-                    "parm": r.parm,  # #3624
-                    "runner_programs": self.runner_runs(r, f.file_path),  # #3710
-                }
-                if r.proc:
-                    where, inner = self._proc_steps(f, r.proc)
-                    entry["proc_file"] = where
-                    entry["expands_to"] = [
-                        {
-                            "step": s_.step_name,
-                            "program": s_.program,
-                            "cond": s_.cond,
-                            "if_cond": s_.if_cond,
-                            "parm": s_.parm,
-                            "runner_programs": self.runner_runs(s_, where or f.file_path),
-                        }
-                        for s_ in inner
-                    ]
-                steps.append(entry)
-            out.append({"file": f.file_path, "job": job.name, "cond": job.cond, "steps": steps})
+            for job_key, job, rows in self._jobs_of(f):
+                if job.gdgbias:  # #4891: presence-keyed, carried on the job's own entry
+                    job_key = {**job_key, "gdgbias": job.gdgbias}
+                if job.typrun:  # #10065: presence-keyed; the forge refuses the job by name
+                    job_key = {**job_key, "typrun": job.typrun}
+                if job.restart:  # #4891: presence-keyed; the forge starts the job there (#12139)
+                    job_key = {**job_key, "restart": job.restart}
+                if job.restart_checkid:  # #12139: a deferred checkpoint restart, and whether SYSCHK is there for it
+                    syschk = any(r.kind == "DD" and r.dd_name == "SYSCHK" for r in rows)
+                    job_key = {**job_key, "restart_checkid": job.restart_checkid, "syschk": syschk}
+                steps = []
+                included = list(rows)  # #4891: the job's statements and those of the procedures it calls
+                for r in rows:
+                    if r.kind != "STEP" or r.in_proc:
+                        continue
+                    entry = {
+                        "ordinal": r.step_ordinal,
+                        "step": r.step_name,
+                        "program": r.program,
+                        "proc": r.proc,
+                        "cond": r.cond,
+                        "if_cond": r.if_cond,
+                        "line": r.line,
+                        "parm": r.parm,  # #3624
+                        "runner_programs": self.runner_runs(r, f.file_path),  # #3710
+                        **({"if_chain": r.if_chain} if r.if_chain else {}),  # #8886: presence-keyed
+                        **({"rd": r.rd} if r.rd else {}),  # #4891: presence-keyed
+                    }
+                    if r.proc:
+                        for key in ("parm_overrides", "cond_overrides"):  # presence-keyed
+                            if getattr(r, key):
+                                entry[key] = getattr(r, key)
+                        where, inner = self._proc_steps(f, r.proc, rows)
+                        entry["proc_file"] = where
+                        pf = self.files.get(where or "")
+                        proc_rows = rows if pf is None or pf is f else pf.job_flow
+                        if proc_rows is not rows:
+                            included += proc_rows
+                        values = self._call_symbols(r, rows, proc_rows, inner)
+                        steps_of = [(s_, where, values) for s_ in inner]
+                        if any(s_.proc for s_ in inner):
+                            entry["nested"] = True  # presence-keyed, #4891
+                            leaves, why, read = self._nested_call(f, r, rows)
+                            included += [x for x in read if all(x is not y for y in included)]
+                            if why:
+                                entry["nest_refused"] = why
+                            else:
+                                steps_of = [(leaf[1], leaf[0].file_path, leaf[2]) for leaf in leaves]
+                        elif why := self._override_refusal(r, rows, proc_rows, inner):
+                            entry["dd_override_refused"] = why  # presence-keyed, #4891
+                        entry["expands_to"] = [self._proc_step_entry(f, *x) for x in steps_of]
+                    steps.append(entry)
+                why = self._include_refusal(f, rows, included)
+                out.append({"file": f.file_path, "job": job.name, **job_key, "cond": job.cond, "steps": steps,
+                            **({"include_refused": why} if why else {})})  # fmt: skip
         return out
 
     def runner_runs(self, step: EngineJobFlow, from_file: str) -> list:
@@ -3643,13 +5348,15 @@ class GalaxyIR:
         `via` "TSO commands". [] for a step that runs no runner, or whose in-stream SYSTSIN holds
         commands only."""
         out: list = []
-        for prog, via in zip((step.runs or "").split(","), (step.runs_via or "").split(",")):
+        for prog, via in zip(
+            (step.runs or "").split(","), (step.runs_via or "").split(","), strict=False
+        ):  # reason: malformed JCL commands
             if prog:
                 out.append({"program": prog, "via": via, "source": "parm" if via == "DFSRRC00" else "systsin"})
         if not step.runs and step.runs_via == "TSO commands":
             out.append({"program": None, "via": "TSO commands", "source": "systsin"})
         if step.systsin_member:
-            text = self._systsin_member_text(step.systsin_member)
+            text = self._systsin_member_text(step.systsin_member, from_file)
             if text is None:
                 out.append({"program": None, "via": None, "source": "member", "member": step.systsin_member})
             elif not systsin_programs(text):  # FREE / BIND / RACF commands: it runs no program
@@ -3663,7 +5370,7 @@ class GalaxyIR:
             e["resolves_to"] = self._nearest_program(e["program"], from_file) if load_module else None
         return out
 
-    def _systsin_member_text(self, member: str) -> Optional[str]:
+    def _systsin_member_text(self, member: str, from_file: str = "") -> str | None:
         """The text of the one file under `source_root` whose name is `member` (any extension),
         else None: no root, no such file, or two of them."""
         if self.source_root is None:
@@ -3672,38 +5379,163 @@ class GalaxyIR:
         if index is None:
             index = {}
             for p in self.source_root.rglob("*"):
-                if p.is_file() and ".git" not in p.parts:
-                    index.setdefault(p.stem.upper(), []).append(p)
+                if p.is_file() and ".git" not in p.relative_to(self.source_root).parts:
+                    index.setdefault(nfc(p.stem.upper()), []).append(p)  # #3815: an NFD file name too
             self.__dict__["_member_index"] = index
-        hits = index.get(member.upper(), [])
-        return hits[0].read_text(encoding="utf-8", errors="ignore") if len(hits) == 1 else None
+        hits = index.get(nfc(member.upper()), [])
+        # #3909: a member the scan did not record is in the page of the job that reads it
+        return read_source(hits[0], declared=self.source_page(from_file)).text if len(hits) == 1 else None
+
+    def job_sysin(self) -> list:
+        """The in-stream control decks of each job step (#4268): per JOB card (#10008, `job_index`), one row per
+        in-stream DD core/job_flow.py keeps as an INSTREAM row (control decks such as SYSIN, and a step's data DDs,
+        #10086; `jcl_dataflow` / the forge tell them apart by DD name), with `file`, `job`, `step` (the job step the DD follows), `ordinal`,
+        `program` (EXEC PGM=, None for a PROC call), `proc_step` (the procedure step of a `//PROCSTEP.SYSIN`
+        override, else None), `dd`, `line`, `body` (as written) and `lines`. `not_kept` (only when true, #10086) marks an
+        in-stream DD whose body is not carried (`body` is then ""; an empty deck has no such key). A deck inside a PROC definition (#4890)
+        is listed under the job step that calls the procedure, with `proc_step` the procedure step it follows and
+        `in_proc` the procedure; a job-level `//PROCSTEP.DD *` override of the same DD replaces it. `symbolic` (only
+        when true) marks a procedure deck that holds `&NAME`: IBM substitutes symbols in it, which is not applied here.
+        Nested procedures are not listed (job_dds does not flatten them as one level)."""
+        out: list[dict] = []
+        for f in sorted(self.files.values(), key=lambda x: x.file_path):
+            for key, job, rows in self._jobs_of(f):
+                step = None
+                job_start = len(out)
+                for r in rows:
+                    if r.in_proc:
+                        continue
+                    if r.kind == "STEP":
+                        step = r
+                        if r.proc:  # #4890: the procedure's own in-stream decks, per procedure step
+                            where, inner = self._proc_steps(f, r.proc, rows)
+                            pf = self.files.get(where or "")
+                            if pf is None:
+                                continue
+                            for ps in inner:
+                                if ps.proc:
+                                    continue
+                                for d in (x for x in (rows if pf is f else pf.job_flow)
+                                          if x.kind == "INSTREAM" and (x.in_proc or "").upper() == (ps.in_proc or "").upper()
+                                          and (x.step_name or "").upper() == (ps.step_name or "").upper()):  # fmt: skip
+                                    body = d.instream or ""
+                                    out.append({"file": f.file_path, "job": job.name, **key, "step": r.step_name,
+                                                "ordinal": r.step_ordinal, "program": r.program,
+                                                "proc_step": ps.step_name, "dd": d.dd_name, "line": d.line,
+                                                "body": body, "lines": len(body.splitlines()),
+                                                "in_proc": ps.in_proc,
+                                                **({"not_kept": True} if d.instream is None else {}),
+                                                **({"symbolic": True} if "&" in body else {})})  # fmt: skip
+                    elif r.kind == "INSTREAM" and step is not None:
+                        own = (r.step_name or "").upper() == (step.step_name or "").upper()
+                        body = r.instream or ""
+                        out.append({"file": f.file_path, "job": job.name, **key, "step": step.step_name,
+                                    "ordinal": step.step_ordinal, "program": step.program,
+                                    "proc_step": None if own else r.step_name, "dd": r.dd_name, "line": r.line,
+                                    "body": body, "lines": len(body.splitlines()),
+                                    **({"not_kept": True} if r.instream is None else {})})  # fmt: skip
+                over = {(d["ordinal"], (d["proc_step"] or "").upper(), (d["dd"] or "").upper())
+                        for d in out[job_start:] if "in_proc" not in d and d["proc_step"]}  # fmt: skip
+                out[job_start:] = [d for d in out[job_start:]
+                                   if "in_proc" not in d or (d["ordinal"], d["proc_step"].upper(), (d["dd"] or "").upper()) not in over]  # fmt: skip
+        return out
 
     def job_dds(self) -> list:
-        """Every job step's DD statements (#3622): per JCL file with a JOB card, one row per
+        """Every job step's DD statements (#3622): per JOB card (#10008, `job_index`), one row per
         DD of each step -- a PROC call's DDs are its procedure's, per procedure step -- with
         `file`, `job`, `step` (the job step), `proc_step` (the procedure step, else None),
-        `ordinal`, `dd`, `dsn` (resolved where the engine resolved it, GDG generation apart),
-        `disp`, `generation`, `line` and `source` (the file the DD is written in). The rows
-        are job_flow's DD rows; override DDs (`//STEP.DD`) are out of scope, as there."""
+        `ordinal`, `dd`, `dsn` (resolved where the engine resolved it, GDG generation apart; a name
+        resolved only through the PROC's own defaults is not one a caller binds, so `dsn` is then the
+        DD's text as written, `&name` and all, and `proc_default` the name the defaults would give, #10065; a
+        procedure DD of a call is instead named with the call's own symbol values when they form a data set name, #4891;
+        its `disp`, `disp_normal` and `sysout` take them too),
+        `disp`, `generation`, `line`, `source` (the file the DD is written in) and, only when the DD
+        states them, `lrecl` / `recfm` (#4268). A DD that names no dataset (#4891) has `dsn` None and `kind`:
+        "DUMMY" (or DSN=NULLFILE), "TEMP" (a system-named temporary; its DISP is not recorded) or "SYSOUT", the last
+        with `sysout` (the class as written, `*` the job's MSGCLASS, None when omitted) and `output_refs` (OUTPUT=
+        as written, only when coded), or "UNCARRIED" (a concatenation member naming no dataset, e.g. `DD *` or PATH=).
+        A dataset DD has no `kind` key. The rows are job_flow's DD, DUMMY, TEMP, SYSOUT and UNCARRIED rows; a PROC call's override DD (`//PROCSTEP.DD` after the EXEC, #8886) replaces the
+        procedure DD of that name for that procedure step (else is added), its `source` the job file."""
         resolved: dict[tuple[str, int], str] = {}
+        defaulted: set[tuple[str, int]] = set()
         for f in self.files.values():
             for ds in f.datasets:
                 if ds.dsn_resolved:
                     resolved[(f.file_path, ds.line)] = ds.dsn_resolved.upper()
+                    if ds.dsn_resolution == "proc_default":
+                        defaulted.add((f.file_path, ds.line))
 
-        def row(f: EngineFile, job: str, step: str, proc_step: Optional[str], ordinal: int, r: EngineJobFlow) -> dict:
-            dsn = resolved.get((f.file_path, r.line), r.dsn)
+        def row(
+            f: EngineFile,
+            job: str,
+            step: str,
+            proc_step: str | None,
+            ordinal: int,
+            r: EngineJobFlow,
+            values: dict[str, str] | None = None,  # #4891: the call's symbols, for a procedure's own DD
+            as_written: bool = False,  # #4891: a nested level's DD: only this level's symbols may name it
+        ) -> dict:
+            # #4891: only a DD row names a dataset (`DUMMY,DSN=X` creates nothing); the others say what they are
+            dsn = (r.dsn if r.bound else resolved.get((f.file_path, r.line), r.dsn)) if r.kind == "DD" else None
+            if as_written and dsn and r.dsn and "&" in r.dsn:
+                dsn = r.dsn
+            # #10065: a PROC's own default is not what a caller binds (EngineDataset.dataset_name)
+            default = None
+            if proc_step and dsn and not as_written and (f.file_path, r.line) in defaulted:
+                default, dsn = dsn, r.dsn
+            if values is not None and r.kind == "DD" and r.dsn and "&" in r.dsn:
+                bound = (_substituted(r.dsn, values, _PLAIN_VALUE) or "").upper()
+                if _BOUND_DSNAME.fullmatch(bound) and bound.split("(")[0] != "NULLFILE":
+                    default, dsn = None, bound
+            disp, disp_normal, sysout = r.disp, r.disp_normal, r.sysout
+            if values is not None:  # #4891
+                disp = _bound_field(disp, values, _DISP_STATUS)
+                disp_normal = _bound_field(disp_normal, values, _DISP_END)
+            abnormal = r.disp_abnormal
+            if values is not None:
+                abnormal = _bound_field(abnormal, values, _DISP_END)
+                sysout = _bound_field(sysout, values, _SYSOUT_CLASS)
+            unnamed: dict[str, object] = {} if r.kind == "DD" else {"kind": r.kind}
+            if r.kind == "SYSOUT":
+                unnamed.update({"sysout": sysout}, **({"output_refs": r.output_refs} if r.output_refs else {}))
             gen = r.generation
-            if dsn:
-                m = re.match(r"^(.*)\(([+-]?[0-9]{1,3})\)$", dsn)  # a resolved GDG keeps its generation
-                if m:
-                    dsn, gen = m.group(1), gen or m.group(2)
-            return {"file": job_file, "job": job, "step": step, "proc_step": proc_step, "ordinal": ordinal,
-                    "dd": r.dd_name, "dsn": dsn, "disp": r.disp, "disp_normal": r.disp_normal, "generation": gen,
+            gdg = r"^(.*)\(([+-]?[0-9]{1,3})\)$"  # a resolved GDG keeps its generation
+            if dsn and (m := re.match(gdg, dsn)):
+                dsn, gen = m.group(1), gen or m.group(2)
+            if default and (m := re.match(gdg, default)):
+                default, gen = m.group(1), gen or m.group(2)
+            return {**unnamed, "file": job_file, "job": job, **job_key, "step": step, "proc_step": proc_step, "ordinal": ordinal,
+                    "dd": r.dd_name, "dsn": dsn, "disp": disp, "disp_normal": disp_normal, "generation": gen,
                     "line": r.line,
-                    "source": f.file_path}  # fmt: skip
+                    "source": f.file_path,
+                    **({"disp_abnormal": abnormal} if abnormal else {}),  # #4891: presence-keyed
+                    **({"chkpt": r.chkpt} if r.chkpt else {}),  # #4891: presence-keyed
+                    # #4891: presence-keyed -- the name a procedure's own default would give, whatever its caller passes
+                    **({"proc_default": default} if default else {}),
+                    # #4268: presence-keyed -- a DD that states no record length / format keeps its shape
+                    **({"lrecl": r.lrecl} if r.lrecl else {}),
+                    **({"recfm": r.recfm} if r.recfm else {})}  # fmt: skip
 
-        def by_step(rows: list, in_proc: Optional[str]) -> dict:
+        def overlaid(rows_: list, new_rows: list) -> list:
+            """#8886: each override replaces the proc's DD of that name in place, else is added. #10086: a DISP-only
+            override (`DD_DISP`) replaces the whole DISP of the DD it names (JCL Reference: a parameter coded on an
+            override replaces the procedure's) and adds no row of its own."""
+            for new in new_rows:
+                at = next((i for i, x in enumerate(rows_) if x["dd"] == new["dd"]), None)
+                if new.get("kind") == "DD_DISP":
+                    if at is not None:
+                        merged = {k: v for k, v in rows_[at].items() if k != "disp_abnormal"}
+                        merged.update(disp=new["disp"], disp_normal=new["disp_normal"])
+                        if new.get("disp_abnormal"):
+                            merged["disp_abnormal"] = new["disp_abnormal"]
+                        rows_[at] = merged
+                elif at is None:
+                    rows_.append(new)
+                else:
+                    rows_[at] = new
+            return rows_
+
+        def by_step(rows: list, in_proc: str | None) -> dict:
             """A DD belongs to the STEP row it follows (DD rows carry no ordinal)."""
             out_: dict[int, list] = {}
             current = None
@@ -3712,29 +5544,205 @@ class GalaxyIR:
                     continue
                 if r.kind == "STEP":
                     current = id(r)
-                elif r.kind == "DD" and current is not None:
+                elif r.kind in (*_DD_KINDS, "DD_DISP") and current is not None:  # #4891, #10086
                     out_.setdefault(current, []).append(r)
             return out_
 
-        out = []
+        out: list[dict] = []
         for f in sorted(self.files.values(), key=lambda x: x.file_path):
-            job = next((r for r in f.job_flow if r.kind == "JOB"), None)
-            if job is None:
-                continue
             job_file = f.file_path
-            mine = by_step(f.job_flow, None)
-            for st in (r for r in f.job_flow if r.kind == "STEP" and not r.in_proc):
-                if st.proc:
-                    where, inner = self._proc_steps(f, st.proc)
-                    pf = self.files.get(where or "")
-                    if pf is None:
+            for job_key, job, rows in self._jobs_of(f):  # noqa: B007 -- row() reads job_key
+                first = len(out)
+                mine = by_step(rows, None)
+                # #10086: OUTPUT=*.NAME (this step's OUTPUT statement, else the job's) / *.STEP.NAME must name one
+                named = {((r.step_name or "").upper() or None, (r.name or "").upper())
+                         for r in rows if r.kind == "OUTPUT" and r.name and not r.in_proc}  # fmt: skip
+
+                def job_stream(over_rows: list, exec_step: str | None, named: set = named) -> list:
+                    """#10086: a `//PROCSTEP.DD` override sits in the calling job stream, so its OUTPUT=*.NAME reaches
+                    the calling EXEC step's OUTPUT statement or the job's, not the procedure's."""
+                    for d_ in over_rows:
+                        if d_.get("kind") == "SYSOUT" and d_.get("output_refs"):
+                            none = [x for x in d_["output_refs"]
+                                    if not _output_named(x, (exec_step or "").upper(), named)]  # fmt: skip
+                            if none:
+                                d_["output_unresolved"] = none
+                    return over_rows
+
+                def proc_outputs(d_rows: list, src: list, pjf: list) -> None:
+                    """#10086: a procedure's sysout DD reaches only an OUTPUT statement of the procedure that precedes
+                    it (JCL Reference, DD OUTPUT "Location in the JCL"), never the calling job's. Applies to a DD of
+                    a simple call and of every level of a nested one (`pjf` holds the procedure's rows)."""
+                    for d_, r in zip(d_rows, src, strict=True):
+                        if r.kind == "SYSOUT" and r.output_refs:
+                            here = {(o.name or "").upper() for o in pjf if o.kind == "OUTPUT" and o.name
+                                    and (o.in_proc or "").upper() == (r.in_proc or "").upper()
+                                    and o.line < r.line}  # fmt: skip
+                            qual = {((o.step_name or "").upper(), (o.name or "").upper()) for o in pjf
+                                    if o.kind == "OUTPUT" and o.name and (o.in_proc or "").upper() == (r.in_proc or "").upper()
+                                    and o.line < r.line}  # fmt: skip
+                            # `*.STEP.NAME` from a procedure DD: an earlier OUTPUT statement of one of the procedure's
+                            # steps (JCL Reference, DD OUTPUT "Subparameter definition" and "Location in the JCL")
+                            none = [x for x in r.output_refs if x.startswith("*.")
+                                    and ((x.count(".") == 1 and x[2:].upper() not in here)
+                                         or (x.count(".") == 2 and tuple(x[2:].upper().split(".")) not in qual))]  # fmt: skip
+                            if none:
+                                d_["output_unresolved"] = none
+
+                for st in (r for r in rows if r.kind == "STEP" and not r.in_proc):
+                    if st.proc:
+                        where, inner = self._proc_steps(f, st.proc, rows)
+                        if any(ps.proc for ps in inner):  # #4891: nested procedures, levels flattened
+                            leaves, why, _read = self._nested_call(f, st, rows)
+                            if not why:
+                                for lf, ps, values, sf, over in leaves:
+                                    lf_rows = rows if lf is f else lf.job_flow
+                                    own = by_step(lf_rows, ps.in_proc).get(id(ps), [])
+                                    at = (st.step_name, ps.step_name, st.step_ordinal)
+                                    own_rows = [row(lf, job.name, *at, r, values, True) for r in own]
+                                    proc_outputs(own_rows, own, lf_rows)
+                                    out += overlaid(
+                                        own_rows,
+                                        job_stream(
+                                            [row(sf, job.name, *at, r, None, bool(r.in_proc)) for r in over],
+                                            st.step_name,
+                                        ),
+                                    )
+                                continue
+                        pf = self.files.get(where or "")
+                        if pf is None:
+                            continue
+                        theirs = by_step(rows if pf is f else pf.job_flow, inner[0].in_proc if inner else st.proc)
+                        over = by_step(self._unqualified_dds(st, rows, inner), None).get(
+                            id(st), []
+                        )  # #8886: `//PROCSTEP.DD` after the EXEC overrides the proc's DD
+                        values = self._call_symbols(st, rows, rows if pf is f else pf.job_flow, inner)
+                        for ps in inner:
+                            mine_ps = [r for r in over if (r.step_name or "").upper() == (ps.step_name or "").upper()]
+                            rows_ = [row(pf, job.name, st.step_name, ps.step_name, st.step_ordinal, r, values)
+                                     for r in theirs.get(id(ps), [])]  # fmt: skip
+                            proc_outputs(rows_, theirs.get(id(ps), []), rows if pf is f else pf.job_flow)
+                            out += overlaid(
+                                rows_,
+                                job_stream(
+                                    [row(f, job.name, st.step_name, ps.step_name, st.step_ordinal, r) for r in mine_ps],
+                                    st.step_name,
+                                ),
+                            )
                         continue
-                    theirs = by_step(pf.job_flow, inner[0].in_proc if inner else st.proc)
-                    for ps in inner:
-                        out += [row(pf, job.name, st.step_name, ps.step_name, st.step_ordinal, r)
-                                for r in theirs.get(id(ps), [])]  # fmt: skip
-                    continue
-                out += [row(f, job.name, st.step_name, None, st.step_ordinal, r) for r in mine.get(id(st), [])]
+                    out += [row(f, job.name, st.step_name, None, st.step_ordinal, r)
+                            for r in mine.get(id(st), []) if r.kind != "DD_DISP"]  # fmt: skip
+                for d in out[first:]:
+                    if d.get("kind") == "SYSOUT" and d.get("proc_step") is None and d.get("output_refs"):
+                        none = [x for x in d["output_refs"] if not _output_named(x, (d["step"] or "").upper(), named)]
+                        if none:
+                            d["output_unresolved"] = none
+        return out
+
+    # #5154: the programs a JCL assembler step runs, and the procs that wrap it (their SYSIN is a job-level
+    # `//STEP.SYSIN` override DD): one set, shared with the inline-SYSIN reader.
+    _ASSEMBLER_PROGRAMS = ASSEMBLER_PROGRAMS
+    _ASSEMBLER_PROCS = ASSEMBLER_PROCS
+
+    def job_macro_tables(self) -> list:
+        """The CICS macro tables an assembler step reads from a separate SYSIN member (#5154).
+
+        One entry per `SYSIN DD DSN=lib(MEMBER)` of a job step that runs an assembler, calls a
+        known assembler proc (`_ASSEMBLER_PROCS`: DFHAUPLE; its SYSIN is a `//PROCSTEP.SYSIN`
+        override DD, reported under the EXEC step), or calls an in-stream / repository procedure
+        whose inner step runs `_ASSEMBLER_PROGRAMS` (its SYSIN is `//SYSIN` or `//PROCSTEP.SYSIN`
+        for that inner assembler step, or the procedure's own `SYSIN DD`). Unnamed DDs after the
+        SYSIN (a concatenation) are each their own entry.
+        `file` / `job` / `step` / `line` (the DD), `member`, `member_file` and `resources`, the
+        macro-table rows (`source` "MACRO") of the one hlasm file whose name is the member, each
+        row as `csd_resources` gives it plus `defined_in`. `status`, always present: `joined`
+        (one file, with tables), `no_tables` (one file, no macro-table row: found, nothing to
+        join; `member_file` is set), `not_found` (no file) or `ambiguous` (several files;
+        `member_file` None, `resources` empty). A finding, not a guess. In-stream SYSIN is the
+        job's own `csd_resources`; any unresolvable wrapper proc is not read (REFUSED by name).
+        """
+        members: dict[str, list] = {}
+        for f in self.files.values():
+            if f.language == "hlasm" or any(r.source == "MACRO" for r in f.csd_resources):
+                members.setdefault(nfc(Path(f.file_path).stem.upper()), []).append(f)
+
+        def entry(job_file: str, job_name: str, step_name: str | None, r: EngineJobFlow) -> dict | None:
+            m = re.fullmatch(r"\A[^()]+\(([^()]+)\)", (r.dsn or "").strip())
+            if not m:
+                return None
+            member = m.group(1).upper()
+            hits = members.get(nfc(member), [])
+            mf = hits[0] if len(hits) == 1 else None
+            rows = [x for x in (mf.csd_resources if mf else []) if x.source == "MACRO"]
+            status = "ambiguous" if len(hits) > 1 else "not_found" if not hits else "joined" if rows else "no_tables"
+            return {
+                "file": job_file,
+                "job": job_name,
+                "step": step_name,
+                "line": r.line,
+                "member": member,
+                "member_file": mf.file_path if mf else None,
+                "status": status,
+                "resources": [{**x.__dict__, "defined_in": mf.file_path if mf else None} for x in rows],
+            }
+
+        out: list[dict[str, Any]] = []
+        for f in sorted(self.files.values(), key=lambda x: x.file_path):
+            for _key, job, rows in self._jobs_of(f):  # #10008: no state carries from one job to the next
+                assemblers: set[str | None] = set()
+                # (exec step name, allowed DD step_names or None for any); a job-level override wins over proc DDs
+                wrapper: tuple[str | None, set[str | None] | None] | None = None
+                proc_dds: list[EngineJobFlow] = []
+                overridden = False
+                for r in rows:
+                    if r.in_proc:
+                        continue
+                    if r.kind == "STEP":
+                        if wrapper and proc_dds and not overridden:
+                            out.extend(row for pr in proc_dds if (row := entry(f.file_path, job.name, wrapper[0], pr)))
+                        prog, proc = (r.program or "").upper(), (r.proc or "").upper()
+                        wrapper, proc_dds, overridden = None, [], False
+                        if not prog and proc in self._ASSEMBLER_PROCS:
+                            wrapper = (r.step_name, None)
+                        elif not prog and proc:
+                            where, inner = self._proc_steps(f, proc, rows)
+                            asm_inner = {
+                                (ps.step_name or "").upper()
+                                for ps in inner
+                                if (ps.program or "").upper() in self._ASSEMBLER_PROGRAMS
+                            }
+                            if asm_inner:
+                                wrapper = (
+                                    r.step_name,
+                                    asm_inner | ({(r.step_name or "").upper()} if r.step_name else set()),
+                                )
+                                pf = self.files.get(where or "")
+                                if pf is not None:
+                                    proc_name = (inner[0].in_proc if inner else proc).upper()
+                                    proc_dds = [
+                                        pr
+                                        for pr in (rows if pf is f else pf.job_flow)
+                                        if pr.kind == "DD"
+                                        and (pr.in_proc or "").upper() == proc_name
+                                        and (pr.dd_name or "").upper() == "SYSIN"
+                                        and (pr.step_name or "").upper() in asm_inner
+                                    ]
+                        if prog in self._ASSEMBLER_PROGRAMS:
+                            assemblers.add(r.step_name)
+                    elif (
+                        r.kind == "DD"
+                        and (r.dd_name or "").upper() == "SYSIN"
+                        and (
+                            (wrapper and (wrapper[1] is None or (r.step_name or "").upper() in wrapper[1]))
+                            or r.step_name in assemblers
+                        )
+                    ):
+                        if wrapper:
+                            overridden = True
+                        if row := entry(f.file_path, job.name, wrapper[0] if wrapper else r.step_name, r):
+                            out.append(row)
+                if wrapper and proc_dds and not overridden:
+                    out.extend(row for pr in proc_dds if (row := entry(f.file_path, job.name, wrapper[0], pr)))
         return out
 
     def job_dataset_flow(self) -> list:
@@ -3746,14 +5754,15 @@ class GalaxyIR:
         join a creating DD to every reading DD of the same dataset (the resolved
         DSN from dataset_data where the engine resolved it; generation and member
         dropped), within a job only when the reader's step comes later. Temporary
-        `&&` datasets and names with unresolved symbols are not joined. Each edge:
+        `&&` datasets and names with unresolved symbols are not joined, nor are names
+        resolved only through a PROC's own defaults (#10065). Each edge:
         `dataset`, `producer` / `consumer` (`file`, `step`, `dd`, `disp`,
-        `generation`, `line`) and `same_job`.
+        `generation`, `line`, and `job_index` in a file of several jobs, #10008) and `same_job`.
         """
         resolved: dict[tuple[str, int], str] = {}
         for f in self.files.values():
             for ds in f.datasets:
-                if ds.dsn_resolved:
+                if ds.dsn_resolved and ds.dsn_resolution != "proc_default":  # #10065: the `&name` stays, unjoined
                     resolved[(f.file_path, ds.line)] = ds.dsn_resolved.upper()
         creates, reads = [], []
         for f in sorted(self.files.values(), key=lambda x: x.file_path):
@@ -3771,6 +5780,7 @@ class GalaxyIR:
                     "disp": r.disp,
                     "generation": r.generation,
                     "line": r.line,
+                    **self._job_key(f, r.line),  # #10008
                 }
                 # DISP decides, not the generation: a later step's `X(+1),DISP=SHR`
                 # READS the generation an earlier step of the job created.
@@ -3783,23 +5793,26 @@ class GalaxyIR:
             for rname, c in reads:
                 if rname != name:
                     continue
-                same = p["file"] == c["file"]
+                same = (p["file"], p.get("job_index")) == (c["file"], c.get("job_index"))
                 if same and c["line"] <= p["line"]:
                     continue
                 out.append({"dataset": name, "producer": p, "consumer": c, "same_job": same})
         return out
 
-    def _item_bytes(self, ef: EngineFile, operand: str) -> tuple[Optional[int], bool, Optional[str]]:
+    def _item_bytes(
+        self, ef: EngineFile, operand: str, program: str | None = None
+    ) -> tuple[int | None, bool, str | None]:
         """(bytes, variable, name) of one USING operand as seen from `ef`: a data
         item (COPY-expanded record_layout), a literal's own length, or (None, False,
-        None) for ADDRESS OF / LENGTH OF / OMITTED and names not found."""
+        None) for ADDRESS OF / LENGTH OF / OMITTED and names not found. #4245:
+        `program` scopes the name to one program of a multi-program source."""
         text = operand.split(":", 1)[1] if operand.split(":", 1)[0] in ("CONTENT", "VALUE") else operand
         if text[:1] in "'\"":
             return len(text) - 2, False, text
         if text.startswith(("ADDRESS OF", "LENGTH OF")) or text == "OMITTED":
             return None, False, text
         name, _, qual = text.partition(" OF ")
-        found = self._find_item(ef, name, qual.split(" OF ")[0] or None)
+        found = self._find_item(ef, name, qual.split(" OF ")[0] or None, program)
         if not found:
             return None, False, name
         owner, item, extension = found[0]
@@ -3834,8 +5847,15 @@ class GalaxyIR:
                         for e in callee.entry_points
                         if e.kind == "ENTRY" and e.entry_name == (call.target or "").upper()
                     ]
-                    entry = named[0] if named else next((e for e in callee.entry_points if e.kind == "PROCEDURE"), None)
+                    procs = sorted((e for e in callee.entry_points if e.kind == "PROCEDURE"), key=lambda e: e.line)
+                    # #4245: a CALL of one program of a multi-program source enters that program.
+                    callee_prog = _program_named(callee, call.target)
+                    if callee_prog and not named:
+                        named = [procs[[p.upper() for p in callee.program_ids].index(callee_prog)]]
+                    entry = named[0] if named else (procs[0] if procs else None)
                 params = entry.parameters if entry else []
+                call_prog = self._program_at(f, call.line)
+                callee_prog = _program_named(callee, call.target) if callee is not None else None
                 if callee is None:
                     status = "callee_unresolved"
                 elif not params and call.using:
@@ -3850,9 +5870,9 @@ class GalaxyIR:
                 for i in range(max(len(call.using), len(params))):
                     a = call.using[i] if i < len(call.using) else None
                     p = params[i] if i < len(params) else None
-                    a_bytes, a_var, _ = self._item_bytes(f, a) if a else (None, False, None)
+                    a_bytes, a_var, _ = self._item_bytes(f, a, call_prog) if a else (None, False, None)
                     p_bytes, p_var, _ = (
-                        self._item_bytes(callee, p) if (p and callee is not None) else (None, False, None)
+                        self._item_bytes(callee, p, callee_prog) if (p and callee is not None) else (None, False, None)
                     )
                     known = a_bytes is not None and p_bytes is not None and not a_var and not p_var
                     args.append(
@@ -3878,18 +5898,19 @@ class GalaxyIR:
                 )
         return out
 
-    def _value_text(self, ef: EngineFile, name: Optional[str]) -> Optional[str]:
+    def _value_text(self, ef: EngineFile, name: str | None, program: str | None = None) -> str | None:
         """The text data-name `name` holds at load: its VALUE literal, or for a group
         its elementary children's VALUEs in order, each padded / cut to its width
-        (`?` for a child with no VALUE). None when the item or a width is unknown."""
+        (`?` for a child with no VALUE). None when the item or a width is unknown.
+        #4245: `program` scopes the name to one program of a multi-program source."""
         if not name:
             return None
-        found = self._find_item(ef, name.split(" OF ")[0], None)
+        found = self._find_item(ef, name.split(" OF ")[0], None, program)
         if not found:
             return None
         _owner, item, _ext = found[0]
 
-        def lit(v: Optional[str], width: int) -> str:
+        def lit(v: str | None, width: int) -> str:
             if v is None:
                 return "?" * width
             u = v.strip()
@@ -3923,11 +5944,12 @@ class GalaxyIR:
         return "".join(parts) if walk(item) else ("".join(parts) or None)
 
     # ---- #3493: data-driven LINK / XCTL / CALL targets --------------------------
-    def _table_values(self, ef: EngineFile, name: str) -> list:
+    def _table_values(self, ef: EngineFile, name: str, program: str | None = None) -> list:
         """The per-occurrence VALUEs of `name` when it is an element of an OCCURS
         table that REDEFINES a VALUE-filled group (carddemo COMEN02Y's
-        CDEMO-MENU-OPT-PGMNAME over CDEMO-MENU-OPTIONS-DATA), else []."""
-        found = self._find_item(ef, name, None)
+        CDEMO-MENU-OPT-PGMNAME over CDEMO-MENU-OPTIONS-DATA), else []. #4245:
+        `program` scopes the name to one program of a multi-program source."""
+        found = self._find_item(ef, name, None, program)
         if len(found) != 1:
             return []
         owner, item, _ = found[0]
@@ -3944,7 +5966,7 @@ class GalaxyIR:
         if not text:
             return []
 
-        def width(it: EngineDataItem) -> Optional[int]:
+        def width(it: EngineDataItem) -> int | None:
             if not it.children:
                 return _elementary_bytes(it)
             total = 0
@@ -3957,7 +5979,7 @@ class GalaxyIR:
                 total += w * (c.occurs_max or 1)
             return total
 
-        def offset_in(group: EngineDataItem, target: EngineDataItem) -> Optional[int]:
+        def offset_in(group: EngineDataItem, target: EngineDataItem) -> int | None:
             off = 0
             for c in group.children:
                 if c.level in (66, 88) or c.redefines:
@@ -4026,7 +6048,7 @@ class GalaxyIR:
         defs = self._remote_definitions()
         out = []
 
-        def add(file: str, line: int, verb: str, program: Optional[str], sysid: Optional[str], kind: str) -> None:
+        def add(file: str, line: int, verb: str, program: str | None, sysid: str | None, kind: str) -> None:
             remote = defs.get((kind, (program or "").upper()), [])
             if sysid or remote:
                 out.append(
@@ -4085,7 +6107,7 @@ class GalaxyIR:
                 if c.verb in TRANSACTION_ROUTING_VERBS and c.target:
                     out.append({"from": f.file_path, "line": c.line, "verb": c.verb, "program": c.target,
                                 "to": self._transaction_program(c.target), "via": "transaction"})  # fmt: skip
-                elif c.verb in ("LINK", "XCTL") and c.form != "identifier" and (c.resolves_to or c.target):
+                elif c.verb in ("LINK", "XCTL", "LOAD") and c.form != "identifier" and (c.resolves_to or c.target):
                     # A data-name site (even one bound through its VALUE) comes from
                     # dynamic_call_targets below, so no edge is listed twice.
                     out.append({"from": f.file_path, "line": c.line, "verb": c.verb, "program": c.target,
@@ -4131,18 +6153,26 @@ class GalaxyIR:
                 for f in sorted(scopes, key=lambda x: x.file_path):
                     cands: dict = {}
                     others: set = set()
-                    value = self._value_text(f, name)
+                    prog = self._program_at(f, c.line) if f is home else None  # #4245
+                    value = self._value_text(f, name, prog)
                     if value and value.strip() and "?" not in value:
                         cands.setdefault(value.strip(), "value")
-                    for v in self._table_values(f, name):
+                    for v in self._table_values(f, name, prog):
                         cands.setdefault(v, "table")
                     for fl in moves.get((f.file_path, name), []):
+                        if prog and fl["copybook"] is None and self._program_at(f, fl["line"]) != prog:
+                            continue  # a sibling program's MOVE into its own same-named item
                         if fl["source_kind"] == "literal" and (fl["source"] or "")[:1] in "'\"":
                             cands.setdefault(fl["source"].strip("'\"").strip().upper(), "moves")
                         elif fl["source_kind"] == "item":
-                            v = self._value_text(f, fl["source"].split(" OF ")[0])
+                            v = self._value_text(f, fl["source"].split(" OF ")[0], prog)
                             if v and v.strip() and "?" not in v:
                                 cands.setdefault(v.strip().upper(), "moves")
+                            elif tv := self._table_values(f, fl["source"].split(" OF ")[0].split("(")[0].strip(), prog):
+                                # #4736: MOVEd from an element of a VALUE table (DBB epscsmrt's
+                                # CALLED-PROGRAM-NAME(1)): the table's elements, whichever the subscript picks
+                                for t in tv:
+                                    cands.setdefault(t.upper(), "table")
                             else:
                                 others.add(fl["source"])
                     out.append(
@@ -4178,7 +6208,7 @@ class GalaxyIR:
             for d in f.dli_calls:
                 function = d.function
                 if d.interface == "CALL" and d.function_operand:
-                    value = self._value_text(f, d.function_operand)
+                    value = self._value_text(f, d.function_operand, self._program_at(f, d.line))
                     function = value.strip() or None if value and "?" not in value else None
                 segments = []
                 if d.interface == "EXEC":
@@ -4191,7 +6221,7 @@ class GalaxyIR:
                         segments.append({"segment": seg, "qualification": qual, "command_codes": None, "ssa": None})
                 else:
                     for ssa in [x for x in (d.ssas or "").split(",") if x]:
-                        text = self._value_text(f, ssa) or ""
+                        text = self._value_text(f, ssa, self._program_at(f, d.line)) or ""
                         seg = text[:8].strip() or None
                         mark = text[8:9]
                         qual = codes = None
@@ -4249,7 +6279,9 @@ class GalaxyIR:
         """id(EngineDataItem) -> (record key, offset, bytes, one occurrence's bytes) for every item program
         `ef` can see, COPY-expanded: its own 01 / 77 records, then the records of
         the copybooks it COPYs that no own record already reached. The record key
-        is (defining file, root name). A REDEFINES item takes the offset of the
+        is (defining file, root name, owning program) -- the program (#4245) is None
+        except for the own records of a source holding several programs, whose
+        same-named records are different storage. A REDEFINES item takes the offset of the
         item it overlays; bytes is None when a width inside is unknown. Cached."""
         cache = self.__dict__.setdefault("_span_cache", {})
         # Keyed by the object too: a synthetic symbolic map (#3490) is rebuilt per call.
@@ -4257,20 +6289,35 @@ class GalaxyIR:
             return cache[(ef.file_path, id(ef))][0]
         spans: dict = {}
         paths: dict = {}  # id(item) -> the names of its storage ancestors, innermost first
+        # id(item) -> [(item, span, path)]: EVERY placement of the item. A copybook COPYed under
+        # two records (IBM DBB EPSCMORT: `COPY EPSMTCOM.` under W-COMMUNICATION-AREA and DFHCOMMAREA) lays the
+        # same item objects out twice, and `spans` / `paths` keep only the last placement (#4204).
+        placed: dict = {}
         items: dict = {}  # record key -> [(offset, bytes, depth, name)]
+        align = [1]  # #4266: the largest SYNC boundary seen under the group being laid out
 
         def walk(
-            owner: EngineFile, it: EngineDataItem, key: tuple, offset: int, depth: int, ext: Optional[list], path: tuple
+            owner: EngineFile,
+            it: EngineDataItem,
+            key: tuple,
+            offset: int,
+            depth: int,
+            ext: list | None,
+            path: tuple,
+            inherited: str | None = None,
         ):
             if it.level in (66, 88) or depth > 12:
                 return 0
             times = it.occurs_max or 1
-            kids = [] if _is_elementary(it) else self._expanded_children(owner, it, ef, depth)
+            usage = _usage_under(it, inherited)  # #4525: a group's USAGE reaches its COPYed members too
+            kids = [] if _is_elementary(it, usage) else self._expanded_children(owner, it, ef, depth)
             if ext:
                 kids = kids + list(ext)
             if kids:
-                size: Optional[int] = 0
+                size: int | None = 0
+                outer_align, align[0] = align[0], 1  # #4266: the largest boundary under `it`
                 at: dict = {}
+                region: list | None = None  # #4280: [target name, shared width] -- as record_layout
                 for kid_file, kid in kids:
                     if kid_file is None:
                         size = None
@@ -4280,25 +6327,42 @@ class GalaxyIR:
                     if kid.redefines:
                         base = at.get(kid.redefines.upper())
                         at_base = base if base is not None else offset + (size or 0)
-                        walk(kid_file, kid, key, at_base, depth + 1, None, (it.name, *path))
+                        wide = walk(kid_file, kid, key, at_base, depth + 1, None, (it.name, *path), usage)
+                        if (
+                            region is not None
+                            and region[0] == kid.redefines.upper()
+                            and wide is not None
+                            and region[1] is not None
+                            and wide > region[1]
+                        ):
+                            size = None if size is None else size + wide - region[1]
+                            region[1] = wide
                         continue
+                    if size is not None:
+                        size += _slack(kid, usage, offset + size)  # #4266: SYNCHRONIZED
                     at[kid.name.upper()] = offset + (size or 0)
-                    width = walk(kid_file, kid, key, offset + (size or 0), depth + 1, None, (it.name, *path))
+                    width = walk(kid_file, kid, key, offset + (size or 0), depth + 1, None, (it.name, *path), usage)
+                    region = [kid.name.upper(), width]
                     size = None if size is None or width is None else size + width
+                if size is not None and it.occurs_max:
+                    size += -size % align[0]  # #4266: slack ends each occurrence of a table group
+                align[0] = max(outer_align, align[0])
                 total = None if size is None else size * times
             else:
-                width = _elementary_bytes(it)
+                align[0] = max(align[0], _sync_boundary(it, usage))
+                width = _elementary_bytes(it, usage)
                 total = None if width is None else width * times
             # One occurrence's width rides along: a subscripted reference moves one.
             spans[id(it)] = (key, offset, total, None if total is None else total // times)
             paths[id(it)] = path
+            placed.setdefault(id(it), []).append((it, spans[id(it)], path))
             items.setdefault(key, []).append((offset, total, len(path), it.name))
             return total
 
         if ef.language == "pli":  # #3720: PL/I structure mapping, bit offsets rounded to bytes
             for root in (r for r in ef.records if not r.redefines and r.level not in (66, 88)):
                 lay, children = self._pli_mapping(root, ef)
-                key = (ef.file_path, root.name)
+                key = (ef.file_path, root.name, None)
 
                 def fill(it: EngineDataItem, path: tuple, lay=lay, key=key, children=children) -> None:
                     off, bits = lay.get(id(it), (None, None)) if lay else (None, None)
@@ -4306,6 +6370,7 @@ class GalaxyIR:
                     times = it.occurs_max or 1
                     spans[id(it)] = (key, (off or 0) // 8, width, None if width is None else width // times)
                     paths[id(it)] = path
+                    placed.setdefault(id(it), []).append((it, spans[id(it)], path))
                     items.setdefault(key, []).append(((off or 0) // 8, width, len(path), it.name))
                     for kid in children.get(id(it), []):
                         if kid in it.children:  # not the members a LIKE borrows: those are the base's
@@ -4315,6 +6380,7 @@ class GalaxyIR:
             cache[(ef.file_path, id(ef))] = (spans, ef)
             self.__dict__.setdefault("_span_paths", {})[ef.file_path] = paths
             self.__dict__.setdefault("_span_items", {})[ef.file_path] = items
+            self.__dict__.setdefault("_span_placed", {})[ef.file_path] = placed
             return spans
         fd_first: dict = {}
         for root in ef.records:
@@ -4322,23 +6388,74 @@ class GalaxyIR:
                 # `01 B REDEFINES A` overlays record A: same storage, same record key;
                 # so do the 01 records of one FD, whose buffer they share (#3492).
                 name = root.redefines or (fd_first.setdefault(root.fd_name, root.name) if root.fd_name else root.name)
-                walk(ef, root, (ef.file_path, name), 0, 0, None, ())
+                # #4245: the owning program keeps sibling programs' same-named records apart.
+                walk(ef, root, (ef.file_path, name, root.program), 0, 0, None, ())
         for cb in self._copy_files(ef):
+            if nfc(Path(cb.file_path).stem.upper()) in ef.replaced_members:
+                continue  # #4457
             roots = [r for r in cb.records if r.level not in (66, 88)]
             for root in roots:
                 if id(root) not in spans:
                     ext = self._copy_extension(ef, cb) if roots[-1:] == [root] else None
-                    walk(cb, root, (cb.file_path, root.name), 0, 0, ext, ())
+                    walk(cb, root, (cb.file_path, root.name, None), 0, 0, ext, ())
+        self._renames_spans(ef, spans, paths, placed)
         cache[(ef.file_path, id(ef))] = (spans, ef)  # ef held so its id is never reused
         self.__dict__.setdefault("_span_paths", {})[ef.file_path] = paths
         self.__dict__.setdefault("_span_items", {})[ef.file_path] = items
+        self.__dict__.setdefault("_span_placed", {})[ef.file_path] = placed
         return spans
 
-    def _name_at(self, file_path: str, span: dict) -> Optional[str]:
+    def _renames_spans(self, ef: EngineFile, spans: dict, paths: dict, placed: dict) -> None:
+        """#4266: lay out each 66 RENAMES entry `ef` can see as the byte range it names -- from the first
+        byte of `A` to the last of `B` (`RENAMES A THRU B`), or `A`'s own bytes (`RENAMES A`) -- in the
+        record the entry ends (the 01 it follows). Each operand must name exactly one placed item of
+        that record (its qualifiers matched against the storage ancestors, as `_operand_span` does);
+        otherwise the entry stays unplaced. The entry answers to its own name, qualified by its record."""
+        owners = [ef] + [
+            cb for cb in self._copy_files(ef) if nfc(Path(cb.file_path).stem.upper()) not in ef.replaced_members
+        ]
+        for owner in owners:
+            entries = [*owner.data_items, *owner.copied_items]
+            by_ordinal = {it.ordinal: it for it in entries}
+            for it in entries:
+                if it.level != 66 or not it.renames:
+                    continue
+                root, hops = by_ordinal.get(it.parent_ordinal), 0
+                while root is not None and root.parent_ordinal is not None and hops < 64:
+                    root, hops = by_ordinal.get(root.parent_ordinal), hops + 1
+                if root is None or id(root) not in spans:
+                    continue
+                key = spans[id(root)][0]
+                ends = []
+                for operand in it.renames.split(" THRU "):
+                    parts = operand.split(" OF ")
+                    hits = {
+                        sp
+                        for at in placed.values()
+                        for x, sp, path in at
+                        if x.name == parts[0]
+                        and x.level not in (66, 88)
+                        and sp[0] == key
+                        and _in_order(parts[1:], path)
+                    }
+                    if len(hits) != 1:
+                        break
+                    ends.append(next(iter(hits)))
+                else:
+                    (_, start, first, _), (_, last_at, last, _) = ends[0], ends[-1]
+                    width = None if first is None or last is None or last_at < start else last_at + last - start
+                    span = (key, start, width, width)
+                    spans[id(it)] = span
+                    paths[id(it)] = (root.name,)
+                    placed.setdefault(id(it), []).append((it, span, (root.name,)))
+
+    def _name_at(self, file_path: str, span: dict) -> str | None:
         """The most specific item of program `file_path` at `span`: the deepest one
         with exactly its offset and width, else the smallest one containing it."""
         self._storage_spans(self.files[file_path])
-        entries = self.__dict__["_span_items"][file_path].get((span["record_file"], span["record"]), [])
+        entries = self.__dict__["_span_items"][file_path].get(
+            (span["record_file"], span["record"], span.get("program")), []
+        )
         exact = [e for e in entries if e[0] == span["offset"] and e[1] == span["bytes"]]
         if exact:
             return max(exact, key=lambda e: e[2])[3]
@@ -4346,38 +6463,79 @@ class GalaxyIR:
         inside = [e for e in entries if e[1] is not None and e[0] <= span["offset"] and end <= e[0] + e[1]]
         return min(inside, key=lambda e: (e[1], -e[2]))[3] if inside else None
 
-    def _operand_span(self, ef: EngineFile, operand: Optional[str]) -> tuple[Optional[dict], str]:
+    def _operand_span(self, ef: EngineFile, operand: str | None, program: str | None = None) -> tuple[dict | None, str]:
         """(span, status) of one data-name operand as seen from `ef`: span is
-        {record, record_file, offset, bytes (the whole table for an OCCURS item),
+        {record, record_file, program, offset, bytes (the whole table for an OCCURS item),
         occurrence_bytes, item, item_class (_item_class, or group)}, status resolved | unresolved | ambiguous (several
         items answer to the name and its qualifiers) | system (an unresolved name
         the runtime supplies: EIB / DIB / SQLCA fields, DFH constants, special
-        registers)."""
+        registers).
+
+        #4245: `program` is the PROGRAM-ID of a multi-program source the operand is
+        written in (`_program_at`); only that program's storage answers, so a sibling's
+        same-named record is not a second candidate. The span's `program` names the
+        program whose record holds it (None in a one-program source, and for a
+        copybook record no program record of the source reached)."""
         if not operand:
             return None, "unresolved"
         parts = operand.upper().split(" OF ")
         spans = self._storage_spans(ef)
-        paths = self.__dict__["_span_paths"][ef.file_path]
-        found = self._find_item(ef, parts[0], None)
-        if len(parts) > 1:
-            # Qualifiers are matched against the STORAGE ancestors, so a copybook
-            # item expanded under the program's own group (`01 DFHCOMMAREA.` + `COPY
-            # PAYDBCR.`) answers to that group, which its copybook never names. Every
-            # same-named item is a candidate, the program's own and each copybook's.
-            owners = [ef, *self._copy_files(ef)]
-            found = [
-                (o, it, None)
-                for o in owners
-                for it in o.data_items
-                if it.name == parts[0] and it.level not in (66, 88) and _in_order(parts[1:], paths.get(id(it), ()))
+
+        def resolve(program: str | None) -> list:
+            """(item, span) candidates of the operand in `program`'s own storage (any, without one)."""
+
+            def visible(sp: tuple | None) -> bool:
+                return sp is None or not program or sp[0][2] in (None, program)
+
+            if len(parts) > 1:
+                # Qualifiers are matched against the STORAGE ancestors, so a copybook
+                # item expanded under the program's own group (`01 DFHCOMMAREA.` + `COPY
+                # PAYDBCR.`) answers to that group, which its copybook never names. Every
+                # placement of a same-named item is a candidate: the program's own, each
+                # copybook's, a nested COPY's, and each record a copybook is COPYed under
+                # (#4204: IBM DBB EPSCMORT's `EPSPCOM-ERRMSG OF W-COMMUNICATION-AREA` lives
+                # in EPSMTOUT, nested in EPSMTCOM, which is COPYed under both
+                # W-COMMUNICATION-AREA and DFHCOMMAREA).
+                return [
+                    (it, sp)
+                    for at in self.__dict__["_span_placed"][ef.file_path].values()
+                    for it, sp, path in at
+                    if it.name == parts[0] and it.level != 88 and _in_order(parts[1:], path) and visible(sp)
+                ]
+            if program:
+                # Every placement in the program's own storage: a copybook COPYed by several
+                # programs of the source is laid out under each one's record.
+                placed = self.__dict__["_span_placed"][ef.file_path]
+                out: list = []
+                for _, it, _ in self._find_item(ef, parts[0], None, program, exact=True):
+                    at = [sp for _, sp, _ in placed.get(id(it), []) if visible(sp)]
+                    out += [(it, sp) for sp in at] if at else ([] if placed.get(id(it)) else [(it, None)])
+                cands = out
+            else:
+                cands = [(it, spans.get(id(it))) for _, it, _ in self._find_item(ef, parts[0], None)]
+            # #4266: a 66 RENAMES entry `_storage_spans` placed answers to its name too.
+            return cands or [
+                (it, sp)
+                for at in self.__dict__["_span_placed"][ef.file_path].values()
+                for it, sp, _ in at
+                if it.level == 66 and it.name == parts[0] and visible(sp)
             ]
+
+        found: list = []
+        for scope in self._program_scope(ef, program):  # the program, then its GLOBAL candidates
+            found = resolve(scope)
+            if found:
+                break
         if not found:
             return None, ("system" if _SYSTEM_NAME.match(parts[0]) else "unresolved")
-        hits = {spans[id(it)]: it for _, it, _ in found if id(it) in spans}
+        hits = {sp: it for it, sp in found if sp is not None}
         if len(hits) != 1:
             return None, ("ambiguous" if len(hits) > 1 else "unresolved")
         (key, offset, size, unit), item = next(iter(hits.items()))
-        span = {"record": key[1], "record_file": key[0], "offset": offset, "bytes": size, "item": parts[0]}
+        span = {
+            "record": key[1], "record_file": key[0], "program": key[2], "offset": offset, "bytes": size,
+            "item": parts[0],
+        }  # fmt: skip
         cls = _item_class(item) if _is_elementary(item) else "group"
         return dict(span, occurrence_bytes=unit, item_class=cls), "resolved"
 
@@ -4412,12 +6570,18 @@ class GalaxyIR:
                 scopes.extend((h, g) for h in sorted(includers[g.file_path], key=lambda x: x.file_path))
         for f, home in sorted(scopes, key=lambda x: (x[0].file_path, x[1] is not x[0], x[1].file_path)):
             for m in home.data_moves:
-                target, t_status = self._operand_span(f, m.target)
+                # #4245: a statement of a multi-program source reads its own program's storage.
+                prog = self._program_at(f, m.line) if home is f else None
+                target, t_status = self._operand_span(f, m.target, prog)
                 if m.source_kind == "item":
-                    source, s_status = self._operand_span(f, m.source)
+                    source, s_status = self._operand_span(f, m.source, prog)
                 elif m.source_kind == "file":  # READ / RETURN INTO: the file's FD record (#3492)
-                    fd = next((r for r in f.records if (r.fd_name or "").upper() == (m.source or "").upper()), None)
-                    source, s_status = self._operand_span(f, fd.name) if fd is not None else (None, "unresolved")
+                    fd = next(
+                        (r for r in f.records
+                         if (r.fd_name or "").upper() == (m.source or "").upper() and r.program in (None, prog)),
+                        None,
+                    )  # fmt: skip
+                    source, s_status = self._operand_span(f, fd.name, prog) if fd is not None else (None, "unresolved")
                 else:
                     source, s_status = None, "resolved"
                 status = "resolved"
@@ -4466,28 +6630,30 @@ class GalaxyIR:
         out = []
         for root in ef.records:
             if root.fd_name:
-                span, _ = self._operand_span(ef, root.name)
+                span, _ = self._operand_span(ef, root.name, root.program)
                 if span:
                     out.append((span, f"file FD {root.fd_name}"))
         for st in ef.sql_statements:
             for hv in st.host_variables if isinstance(st.host_variables, list) else []:
                 parts = hv.lstrip(":").split(":")[0].split(".")  # :GROUP.ITEM:INDICATOR
-                span, _ = self._operand_span(ef, " OF ".join(reversed(parts)))
+                span, _ = self._operand_span(ef, " OF ".join(reversed(parts)), self._program_at(ef, st.line))
                 if span:
                     out.append((span, f"sql {st.verb} {st.table or '-'}"))
         for d in ef.dli_calls:
             if d.io_area:
-                span, _ = self._operand_span(ef, d.io_area)
+                span, _ = self._operand_span(ef, d.io_area, self._program_at(ef, d.line))
                 if span:
                     out.append((span, f"ims {d.function or d.function_operand} {d.segments or d.ssas or '-'}"))
         for op in ef.cics_resources:
             if op.record and op.kind in ("FILE", "MAP", "QUEUE", "CONTAINER"):
-                span, _ = self._operand_span(ef, op.record)
+                span, _ = self._operand_span(ef, op.record, self._program_at(ef, op.line))
                 if span:
                     out.append((span, f"cics {op.kind} {op.name or op.operand or '-'} {op.access}"))
         return out
 
-    def field_lineage(self, file_path: str, item: str, direction: str = "forward", max_hops: int = 400) -> list:
+    def field_lineage(
+        self, file_path: str, item: str, direction: str = "forward", max_hops: int = 400, program: str | None = None
+    ) -> list:
         """Where the data in `item` of program `file_path` goes (`forward`) or comes
         from (`backward`), following storage, not names (#3452).
 
@@ -4503,17 +6669,19 @@ class GalaxyIR:
         whose storage overlaps it) and `resolved`. A move whose other operand is not
         declared in the repository (a generated BMS symbolic map, an EIB field)
         ends the trail in a hop with `resolved` False, `item` that name and no
-        storage. Returns [] when `item` does not resolve."""
+        storage. Returns [] when `item` does not resolve. #4245: in a source holding several
+        programs, `program` names the one whose `item` is meant (each hop's `program` says
+        whose storage it is)."""
         ef = self.files.get(file_path)
         if ef is None:
             return []
-        start, _ = self._operand_span(ef, item)
+        start, _ = self._operand_span(ef, item, program.upper() if program else None)
         if start is None:
             return []
         forward = direction == "forward"
 
         def overlap(a: dict, b: dict) -> bool:
-            if (a["record_file"], a["record"]) != (b["record_file"], b["record"]):
+            if (a["record_file"], a["record"], a.get("program")) != (b["record_file"], b["record"], b.get("program")):
                 return False
             a_end = a["offset"] + (a["bytes"] or 1)
             b_end = b["offset"] + (b["bytes"] or 1)
@@ -4546,8 +6714,8 @@ class GalaxyIR:
             for a in c.get("args", []):
                 arg, param = a.get("argument") or "", a.get("parameter") or ""
                 by_ref = ":" not in arg
-                a_span, _ = self._operand_span(caller, arg.split(":")[-1])
-                p_span, _ = self._operand_span(callee, param.split(":")[-1])
+                a_span, _ = self._operand_span(caller, arg.split(":")[-1], self._program_at(caller, c["line"]))
+                p_span, _ = self._operand_span(callee, param.split(":")[-1], _program_named(callee, c.get("target")))
                 if not (a_span and p_span):
                     continue
                 via = {"kind": "call", "verb": "CALL", "line": c["line"], "file": c["caller"]}
@@ -4560,8 +6728,8 @@ class GalaxyIR:
             caller, callee = self.files.get(c["caller"]), self.files.get(c["callee"])
             if caller is None or callee is None:
                 continue
-            a_span, _ = self._operand_span(caller, c["commarea"])
-            p_span, _ = self._operand_span(callee, "DFHCOMMAREA")
+            a_span, _ = self._operand_span(caller, c["commarea"], self._program_at(caller, c["line"]))
+            p_span, _ = self._operand_span(callee, "DFHCOMMAREA", _program_named(callee, c.get("target")))
             if a_span and p_span:
                 via = {"kind": "commarea", "verb": c["verb"], "line": c["line"], "file": c["caller"]}
                 links.setdefault(c["caller"], []).append((a_span, c["callee"], p_span, via))
@@ -4574,10 +6742,12 @@ class GalaxyIR:
             return sorted({label for sp, label in endpoints[file] if overlap(sp, span)})
 
         def key(file: str, span: dict) -> tuple:
-            return (file, span["record_file"], span["record"], span["offset"], span["bytes"])
+            return (file, span["record_file"], span["record"], span.get("program"), span["offset"], span["bytes"])
 
-        start = {k: start[k] for k in ("record", "record_file", "offset", "bytes", "item")}
-        hops = [dict(start, file=file_path, depth=0, via=None, endpoints=tag(file_path, start), resolved=True)]
+        start = {k: start[k] for k in ("record", "record_file", "program", "offset", "bytes", "item")}
+        hops: list[dict[str, Any]] = [
+            dict(start, file=file_path, depth=0, via=None, endpoints=tag(file_path, start), resolved=True)
+        ]
         seen = {key(file_path, start)}
         queue = [hops[0]]
         while queue and len(hops) < max_hops:
@@ -4595,7 +6765,7 @@ class GalaxyIR:
                     if (forward or fl["source_kind"] == "item") and (node["file"], None, name) not in seen:
                         seen.add((node["file"], None, name))
                         hops.append(
-                            {"record": None, "record_file": None, "offset": None, "bytes": None, "item": name,
+                            {"record": None, "record_file": None, "program": None, "offset": None, "bytes": None, "item": name,
                              "file": node["file"], "depth": node["depth"] + 1, "via": via, "endpoints": [],
                              "resolved": False}
                         )  # fmt: skip
@@ -4610,7 +6780,7 @@ class GalaxyIR:
                 if overlap(this, node):
                     nxt.append((other, carried(node, this, that), via))
             for file, span, via in nxt:
-                span = {k: span.get(k) for k in ("record", "record_file", "offset", "bytes", "item")}
+                span = {k: span.get(k) for k in ("record", "record_file", "program", "offset", "bytes", "item")}
                 k = key(file, span)
                 if k in seen:
                     continue
@@ -4674,7 +6844,7 @@ class GalaxyIR:
                     out.setdefault(by_pid[g.program], set()).add(g.psb_name)
             for d in f.dli_calls:
                 if d.function == "SCHD" and d.psb:
-                    value = d.psb if d.psb[:1] in "'\"" else self._value_text(f, d.psb)
+                    value = d.psb if d.psb[:1] in "'\"" else self._value_text(f, d.psb, self._program_at(f, d.line))
                     name = (value or "").strip(" '\"").upper()
                     if name and "?" not in name:
                         out.setdefault(f.file_path, set()).add(name)
@@ -4729,12 +6899,12 @@ class GalaxyIR:
             )
         return out
 
-    def lookup(self, path: Path, target_root: Path) -> Optional[EngineFile]:
+    def lookup(self, path: Path, target_root: Path) -> EngineFile | None:
         try:
             rel = path.resolve().relative_to(target_root.resolve()).as_posix()
         except ValueError:
             return None
-        return self.files.get(rel)
+        return self.files.get(nfc(rel))  # #3815: an on-disk (maybe NFD) name, stored in NFC
 
 
 # ---- #3355: the COMMAREA contract join -------------------------------------
@@ -4749,8 +6919,11 @@ _CONTRACT_VERBS = ("LINK", "XCTL", "RETURN TRANSID")
 _COPY_DEPTH = 8  # nested COPY expansion bound (a copybook that COPYs itself ends here)
 
 
-def _pic_positions(pic: str) -> Optional[list]:
-    """The picture string expanded to one symbol per position (`X(3)9` -> X X X 9)."""
+def _pic_runs(pic: str) -> list | None:
+    """The picture string as (symbol, positions) runs (`X(3)9` -> [(X, 3), (9, 1)]), or None when a repeat
+    count is malformed. #7169: never expanded to one entry per position -- `PIC X(1073741824)` (a GnuCOBOL
+    caller-sized LINKAGE buffer) is one run, not 10^9 list entries. CR / DB are two positions of their first
+    letter, and a repeat count after one repeats that letter; `X(0)` stays one position."""
     out: list = []
     i, text = 0, pic.upper()
     while i < len(text):
@@ -4759,22 +6932,70 @@ def _pic_positions(pic: str) -> Optional[list]:
             close = text.find(")", i)
             if close == -1 or not text[i + 1 : close].isdigit():
                 return None
-            out.extend(out[-1:] * (int(text[i + 1 : close]) - 1))
+            try:
+                count = int(text[i + 1 : close])
+            except ValueError:  # a digit int() does not read (a superscript)
+                return None
+            sym, n = out[-1]
+            out[-1] = (sym, n + max(count - 1, 0))
             i = close + 1
             continue
         if text.startswith(("CR", "DB"), i):
-            out.extend([ch, ch])
+            out.append((ch, 2))
             i += 2
             continue
-        out.append(ch)
+        out.append((ch, 1))
         i += 1
     return out
+
+
+# #3820: the picture symbols a position can be (IBM Enterprise COBOL, plus `1`
+# boolean and `U` UTF-8), CR/DB counted as two positions by _pic_runs. A
+# currency position is any Unicode currency sign (`$`, `£` -- the default sign
+# byte 0x5B on CP285 --, `€`, `¥`) or a symbol the program's SPECIAL-NAMES
+# declares; any other character (a REPLACING tag such as `:TAG:`) makes the width
+# unknown rather than guessed.
+_PIC_SYMBOLS = frozenset("ABEGNPSVXZ90/,.+-*CRD1U")
+
+
+def _is_currency_sign(ch: str) -> bool:
+    return unicodedata.category(ch) == "Sc"
+
+
+def _attach_currency(files: list) -> None:
+    """#3820: give every COBOL item whose PIC uses a declared currency symbol the
+    currency string it stands for. A program's own SPECIAL-NAMES win; an item in a
+    copybook (which has no SPECIAL-NAMES) takes the estate's declaration for that
+    symbol, or None -- width unknown -- when programs declare it differently."""
+    estate: dict = {}
+    for ef in files:
+        for sn in ef.special_names:
+            if sn.clause != "CURRENCY" or not sn.symbol or sn.value is None:
+                continue
+            sym = sn.symbol.upper()
+            estate[sym] = sn.value if estate.get(sym, sn.value) == sn.value else None
+    if not estate:
+        return
+    for ef in files:
+        own = {
+            sn.symbol.upper(): sn.value
+            for sn in ef.special_names
+            if sn.clause == "CURRENCY" and sn.symbol and sn.value is not None
+        }
+        for it in ef.data_items:
+            if it.attributes is not None or not it.pic:
+                continue
+            used = {ch for ch in it.pic.upper() if ch in own or ch in estate}
+            it.currency = {ch: own[ch] if ch in own else estate[ch] for ch in used}
 
 
 # The USAGEs that make an item elementary with no PIC. Any other PIC-less item is
 # a group, even with a USAGE of its own (`01 X USAGE DISPLAY.` applies to its
 # children) -- and even when the engine read a stray USAGE into it.
-_PICLESS_USAGES = ("COMP-1", "COMPUTATIONAL-1", "COMP-2", "COMPUTATIONAL-2", "POINTER", "INDEX")
+_PICLESS_USAGES = (
+    "COMP-1", "COMPUTATIONAL-1", "COMP-2", "COMPUTATIONAL-2", "POINTER", "INDEX", "PROCEDURE-POINTER",
+    "FUNCTION-POINTER",
+)  # fmt: skip
 
 
 # Files whose class_data names are NOT programs: a CSD deck's DEFINE PROGRAM(...) entries, a
@@ -4791,12 +7012,12 @@ def _declares_programs(f: "EngineFile") -> bool:
 # #3498: languages a CALL / LINK can reach that the call resolver does not link to.
 _CALLEE_LANGUAGES = frozenset({"hlasm", "assembly", "pli", "rexx", "c", "cpp", "java", "easytrieve"})
 
-# #3498: programs and copybooks IBM or the runtime supply -- never a gap.
-_SYSTEM_PROGRAM = re.compile(
-    r"(?:IDCAMS|IEB|IEF|IEH|IKJ|ICE|SORT|DFSORT|SYNCSORT|IEW|IGY|ASMA|IBMZ|CEE|DFH|DSN|DFS|ADR|IDC|IRX|EZA|IGZ|ILBO"
-    r"|CSQ|IOEAGFMT|BPXBATCH|AMASPZAP|IMS|DLI|CBLTDLI|AIBTDLI|PLITDLI|MQ)[A-Z0-9@#$]*$"
-)
-_SYSTEM_COPYBOOK = re.compile(r"(?:DFH|CMQ|SQLCA|SQLDA|DSN|CEE|IGZ|DLI|DFS)[A-Z0-9@#$]*$")
+# #3498 / #11992: programs and copybooks IBM or the runtime supply -- never a gap
+# (sourced from gitgalaxy.standards.vendor_catalog).
+_SYSTEM_PROGRAM = system_program_regex()
+# #4468: a symbolic map generated from BMS source (`map.bms#MAPSET`), not a file in the estate
+_SYMBOLIC_MAP = re.compile(r"\.bms#[^/]*$", re.I)
+_SYSTEM_COPYBOOK = system_copybook_regex()
 
 # #3492: file I/O that moves a whole record between the FD buffer and an area.
 _RECORD_IO_VERBS = frozenset({"READ", "RETURN", "WRITE", "REWRITE", "RELEASE"})
@@ -4805,12 +7026,12 @@ _RECORD_IO_VERBS = frozenset({"READ", "RETURN", "WRITE", "REWRITE", "RELEASE"})
 # CICS EIB and IMS DIB fields, the SQLCA, the DFHBMSCA / DFHAID constants, and
 # the COBOL special registers.
 _SYSTEM_NAME = re.compile(
-    r"(?:EIB|DIB|DFH)[A-Z0-9-]*$|SQL(?:CODE|STATE|ERRM|ERRMC|ERRML|ERRD|ERRP|WARN[0-9A]?|CA|EXT)$"
-    r"|(?:RETURN-CODE|SORT-RETURN|TALLY|WHEN-COMPILED|DEBUG-ITEM|XML-CODE|JSON-CODE)$"
+    r"\A(?:(?:EIB|DIB|DFH)[A-Z0-9-]*$|SQL(?:CODE|STATE|ERRM|ERRMC|ERRML|ERRD|ERRP|WARN[0-9A]?|CA|EXT)$"
+    r"|(?:RETURN-CODE|SORT-RETURN|TALLY|WHEN-COMPILED|DEBUG-ITEM|XML-CODE|JSON-CODE)$)"
 )
 
 
-def _csd_operand(attributes: str, key: str) -> Optional[str]:
+def _csd_operand(attributes: str, key: str) -> str | None:
     """`KEY(value)` out of a CSD definition's kept attribute text (case-insensitive)."""
     m = re.search(rf"(?<![A-Z0-9]){key}\(\s*([^)\s]+)\s*\)", attributes, re.I)
     return m.group(1).upper() if m else None
@@ -4834,62 +7055,151 @@ def _in_order(wanted: list, path: tuple) -> bool:
     return at == len(wanted)
 
 
-def _is_elementary(item: EngineDataItem) -> bool:
-    return bool(item.pic) or (item.usage or "").upper() in _PICLESS_USAGES
+def _last_entry(item: EngineDataItem) -> EngineDataItem:
+    """The last entry in `item`'s subtree in source order (88 / 66 conditions included: a
+    COPY after an `88` is recorded on it)."""
+    while item.children:
+        item = item.children[-1]
+    return item
 
 
-def _item_class(item: EngineDataItem) -> str:
+def _is_elementary(item: EngineDataItem, inherited: str | None = None) -> bool:
+    """Whether `item` is an elementary item: it has a PIC, or a usage that needs none (COMP-1/2,
+    POINTER, INDEX) and no subordinate items. #4525: the usage may be a group's -- `inherited`, or
+    stored on a nested group by the extractor -- so a usage alone does not make an item elementary:
+    `01 PTRS POINTER.` + `05 P1.` + `05 P2.` is a group of two pointers."""
+    if item.pic:
+        return True
+    if (item.usage or inherited or "").upper() not in _PICLESS_USAGES:
+        return False
+    return not any(c.level not in (66, 88) for c in item.children)
+
+
+def _usage_under(item: EngineDataItem, inherited: str | None) -> str | None:
+    """#4525: `item`'s effective USAGE -- its own, else the nearest enclosing group's (`inherited`,
+    IBM Enterprise COBOL: a group's USAGE applies to every elementary item under it without one).
+    The extractor already resolves this within a source; a COPY member's items only learn the
+    usage of the group they are COPYed under here. PL/I attributes are not inherited this way."""
+    if item.usage or item.attributes is not None or item.level in (66, 88):
+        return item.usage
+    return inherited
+
+
+def _item_class(item: EngineDataItem, inherited: str | None = None) -> str:
     """A coarse storage class for shape comparison: X alnum, 9 zoned, P packed,
-    B binary, F float, N national, A address, T bit string (PL/I); `?` when unknown."""
+    B binary, F float, N national, A address, T bit string (PL/I); `?` when unknown.
+    `inherited` is the enclosing group's USAGE (#4525), used when the item has none."""
     if item.attributes is not None:  # #3720: a PL/I item
         return pli_mapping.item_class(item.usage, item.pic, item.attributes)
-    usage = (item.usage or "DISPLAY").upper()
+    usage = (item.usage or inherited or "DISPLAY").upper()
     if usage in ("COMP-3", "COMPUTATIONAL-3", "PACKED-DECIMAL"):
         return "P"
     if usage in ("COMP", "COMPUTATIONAL", "COMP-4", "COMPUTATIONAL-4", "COMP-5", "COMPUTATIONAL-5", "BINARY"):
         return "B"
     if usage in ("COMP-1", "COMPUTATIONAL-1", "COMP-2", "COMPUTATIONAL-2"):
         return "F"
-    if usage in ("POINTER", "INDEX"):
+    if usage in ("POINTER", "INDEX", "PROCEDURE-POINTER", "FUNCTION-POINTER"):
         return "A"
     pic = (item.pic or "").upper()
     if not pic:
         return "?"
-    if "N" in pic or "G" in pic or usage == "DISPLAY-1":
+    if "N" in pic or "G" in pic or usage in ("DISPLAY-1", "NATIONAL"):
         return "N"
     if set(pic) & set("XA"):
         return "X"
     return "9"
 
 
-def _elementary_bytes(item: EngineDataItem) -> Optional[int]:
-    """One occurrence's storage width of an elementary item, or None when unknown."""
+# #5649: the width of USAGE POINTER under z/OS LP(32) -- the default every layout reads. A caller that lays
+# storage out for another target (the det translator's GnuCOBOL x86-64: 8, oracle register C9) passes its own.
+ZOS_POINTER_BYTES = 4
+# #5694: under z/OS a PROCEDURE-POINTER is 8 bytes and a FUNCTION-POINTER 4 (oracle register C9). A caller that lays
+# storage out for another target (`pointer_bytes`) gets both at its POINTER width, as the det translator reads them.
+_CODE_POINTER_BYTES = {"PROCEDURE-POINTER": 8, "FUNCTION-POINTER": ZOS_POINTER_BYTES}
+
+
+def _sync_boundary(item: EngineDataItem, usage: str | None, pointer_bytes: int | None = None) -> int:
+    """#4266: the boundary a SYNCHRONIZED elementary item starts on, in bytes from the start of its record
+    (which is doubleword-aligned), per IBM Enterprise COBOL's SYNCHRONIZED clause: a binary item of up to 4
+    digits a halfword, of more a fullword (an 8-byte S9(10)-S9(18) one too); COMP-1, INDEX and the
+    pointers a fullword (LP(32)); COMP-2 a doubleword. 1 -- no slack -- for any other item (DISPLAY,
+    packed, national: SYNC is documentation there), a group, PL/I, or no SYNC at all. A POINTER's boundary
+    is its width, `pointer_bytes` (#5649)."""
+    if not item.sync or item.attributes is not None or not _is_elementary(item, usage):
+        return 1
+    u = (usage or "DISPLAY").upper()
+    if u in ("COMP-2", "COMPUTATIONAL-2"):
+        return 8
+    if u == "POINTER":
+        return pointer_bytes or ZOS_POINTER_BYTES
+    if u in _CODE_POINTER_BYTES:
+        return pointer_bytes or _CODE_POINTER_BYTES[u]
+    if u in ("COMP-1", "COMPUTATIONAL-1", "INDEX"):
+        return 4
+    if item.pic and _item_class(item, usage) == "B":
+        width = _elementary_bytes(item, usage)
+        return 1 if width is None else 2 if width <= 2 else 4
+    return 1
+
+
+def _slack(item: EngineDataItem, inherited: str | None, at: int, pointer_bytes: int | None = None) -> int:
+    """#4266: the slack bytes the compiler puts before `item` when it would start at record offset
+    `at` (0 unless it is SYNCHRONIZED and `at` is off its boundary). `inherited` is the enclosing
+    group's USAGE (#4525). Slack between the occurrences of a table is added by the callers, as IBM's
+    "Slack bytes within records" rule: a table group is padded to the largest boundary under it."""
+    return -at % _sync_boundary(item, _usage_under(item, inherited), pointer_bytes)
+
+
+def _elementary_bytes(
+    item: EngineDataItem, inherited: str | None = None, pointer_bytes: int | None = None
+) -> int | None:
+    """One occurrence's storage width of an elementary item, or None when unknown.
+    `inherited` is the enclosing group's USAGE (#4525), used when the item has none. A POINTER is
+    `pointer_bytes` wide, z/OS's 4 (ZOS_POINTER_BYTES) unless the caller lays out for another target (#5649)."""
     if item.attributes is not None:  # #3720: a PL/I item (attributes is None for COBOL)
         el = pli_mapping.element(item.usage, item.pic, item.attributes, False)
         return None if el is None else (el[0] + 7) // 8
-    usage = (item.usage or "DISPLAY").upper()
-    if usage in ("COMP-1", "COMPUTATIONAL-1", "POINTER", "INDEX"):
+    usage = (item.usage or inherited or "DISPLAY").upper()
+    if usage == "POINTER":
+        return pointer_bytes or ZOS_POINTER_BYTES
+    if usage in _CODE_POINTER_BYTES:
+        return pointer_bytes or _CODE_POINTER_BYTES[usage]
+    if usage in ("COMP-1", "COMPUTATIONAL-1", "INDEX"):
         return 4
     if usage in ("COMP-2", "COMPUTATIONAL-2"):
         return 8
     if not item.pic:
         return None
-    positions = _pic_positions(item.pic)
-    if positions is None:
+    runs = _pic_runs(item.pic)
+    if runs is None:
         return None
-    digits = sum(1 for p in positions if p == "9")
-    cls = _item_class(item)
+    symbols = {sym for sym, _ in runs}
+    # #3820: a declared currency symbol stands for its whole currency string. In a
+    # run of them (floating insertion) or alone (fixed insertion) the string takes
+    # its length once and each further symbol one position: `UUU9.99` with 'EUR '
+    # is 3 + (4 - 1) + 4 = 10 bytes.
+    extra = 0
+    for sym, string in item.currency.items():
+        if string is None:
+            return None  # the estate declares this symbol with different strings
+        if sym in symbols:
+            extra += len(string) - 1
+    if any(p not in _PIC_SYMBOLS and p not in item.currency and not _is_currency_sign(p) for p in symbols):
+        return None
+    digits = sum(n for p, n in runs if p == "9")
+    cls = _item_class(item, usage)
     if cls == "P":
         return digits // 2 + 1
     if cls == "B":
         if not digits or digits > 18:
             return None
         return 2 if digits <= 4 else 4 if digits <= 9 else 8
-    storage = [p for p in positions if p not in ("S", "V", "P")]
-    width = sum(2 if p in ("N", "G") else 1 for p in storage)
-    if width and item.sign_separate and "S" in positions:
+    # #3816: NATIONAL (UTF-16) and DISPLAY-1 (DBCS) take 2 bytes a position, N / G whatever the usage says
+    wide = usage in ("NATIONAL", "DISPLAY-1")
+    width = sum((2 if wide or p in ("N", "G") else 1) * n for p, n in runs if p not in ("S", "V", "P"))
+    if width and item.sign_separate and "S" in symbols:
         width += 1  # #3694: SIGN ... SEPARATE -- the sign is a character of its own
-    return width or None
+    return (width + extra) or None
 
 
 # `LIKE s` / `LIKE a.s`: the structure whose members an item copies (#3720).
@@ -4917,9 +7227,12 @@ def _layout_mismatches(caller: dict, callee: dict) -> list:
     if None not in (caller["bytes"], callee["bytes"]) and caller["bytes"] != callee["bytes"]:
         out.append({"kind": "length", "caller": caller["bytes"], "callee": callee["bytes"]})
     shape_a = [(x["offset"], x["bytes"], x["class"]) for x in caller["fields"]]
-    shape_b = [(x["offset"], x["bytes"], x["class"]) for x in callee["fields"]]
+    shape_b = [(x["offset"], x["bytes"], x["class"]) for x in callee["fields"]]  # reason: comparing struct shapes
     if shape_a and shape_b and shape_a != shape_b:
-        at = next((i for i, (a, b) in enumerate(zip(shape_a, shape_b)) if a != b), min(len(shape_a), len(shape_b)))
+        at = next(
+            (i for i, (a, b) in enumerate(zip(shape_a, shape_b, strict=False)) if a != b),
+            min(len(shape_a), len(shape_b)),
+        )  # reason: length may differ
         out.append(
             {
                 "kind": "shape",
@@ -4946,11 +7259,13 @@ def _coarser_view(coarse: dict, fine: dict) -> bool:
     return all(c in fine_shape or (c[2] == "X" and c[0] in starts and c[0] + c[1] in edges) for c in coarse_shape)
 
 
-def _operand_name(operand: Optional[str]) -> tuple[Optional[str], Optional[str]]:
+def _operand_name(operand: str | None) -> tuple[str | None, str | None]:
     """`COMMAREA(x)`'s data-name and its qualifier: `A OF B(1)` -> ('A', 'B')."""
     if not operand:
         return None, None
     tokens = operand.replace("(", " ( ").split()
+    if len(tokens) >= 3 and tokens[0] == "ADDRESS" and tokens[1] == "OF":
+        tokens = tokens[2:]  # SET(ADDRESS OF LS-REC): the record is the based item
     name = tokens[0] if tokens and tokens[0][:1].isalpha() else None
     qual = None
     if len(tokens) >= 3 and tokens[1] in ("OF", "IN") and tokens[2][:1].isalpha():
@@ -4958,7 +7273,7 @@ def _operand_name(operand: Optional[str]) -> tuple[Optional[str], Optional[str]]
     return name, qual
 
 
-def _declared_length(expr: Optional[str], record: Optional[str]) -> tuple[Optional[int], Optional[str]]:
+def _declared_length(expr: str | None, record: str | None) -> tuple[int | None, str | None]:
     """The byte count a LENGTH/DATALENGTH operand states, and how it states it.
 
     `+100` / `100` -> (100, 'literal'); `LENGTH OF <the passed record>` ->
@@ -5019,7 +7334,7 @@ def write_graph_metrics(db_path: Path, commit_hash: str, out: Path) -> dict[str,
     return metrics
 
 
-def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
+def load_galaxy_ir(db_path: Path, repo_name: str | None = None) -> GalaxyIR:
     """Loads the latest snapshot of one repo from a master DB, opened read-only."""
     db_path = Path(db_path)
     if not db_path.is_file():
@@ -5058,7 +7373,7 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                 file_path=(rec[1] or "").replace("\\", "/"),
                 language=rec[2] or "",
                 total_loc=int(rec[3]),
-                signals={c: int(v) for c, v in zip(SIGNAL_COLUMNS, rec[4:])},
+                signals={c: int(v) for c, v in zip(SIGNAL_COLUMNS, rec[4:], strict=False)},  # reason: length may differ
             )
             files[ef.file_path] = ef
             by_id[rec[0]] = ef
@@ -5072,8 +7387,14 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
             if file_id in by_id and class_name:
                 by_id[file_id].program_ids.append(class_name)
 
+        # #7170: a COBOL main line is a function_data row (def_shape 'main_line'), not a
+        # paragraph or section, so it stays out of the unit inventory; NULL on a pre-#3757 DB.
+        not_main = (
+            "WHERE COALESCE(def_shape, '') != 'main_line' " if _has_column(cur, "function_data", "def_shape") else ""
+        )
         for file_id, name, start, loc, status in cur.execute(
-            "SELECT file_id, func_name, start_line, loc, usage_status FROM function_data ORDER BY file_id, start_line"
+            "SELECT file_id, func_name, start_line, loc, usage_status FROM function_data "  # noqa: S608 -- literals only
+            f"{not_main}ORDER BY file_id, start_line"
         ):
             if file_id in by_id:
                 by_id[file_id].units.append(EngineUnit(name or "", int(start or 0), int(loc or 0), int(status or 0)))
@@ -5082,15 +7403,28 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
         # 'exec' rows alongside the 'import' ones, and copy_deps means COPY /
         # EXEC SQL INCLUDE only -- without this filter a CICS LINK would read as
         # a copybook dependency.
-        for src, dst in cur.execute(
-            "SELECT src_file_id, dst_file_id FROM edge_data "
+        # #4265: `copy_libraries` is NULL on a DB written before the column existed.
+        libs_col = "copy_libraries" if _has_column(cur, "edge_data", "copy_libraries") else "NULL"
+        for src, dst, libs in cur.execute(
+            f"SELECT src_file_id, dst_file_id, {libs_col} FROM edge_data "  # noqa: S608 -- one of two literals
             "WHERE repo_name = ? AND commit_hash = ? AND COALESCE(edge_kind, 'import') = 'import'",
             (repo_name, commit_hash),
         ):
             if src in by_id and dst in by_id:
                 by_id[src].copy_deps.append(by_id[dst].file_path)
+                if libs:
+                    by_id[src].copy_dep_libraries[by_id[dst].file_path] = json.loads(libs)
         for ef in files.values():
             ef.copy_deps.sort()
+        source_pages: dict[str, str] = {}
+        if _has_column(cur, "file_data", "source_decode"):  # #3909: NULL / absent on a pre-#3813 DB
+            for path, codec in cur.execute(
+                "SELECT file_path, source_encoding FROM file_data "
+                "WHERE repo_name = ? AND commit_hash = ? AND source_decode = 'declared'",
+                (repo_name, commit_hash),
+            ):
+                if path and codec:
+                    source_pages[path.replace("\\", "/")] = codec
         if _has_column(cur, "file_data", "raw_imports"):
             for file_id, raw in cur.execute(
                 "SELECT id, raw_imports FROM file_data WHERE repo_name = ? AND commit_hash = ? AND language = 'pli'",
@@ -5212,6 +7546,14 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
             copy_col = "copy_members" if _has_column(cur, "record_data", "copy_members") else "NULL"
             # #3694: `sign_separate` likewise (an older DB sizes every sign as embedded).
             sign_col = "sign_separate" if _has_column(cur, "record_data", "sign_separate") else "NULL"
+            # #4265: `copy_libraries` likewise.
+            lib_col = "copy_libraries" if _has_column(cur, "record_data", "copy_libraries") else "NULL"
+            repl_col = "copy_replacing" if _has_column(cur, "record_data", "copy_replacing") else "NULL"
+            # #4266: SYNC / JUSTIFIED / BLANK WHEN ZERO / RENAMES likewise (an older DB lays out no slack bytes).
+            layout_cols = ", ".join(
+                c if _has_column(cur, "record_data", c) else "NULL"
+                for c in ("sync", "justified", "blank_when_zero", "renames")
+            )
             for (
                 file_id,
                 ordinal,
@@ -5231,10 +7573,17 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                 attrs,
                 copies,
                 sign_sep,
+                copy_libs,
+                copy_repl,
+                sync,
+                justified,
+                blank_zero,
+                renames,
             ) in cur.execute(
                 "SELECT file_id, ordinal, parent_ordinal, level_number, item_name, section, fd_name, pic, "  # noqa: S608 -- attributes_col is one of two literals; values are bound
                 "usage, occurs_min, occurs_max, occurs_depending_on, redefines, value_literal, line_number, "
-                f"{attributes_col}, {copy_col}, {sign_col} FROM record_data WHERE repo_name = ? AND commit_hash = ? "
+                f"{attributes_col}, {copy_col}, {sign_col}, {lib_col}, {repl_col}, {layout_cols} FROM record_data "
+                "WHERE repo_name = ? AND commit_hash = ? "
                 "ORDER BY file_id, ordinal",
                 (repo_name, commit_hash),
             ):
@@ -5259,6 +7608,13 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                         attributes=attrs,
                         copy_members=copies,
                         sign_separate=bool(sign_sep),
+                        sign_leading=sign_sep == 2,
+                        copy_libraries=copy_libs,
+                        copy_replacing=copy_repl,
+                        sync=sync or None,
+                        justified=bool(justified),
+                        blank_when_zero=bool(blank_zero),
+                        renames=renames or None,
                     )
                 )
             # Thread children onto parents and collect the roots. `data_items` is
@@ -5272,6 +7628,17 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                         by_ordinal[item.parent_ordinal].children.append(item)
                     else:
                         ef.records.append(item)
+                # #4265: a copybook written for COPY ... REPLACING (`05 :TAG:-ID`) is a template: its
+                # tagged entries are not data-names until a COPY replaces the tag, so they are kept
+                # apart (`template_records`) and only expanded through a REPLACING. A program is never
+                # a template: its tagged entries await its own REPLACE statement (cobol-check REPLAC.CBL),
+                # and its other entries stay the data-names its procedure code moves.
+                if (
+                    ef.language == "cobol"
+                    and not ef.is_program
+                    and any(_PSEUDO_TAG.search(it.name) for it in ef.data_items)
+                ):
+                    ef.template_records, ef.records, ef.data_items = ef.records, [], []
 
         # #3211-followup: the CICS transaction map. Hangs off the DEFINING deck's
         # file (the .csd/JCL), with dst_file_id resolved to the program's file.
@@ -5374,8 +7741,9 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
         if _has_table(cur, "csd_resource_data"):
             for row in cur.execute(
                 "SELECT file_id, resource_type, resource_name, group_name, dsname, ddname, record_format, "
-                "key_length, record_size, queue_type, plan, db2_entry, transid, program, attributes, line_number "
-                "FROM csd_resource_data WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, line_number, id",
+                "key_length, record_size, queue_type, plan, db2_entry, transid, program, attributes, line_number, "
+                + ("source, macro_table " if _has_column(cur, "csd_resource_data", "source") else "NULL, NULL ")
+                + "FROM csd_resource_data WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, line_number, id",
                 (repo_name, commit_hash),
             ):
                 if row[0] not in by_id:
@@ -5397,14 +7765,17 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                         program=row[13],
                         attributes=row[14],
                         line=int(row[15] or 0),
+                        source=row[16] or "CSD",
+                        macro_table=row[17],
                     )
                 )
         # #3351-#3354: CICS resource operations. A pre-channel database has no such
         # table, so a missing table is "no CICS resources", never an error.
         if _has_table(cur, "cics_resource_data"):
+            cell_col = "record_cell" if _has_column(cur, "cics_resource_data", "record_cell") else "NULL"
             for row in cur.execute(
-                "SELECT file_id, verb, resource_kind, access, name_operand, resource_name, name_resolution, "
-                "name_candidates, qualifier_operand, qualifier, record_clause, record_name, attributes, line_number "
+                "SELECT file_id, verb, resource_kind, access, name_operand, resource_name, name_resolution, "  # noqa: S608 -- cell_col is one of two literals
+                f"name_candidates, qualifier_operand, qualifier, record_clause, record_name, attributes, line_number, {cell_col} "
                 "FROM cics_resource_data WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, line_number, id",
                 (repo_name, commit_hash),
             ):
@@ -5425,6 +7796,7 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                         record=row[11],
                         attributes=row[12],
                         line=int(row[13] or 0),
+                        record_cell=row[14],
                     )
                 )
         # #3496: web-services assistant steps. A pre-#3496 database has none.
@@ -5435,8 +7807,101 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                 (repo_name, commit_hash),
             ):
                 if row[0] in by_id:
-                    fields = dict(zip(_WEB_FIELDS, row[1:-1]))
+                    fields = dict(zip(_WEB_FIELDS, row[1:-1], strict=False))  # reason: length may differ
                     by_id[row[0]].web_services.append(EngineWebService(**fields, line=int(row[-1] or 0)))
+        # #4457: section-level COPY ... REPLACING statements. A pre-#4457 database has none.
+        if _has_table(cur, "copy_statement_data"):
+            for row in cur.execute(
+                "SELECT file_id, member, library, replacing, section, fd_name, after_ordinal, line_number "
+                "FROM copy_statement_data WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, id",
+                (repo_name, commit_hash),
+            ):
+                if row[0] in by_id and row[1]:
+                    try:
+                        pairs = json.loads(row[3]) if row[3] else []
+                    except ValueError:
+                        pairs = []
+                    by_id[row[0]].copy_statements.append(
+                        EngineCopyStatement(row[1], row[2] or None, pairs, row[4], row[5], row[6], int(row[7] or 0))
+                    )
+        # #3820: SPECIAL-NAMES currency strings / decimal point. A pre-#3820 database has none.
+        if _has_table(cur, "special_names_data"):
+            for row in cur.execute(
+                "SELECT file_id, clause, value, symbol, line_number FROM special_names_data "
+                "WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, id",
+                (repo_name, commit_hash),
+            ):
+                if row[0] in by_id:
+                    by_id[row[0]].special_names.append(
+                        EngineSpecialName(clause=row[1] or "", value=row[2], symbol=row[3], line=int(row[4] or 0))
+                    )
+            _attach_currency(list(by_id.values()))
+        # #3828: CBL / PROCESS compiler options. A pre-#3828 database has none.
+        if _has_table(cur, "compiler_options_data"):
+            for row in cur.execute(
+                "SELECT file_id, option, value, written, line_number FROM compiler_options_data "
+                "WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, id",
+                (repo_name, commit_hash),
+            ):
+                if row[0] in by_id:
+                    by_id[row[0]].compiler_options.append(
+                        EngineCompilerOption(option=row[1] or "", value=row[2], written=row[3] or "",
+                                             line=int(row[4] or 0))
+                    )  # fmt: skip
+        # #11519: scarcity bounds (pools, queues, timeouts, retries, iterations, intervals).
+        if _has_table(cur, "scarcity_bound_data"):
+            for row in cur.execute(
+                "SELECT file_id, bound_kind, construct, literal, unit, symbolic, line_number "
+                "FROM scarcity_bound_data WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, id",
+                (repo_name, commit_hash),
+            ):
+                if row[0] in by_id:
+                    by_id[row[0]].scarcity_bounds.append(
+                        EngineScarcityBound(
+                            bound_kind=row[1] or "",
+                            construct=row[2] or "",
+                            literal=row[3] or "",
+                            unit=row[4],
+                            symbolic=bool(row[5]),
+                            line=int(row[6] or 0),
+                        )
+                    )
+        # #11521: language-neutral temporal verbs (CICS/JCL mapped + Go extracted).
+        if _has_table(cur, "temporal_verb_data"):
+            for row in cur.execute(
+                "SELECT file_id, verb, source_verb, target, token, timing, detail, line_number "
+                "FROM temporal_verb_data WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, id",
+                (repo_name, commit_hash),
+            ):
+                if row[0] in by_id:
+                    by_id[row[0]].temporal_verbs.append(
+                        EngineTemporalVerb(
+                            verb=row[1] or "",
+                            source_verb=row[2] or "",
+                            target=row[3],
+                            token=row[4],
+                            timing=row[5],
+                            detail=row[6],
+                            line=int(row[7] or 0),
+                        )
+                    )
+        # #11520: guest-or-host dispatch role evidence sites. A pre-#11520 database has none.
+        if _has_table(cur, "dispatch_role_data"):
+            for row in cur.execute(
+                "SELECT file_id, role, kind, construct, runtime, line_number FROM dispatch_role_data "
+                "WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, id",
+                (repo_name, commit_hash),
+            ):
+                if row[0] in by_id:
+                    by_id[row[0]].dispatch_role_sites.append(
+                        EngineDispatchRoleSite(
+                            role=row[1] or "",
+                            kind=row[2] or "",
+                            construct=row[3] or "",
+                            runtime=row[4],
+                            line=int(row[5] or 0),
+                        )
+                    )
         # #3452: field-level data movement. A pre-#3452 database has none.
         if _has_table(cur, "data_move_data"):
             texts = (
@@ -5526,13 +7991,39 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
         # #3451: JCL job flow. A pre-#3451 database has none.
         if _has_table(cur, "job_flow_data"):
             normal_col = "disp_normal" if _has_column(cur, "job_flow_data", "disp_normal") else "NULL"  # #3622
+            end_cols = (
+                (  # #4891
+                    "disp_abnormal, gdgbias" if _has_column(cur, "job_flow_data", "disp_abnormal") else "NULL, NULL"
+                )
+                + (
+                    ", restart, rd, restart_checkid"
+                    if _has_column(cur, "job_flow_data", "restart")
+                    else ", NULL, NULL, NULL"
+                )
+                + (", typrun" if _has_column(cur, "job_flow_data", "typrun") else ", NULL")
+                + (", chkpt" if _has_column(cur, "job_flow_data", "chkpt") else ", NULL")
+            )
             runner_cols = (  # #3710
                 "runs, runs_via, systsin_member" if _has_column(cur, "job_flow_data", "runs") else "NULL, NULL, NULL"
             )
             parm_col = "parm" if _has_column(cur, "job_flow_data", "parm") else "NULL"  # #3624
+            instream_col = "instream" if _has_column(cur, "job_flow_data", "instream") else "NULL"  # #4268
+            dcb_cols = "lrecl, recfm" if _has_column(cur, "job_flow_data", "lrecl") else "NULL, NULL"  # #4268
+            chain_col = "if_chain" if _has_column(cur, "job_flow_data", "if_chain") else "NULL"  # #8886
+            symbols_col = "symbols" if _has_column(cur, "job_flow_data", "symbols") else "NULL"  # #4891
+            out_cols = (  # #4891
+                ("sysout" if _has_column(cur, "job_flow_data", "sysout") else "NULL")
+                + ", "
+                + ("output_refs" if _has_column(cur, "job_flow_data", "output_refs") else "NULL")
+            )
+            over_cols = (  # #7065
+                "parm_overrides, cond_overrides"
+                if _has_column(cur, "job_flow_data", "parm_overrides")
+                else "NULL, NULL"
+            )
             for row in cur.execute(
                 "SELECT file_id, kind, job_name, step_ordinal, step_name, program, proc_name, cond, if_cond, in_proc, "  # noqa: S608 -- normal_col / runner_cols are literals
-                f"dd_name, dsn, disp, generation, line_number, {normal_col}, {runner_cols}, {parm_col} FROM job_flow_data "
+                f"dd_name, dsn, disp, generation, line_number, {normal_col}, {runner_cols}, {parm_col}, {instream_col}, {dcb_cols}, {chain_col}, {over_cols}, {out_cols}, {symbols_col}, {end_cols} FROM job_flow_data "
                 "WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, line_number, id",
                 (repo_name, commit_hash),
             ):
@@ -5558,13 +8049,31 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                             runs_via=row[17],
                             systsin_member=row[18],
                             parm=row[19],
+                            instream=row[20],
+                            lrecl=int(row[21]) if row[21] else None,
+                            recfm=row[22],
+                            if_chain=json.loads(row[23]) if row[23] else None,
+                            parm_overrides=json.loads(row[24]) if row[24] else None,
+                            cond_overrides=json.loads(row[25]) if row[25] else None,
+                            sysout=row[26],
+                            output_refs=json.loads(row[27]) if row[27] else None,
+                            symbols=json.loads(row[28]) if row[28] else None,
+                            disp_abnormal=row[29],
+                            gdgbias=row[30],
+                            restart=row[31],
+                            rd=row[32],
+                            restart_checkid=row[33],
+                            typrun=row[34],
+                            chkpt=row[35],
                         )
                     )
         # #3455: file definitions. A pre-#3455 database has neither table.
         if _has_table(cur, "file_control_data"):
+            rerun_col = "rerun" if _has_column(cur, "file_control_data", "rerun") else "NULL"
+            fdc_col = "fd_clauses" if _has_column(cur, "file_control_data", "fd_clauses") else "NULL"
             for row in cur.execute(
-                "SELECT file_id, select_name, assign_name, organization, access_mode, record_key, alternate_keys, "
-                "relative_key, file_status, fd_copies, line_number FROM file_control_data "
+                "SELECT file_id, select_name, assign_name, organization, access_mode, record_key, alternate_keys, "  # noqa: S608 -- rerun_col / fdc_col are one of two literals; values are bound
+                f"relative_key, file_status, fd_copies, line_number, {rerun_col}, {fdc_col} FROM file_control_data "
                 "WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, line_number, id",
                 (repo_name, commit_hash),
             ):
@@ -5584,6 +8093,8 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                             file_status=row[8],
                             fd_copies=[c for c in (row[9] or "").split(",") if c],
                             line=int(row[10] or 0),
+                            rerun=json.loads(row[11]) if row[11] else None,
+                            fd_clauses=json.loads(row[12]) if row[12] else None,
                         )
                     )
         if _has_table(cur, "vsam_define_data"):
@@ -5673,10 +8184,11 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
         # #3449: CICS task control. A pre-#3449 database has no such table, so a
         # missing table is "no task commands", never an error.
         if _has_table(cur, "cics_task_data"):
+            cell_col = "record_cell" if _has_column(cur, "cics_task_data", "record_cell") else "NULL"
             for row in cur.execute(
-                "SELECT file_id, verb, target_kind, target_operand, target_name, target_resolution, "
+                "SELECT file_id, verb, target_kind, target_operand, target_name, target_resolution, "  # noqa: S608 -- cell_col is one of two literals
                 "target_candidates, channel_operand, channel_name, token, record_clause, record_name, timing, "
-                "attributes, line_number "
+                f"attributes, line_number, {cell_col} "
                 "FROM cics_task_data WHERE repo_name = ? AND commit_hash = ? ORDER BY file_id, line_number, id",
                 (repo_name, commit_hash),
             ):
@@ -5698,14 +8210,99 @@ def load_galaxy_ir(db_path: Path, repo_name: Optional[str] = None) -> GalaxyIR:
                         timing=row[12],
                         attributes=row[13],
                         line=int(row[14] or 0),
+                        record_cell=row[15],
                     )
                 )
+        copy_reports: dict[str, list[dict[str, Any]] | None] = {}
+        for key in ("copy_member_collisions", "copy_member_gaps"):  # #4421
+            raw = None
+            if _has_column(cur, "repo_data", key):
+                raw = cur.execute(
+                    f"SELECT {key} FROM repo_data WHERE repo_name = ? AND commit_hash = ?",  # noqa: S608 -- literal key
+                    (repo_name, commit_hash),
+                ).fetchone()[0]
+            copy_reports[key] = json.loads(raw) if raw else None
     finally:
         conn.close()
 
     _attach_symbolic_maps(files)
+    _attach_stand_ins(files)
     _name_pli_programs(files)
-    return GalaxyIR(db_path, repo_name, commit_hash, files)
+    _attribute_programs(files)
+    ir = GalaxyIR(db_path, repo_name, commit_hash, files, source_pages=source_pages)
+    ir.copy_member_collisions = copy_reports["copy_member_collisions"]  # #4421
+    ir.copy_member_gaps = copy_reports["copy_member_gaps"]
+    ir._settle_copy_members()  # #4330: needs the resolved COPY edges and symbolic maps above
+    return ir
+
+
+# #4265: a pseudo-text tag in a copybook entry's name (`:TAG:-ID`), replaced by COPY ... REPLACING.
+_PSEUDO_TAG = re.compile(r":[^\s:]+:")
+
+
+def _copy_replacings(item: EngineDataItem) -> list:
+    """#4265: per `copy_members` COPY on `item`, its REPLACING pairs (or None)."""
+    try:
+        found = json.loads(item.copy_replacing) if item.copy_replacing else []
+    except ValueError:
+        found = []
+    members = (item.copy_members or "").split(",")
+    return [found[i] if i < len(found) else None for i in range(len(members))]
+
+
+def _replaced(item: EngineDataItem, pairs: list) -> EngineDataItem:
+    """#4265: a copy of copied entry `item` (its subtree too) with a COPY's REPLACING applied to the
+    words that name storage: the name, REDEFINES and OCCURS DEPENDING ON objects, PICTURE and VALUE."""
+    return dataclasses.replace(
+        item,
+        name=_replace_text(item.name, pairs) or item.name,
+        redefines=_replace_text(item.redefines, pairs),
+        occurs_depending_on=_replace_text(item.occurs_depending_on, pairs),
+        pic=_replace_text(item.pic, pairs),
+        value=_replace_text(item.value, pairs),
+        children=[_replaced(c, pairs) for c in item.children],
+    )
+
+
+def _copy_forms(item: EngineDataItem) -> list[tuple[str, str | None]]:
+    """#4265: (member, library-name) per COPY recorded on `item` -- "" for an unqualified COPY. A library
+    only narrows anything where the scan declared copy libraries (EngineFile.copy_dep_libraries)."""
+    members = (item.copy_members or "").split(",")
+    libs = (item.copy_libraries or "").split(",")
+    return [(m, libs[i] if i < len(libs) else "") for i, m in enumerate(members)]
+
+
+def _program_bounds(ef: EngineFile) -> list[int]:
+    """#4245: the PROCEDURE DIVISION lines of a COBOL source that holds several programs, one per
+    PROGRAM-ID in source order, or [] for a one-program source (or when the two do not pair up,
+    a program with no PROCEDURE DIVISION: then nothing is scoped, the pre-#4245 reading).
+
+    Each program's DATA DIVISION ends at its own PROCEDURE DIVISION, so an item belongs to the
+    first program whose PROCEDURE DIVISION follows it, and a statement to the last program whose
+    PROCEDURE DIVISION precedes it -- nested programs (which follow their container's procedure
+    statements, up to END PROGRAM) and batch-compiled siblings alike."""
+    if ef.language != "cobol" or len(ef.program_ids) < 2:
+        return []
+    procs = sorted(e.line for e in ef.entry_points if e.kind == "PROCEDURE")
+    return procs if len(procs) == len(ef.program_ids) else []
+
+
+def _program_named(ef: EngineFile, name: str | None) -> str | None:
+    """#4245: `name` as one of the programs of multi-program source `ef`, else None."""
+    up = (name or "").strip("'\"").upper()
+    return up if _program_bounds(ef) and up in {p.upper() for p in ef.program_ids} else None
+
+
+def _attribute_programs(files: dict[str, EngineFile]) -> None:
+    """#4245: name the owning program of every data item, and (#4404) of every unit, of a
+    multi-program source. A unit belongs to the last program whose PROCEDURE DIVISION precedes it."""
+    for ef in files.values():
+        bounds = _program_bounds(ef)
+        if bounds:
+            for it in ef.data_items:
+                it.program = ef.program_ids[min(bisect.bisect_left(bounds, it.line), len(bounds) - 1)]
+            for unit in ef.units:
+                unit.program = ef.program_ids[max(bisect.bisect_right(bounds, unit.start_line) - 1, 0)]
 
 
 def _name_pli_programs(files: dict[str, EngineFile]) -> None:
@@ -5732,6 +8329,56 @@ def _attach_symbolic_maps(files: dict[str, EngineFile]) -> None:
         for member in sorted(members):
             if member not in stems and member in maps:  # no real copybook answers the COPY
                 f.symbolic_copies.append(maps[member])
+
+
+# #5649: the file_path prefix of a stand-in copybook's synthetic EngineFile.
+STAND_IN_PREFIX = "stand-in#"
+
+
+def _attach_stand_ins(files: dict[str, EngineFile]) -> None:
+    """#5649: a COBOL program's `COPY <member>` that no copybook in the repository answers, where the
+    member is one GitGalaxy writes a stand-in for (CMQ*: register W1, CEEIGZCT: L4), gets that stand-in
+    parsed by the engine's record parser -- the same text the translator falls back on, so engine and
+    translator lay the record out from the same bytes. The layout flags it (`stand_ins`)."""
+    from gitgalaxy.core.copy_libraries import stand_in_text, system_member_text
+
+    stems = {Path(p).stem.upper() for p, f in files.items() if f.language == "cobol"}  # real copybooks
+    made: dict[str, EngineFile | None] = {}
+    for f in files.values():
+        if f.language != "cobol" or not (f.data_items or f.copy_statements):
+            continue
+        members = {m for it in f.data_items for m in (it.copy_members or "").split(",") if m}
+        # a bare `COPY` that opens a section (no entry above it) is no entry's `copy_members`: its statement row has it
+        members |= {st.member.upper() for st in f.copy_statements if st.section != "PROCEDURE"}
+        for member in sorted(members - stems):
+            if member not in made:
+                text = stand_in_text(member) or system_member_text(member)
+                made[member] = None if text is None else _record_file(f"{STAND_IN_PREFIX}{member}", text)
+            if made[member] is not None:
+                f.stand_in_copies.append(made[member])
+
+
+def _record_file(file_path: str, text: str) -> EngineFile:
+    """A synthetic copybook EngineFile holding the records the engine's record parser reads from `text`."""
+    from gitgalaxy.core.mainframe_boundary import _cobol_records
+
+    made = EngineFile(file_path=file_path, language="cobol", total_loc=0)
+    for r in _cobol_records(text):
+        made.data_items.append(
+            EngineDataItem(
+                ordinal=r["ordinal"], parent_ordinal=r["parent_ordinal"], level=r["level"],
+                name=r["name"], section=None, fd_name=None, pic=r["pic"], usage=r["usage"],
+                occurs_min=r["occurs_min"], occurs_max=r["occurs_max"], occurs_depending_on=None,
+                redefines=r["redefines"], value=None, line=r["line"],
+                sync=r.get("sync"), sign_separate=bool(r.get("sign_separate")),
+                sign_leading=r.get("sign_separate") == 2,
+            )
+        )  # fmt: skip
+    by_ordinal = {it.ordinal: it for it in made.data_items}
+    for it in made.data_items:
+        parent = by_ordinal.get(it.parent_ordinal) if it.parent_ordinal is not None else None
+        (parent.children if parent is not None else made.records).append(it)
+    return made
 
 
 def _symbolic_map_files(files: dict[str, EngineFile]) -> dict[str, EngineFile]:
@@ -5769,8 +8416,9 @@ def _symbolic_map_files(files: dict[str, EngineFile]) -> dict[str, EngineFile]:
     return made
 
 
-def scan_to_db(target: Path, out_dir: Path, timeout: int = 3600) -> Path:
-    """Runs a `galaxyscope --db-only` scan of `target` and returns the master DB path."""
+def scan_to_db(target: Path, out_dir: Path, timeout: int = 3600, extra_args: Sequence[str] = ()) -> Path:
+    """Runs a `gitgalaxy scan --db-only` scan of `target` and returns the master DB path. `extra_args`
+    go to galaxyscope as given (e.g. `--source-encoding shift_jis`, #3878)."""
     target = Path(target).resolve()
     out_dir = Path(out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -5778,7 +8426,16 @@ def scan_to_db(target: Path, out_dir: Path, timeout: int = 3600) -> Path:
     # Plain directory walk: the refraction target is often not a git checkout.
     env.setdefault("GITGALAXY_DISABLE_GIT_HISTORY", "1")
     subprocess.run(  # noqa: S603 -- this interpreter + fixed module; target/out_dir are argv entries, no shell
-        [sys.executable, "-m", "gitgalaxy.galaxyscope", str(target), "--db-only", "--output", str(out_dir)],
+        [
+            sys.executable,
+            "-m",
+            "gitgalaxy.galaxyscope",
+            str(target),
+            "--db-only",
+            "--output",
+            str(out_dir),
+            *extra_args,
+        ],
         check=True,
         env=env,
         timeout=timeout,

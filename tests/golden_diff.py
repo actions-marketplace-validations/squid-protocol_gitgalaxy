@@ -6,13 +6,15 @@ import json
 import math
 import os
 import sys
-from typing import Any, Dict
+from typing import Any
 
 # golden_store lives beside this file; callers put tests/ on sys.path already,
 # but don't depend on it (tests/ has no __init__.py -- see CLAUDE.md).
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+import golden_db_snapshot
+import golden_outputs_snapshot
 import golden_store
 
 # Parallel file processing means per-language/per-repo float sums (e.g.
@@ -23,13 +25,23 @@ FLOAT_REL_TOL = 1e-6
 FLOAT_ABS_TOL = 1e-6
 
 
-def load_and_sanitize(filepath: str) -> Dict[str, Any]:
+def load_and_sanitize(filepath: str) -> dict[str, Any]:
     """Loads a golden master (a split fixture directory, #3384) or a plain JSON
-    audit file (a fresh scan's output) and strips volatile execution metadata."""
-    return sanitize(golden_store.load(filepath))
+    audit file (a fresh scan's output) and strips volatile execution metadata.
+
+    A fresh audit whose sibling ``*_master.db`` exists also gets the scan-DB
+    slice the fixtures carry (#4109, golden_db_snapshot), plus the SARIF/SBOM/graph/
+    GPU/LLM-brief snapshots (golden_outputs_snapshot), so a fresh scan and a
+    committed fixture always have the same shape."""
+    data = sanitize(golden_store.load(filepath))
+    db = golden_db_snapshot.db_for_audit(filepath)
+    if db is not None:
+        golden_db_snapshot.attach(data, db)
+    golden_outputs_snapshot.attach(data, filepath)
+    return data
 
 
-def sanitize(data: Dict[str, Any]) -> Dict[str, Any]:
+def sanitize(data: dict[str, Any]) -> dict[str, Any]:
     """Strips volatile execution metadata in place (and returns `data`)."""
 
     # Strip out volatile metadata that changes every run
@@ -40,6 +52,11 @@ def sanitize(data: Dict[str, Any]) -> Dict[str, Any]:
         # Absolute path is machine/runner-specific (e.g. /home/joe/... locally
         # vs /home/runner/work/... in CI) -- never structurally meaningful.
         context.pop("Absolute Project Path", None)
+        # #4100: the archetype validation record is refreshed by automation on main
+        # (archetype-validation.yml) independently of engine output; a golden
+        # master must not go stale when it is. Withheld LABELS still diff -- they
+        # depend only on the brains.
+        data["1. Forensic Trail (Traceability)"].pop("Archetype Validation", None)
 
         git_footprint = data["1. Forensic Trail (Traceability)"].get("Source Control Footprint (Immutable Anchor)", {})
         git_footprint.pop("Commit Hash (SHA-1)", None)
@@ -66,7 +83,7 @@ def _normalize_floats(data: Any) -> Any:
     return data
 
 
-def generate_deterministic_hash(data: Dict[str, Any]) -> str:
+def generate_deterministic_hash(data: dict[str, Any]) -> str:
     """Creates a stable MD5 hash of a dictionary regardless of key insertion order."""
     # sort_keys=True guarantees the JSON string is always structurally identical
     normalized = _normalize_floats(data)

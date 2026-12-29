@@ -45,7 +45,7 @@ import sys
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 TOOLS = Path(__file__).resolve().parent
 REPO_ROOT = TOOLS.parents[1]
@@ -60,6 +60,9 @@ IMPORT_BASELINE = REPO_ROOT / "tests" / "import_graph_accuracy_baseline.json"
 CALL_BASELINE = REPO_ROOT / "tests" / "call_graph_accuracy_baseline.json"
 # A panel measured on fewer items than this is drawn faded: too few to quote.
 SMALL_N = 100
+# A hub mean over fewer repos than this is drawn faded: one repo's top-10 is an anecdote.
+SMALL_HUB_REPOS = 2
+HUB_TITLE, HUB_SUB = "Hub agreement", "top-10 PageRank files, vs parser truth"
 
 PANELS = ("imports", "calls", "resolution")
 PANEL_TITLE = {"imports": "Imports", "calls": "Callee names", "resolution": "Call resolution"}
@@ -72,21 +75,23 @@ PANEL_SUB = {
 
 @dataclass
 class Cell:
-    precision: Optional[float]
-    recall: Optional[float]
+    precision: float | None
+    recall: float | None
     n_precision: int  # what precision is out of (engine edges / calls / judged links)
     n_recall: int  # what recall is out of (import statements / calls / reference edges)
     open_shapes: int = 0
     open_precision: int = 0  # shapes without a verdict on the precision (GitGalaxy-only) side
     open_recall: int = 0  # ... and on the recall (reference-only) side
-    raw_precision: Optional[float] = None
-    raw_recall: Optional[float] = None
+    raw_precision: float | None = None
+    raw_recall: float | None = None
     reference: str = ""  # call resolution: "tsc 6.0.2"
     corpus: str = ""  # the repos, for the tooltip
     unit: str = ""  # what n counts: imports / calls / edges
     repos: int = 0
     files: int = 0
     functions: int = 0
+    note_mark: str = ""  # e.g. "†" for a reference-scope / artifact-adjusted recall
+    note_text: str = ""  # footnote explaining note_mark (shown in SVG footer & tooltip)
 
     @property
     def detail(self) -> str:
@@ -105,6 +110,20 @@ class Cell:
     @property
     def small(self) -> bool:
         return self.n < SMALL_N
+
+
+@dataclass
+class HubCell:
+    """Hub agreement (#3797): the top-10 PageRank files on the engine's import graph against the
+    same top-10 on the parser-truth graph, averaged over the language's repos."""
+
+    overlap: float  # overlap@10, 0..1
+    spearman: float | None  # rank correlation over the union; None when no repo had one
+    repos: int  # repos the means are over
+
+    @property
+    def small(self) -> bool:
+        return self.repos < SMALL_HUB_REPOS
 
 
 # Registry entries that are data or prose, with no dependency or call graph to measure.
@@ -149,7 +168,7 @@ def _validated_cells(
     symbol_type: str,
     counts: tuple[str, str, str, str],
     ledger_path: Path,
-    corpus_key: Optional[str] = None,
+    corpus_key: str | None = None,
 ) -> dict[str, Cell]:
     open_by_side = _ledger_results(results, symbol_type, ledger_path)
     v = gl.validated(results, symbol_type, counts, ledger_path)
@@ -206,17 +225,51 @@ def resolution_cells(tests_dir: Path = REPO_ROOT / "tests") -> dict[str, Cell]:
         if not path.exists():
             continue
         b = json.loads(path.read_text())
+        recall = b.get("recall_pct")
+        n_recall = int(b.get("pyan_edges") or 0)  # the reference's edge count, whatever the tool
+        note_mark = ""
+        note_text = ""
+        pd = b.get("pyan_denominator")
+        if b.get("recall_adjusted_pct") is not None and isinstance(pd, dict):
+            artifacts = int(pd.get("artifact_init_self") or 0) + int(pd.get("artifact_line_mismatch") or 0)
+            adj_n = n_recall - artifacts
+            if adj_n > 0:
+                recall = b["recall_adjusted_pct"]
+                n_recall = adj_n
+                note_mark = "\u2020"
+                all_kinds = _pct(b.get("recall_all_kinds_pct"))
+                calls_only = _pct(b.get("recall_pct"))
+                note_text = (
+                    f"{lang} vs {ref.tool}: {ref.tool} emits uses_edges (calls + decorators + "
+                    f"function references), so all three engine link kinds are scored and "
+                    f"{artifacts:,} deterministic {ref.tool} self->__init__ / @property-line "
+                    f"artifacts are excluded from n={int(b.get('pyan_edges') or 0):,} "
+                    f"(unadjusted all-kinds: {all_kinds}; calls-only: {calls_only})."
+                )
         out[lang] = Cell(
             precision=b.get("confident_precision_pct"),
-            recall=b.get("recall_pct"),
+            recall=recall,
             n_precision=int(b.get("confident_judged") or 0),
-            n_recall=int(b.get("pyan_edges") or 0),  # the reference's edge count, whatever the tool
+            n_recall=n_recall,
             raw_precision=b.get("confident_precision_pct"),
             raw_recall=b.get("recall_pct"),
             reference=f"{ref.tool} {b.get('reference_version') or ref.version}",
             corpus=ref.corpus,
             unit="edges",
+            note_mark=note_mark,
+            note_text=note_text,
         )
+    return out
+
+
+def hub_cells(baseline: Path = IMPORT_BASELINE) -> dict[str, HubCell]:
+    """The hub_* keys import_graph_accuracy.py writes; a language with no hub_overlap_at_10 has no
+    hub measurement, and hub_spearman is absent when no repo produced one."""
+    out = {}
+    for lang, r in json.loads(baseline.read_text()).items():
+        if r.get("hub_overlap_at_10") is None:
+            continue
+        out[lang] = HubCell(float(r["hub_overlap_at_10"]), r.get("hub_spearman"), int(r.get("hub_repos") or 0))
     return out
 
 
@@ -232,18 +285,47 @@ def load(ledger_path: Path = gl.LEDGER) -> dict[str, dict[str, Cell]]:
 # ----------------------------------------------------------------------------- rendering
 
 
-def _pct(x: Optional[float]) -> str:
+def _pct(x: float | None) -> str:
     return "-" if x is None else f"{x:.1f}%"
+
+
+def _hub_text(h: HubCell | None) -> str:
+    if h is None:
+        return "not measured"
+    rho = "-" if h.spearman is None else f"{h.spearman:.2f}"
+    return f"{h.overlap * 100:.0f}% / {rho} (repos={h.repos}{', small n' if h.small else ''})"
 
 
 def _star(c: Cell, side: str) -> str:
     return "*" if (c.open_precision if side == "P" else c.open_recall) else ""
 
 
-def render_markdown(data: dict[str, dict[str, Cell]], languages: list[str]) -> str:
-    measured = [lang for lang in languages if any(lang in data[p] for p in PANELS)]
-    head = "| language | " + " | ".join(PANEL_TITLE[p] + " P / R (n)" for p in PANELS) + " |"
-    lines = [head, "|---" * (len(PANELS) + 1) + "|"]
+def _mark(c: Cell, side: str) -> str:
+    return _star(c, side) + (c.note_mark if side == "R" and c.note_mark else "")
+
+
+def _wrap_text(text: str, max_chars: int) -> list[str]:
+    words, out, line = text.split(), [], ""
+    for w in words:
+        cand = f"{line} {w}" if line else w
+        if len(cand) > max_chars and line:
+            out.append(line)
+            line = w
+        else:
+            line = cand
+    if line:
+        out.append(line)
+    return out
+
+
+def render_markdown(
+    data: dict[str, dict[str, Cell]], languages: list[str], hubs: dict[str, HubCell] | None = None
+) -> str:
+    hubs = hubs or {}
+    measured = [lang for lang in languages if lang in hubs or any(lang in data[p] for p in PANELS)]
+    head = "| language | " + " | ".join(PANEL_TITLE[p] + " P / R (n)" for p in PANELS)
+    head += " | Hub overlap@10 / Spearman (repos) |" if hubs else " |"
+    lines = [head, "|---" * (len(PANELS) + 1 + bool(hubs)) + "|"]
     for lang in measured:
         row = [lang]
         for p in PANELS:
@@ -253,15 +335,21 @@ def render_markdown(data: dict[str, dict[str, Cell]], languages: list[str]) -> s
                 continue
             small = ", small n" if c.small else ""
             row.append(
-                f"{_pct(c.precision)}{_star(c, 'P')} / {_pct(c.recall)}{_star(c, 'R')} "
+                f"{_pct(c.precision)}{_mark(c, 'P')} / {_pct(c.recall)}{_mark(c, 'R')} "
                 f"(n={c.n:,} {c.unit}; {c.detail}{small})"
             )
+        if hubs:
+            row.append(_hub_text(hubs.get(lang)))
         lines.append("| " + " | ".join(row) + " |")
     rest = [lang for lang in languages if lang not in measured]
     lines.append(f"\nNot measured in any panel ({len(rest)} of {len(languages)}): {', '.join(rest)}.")
+    notes = [f"{c.note_mark} {c.note_text}" for p in PANELS for c in data[p].values() if c.note_mark and c.note_text]
+    if notes:
+        lines.append("")
+        lines.extend(notes)
     lines.append(
         f"\n`*` = a disagreement shape behind this number has no verdict yet, so it is not a claim. "
-        f"small n = fewer than {SMALL_N} items."
+        f"small n = fewer than {SMALL_N} items ({SMALL_HUB_REPOS} repos for hubs)."
     )
     return "\n".join(lines)
 
@@ -273,31 +361,35 @@ _COLOR = {"P": "#4a3aa7", "R": "#eda100"}
 _SIDE_LABEL = {"P": "Precision", "R": "Recall"}
 _SMALL_OPACITY = 0.35
 _STYLE = """<style>
-  .surface { fill: #fcfcfb; }
-  .title { font-size: 15px; font-weight: 600; fill: #0b0b0b; }
-  .subtitle { font-size: 11px; fill: #52514e; }
-  .panel-title { font-size: 11px; font-weight: 600; fill: #0b0b0b; }
-  .panel-sub { font-size: 9.5px; fill: #706f6a; }
-  .lang { font-size: 12px; font-weight: 700; fill: #0b0b0b; }
-  .pr { font-size: 9px; fill: #52514e; }
-  .legend { font-size: 10px; fill: #0b0b0b; }
-  .val { font-size: 9.5px; fill: #0b0b0b; }
-  .n { font-size: 9px; fill: #706f6a; }
-  .none { font-size: 9.5px; fill: #9a9a95; font-style: italic; }
-  .note { font-size: 10px; fill: #52514e; }
-  .stripe { fill: #f0efec; }
-  .track { fill: #eeede9; }
+  .surface { fill: #0f1117; }  /* house style: dark, matching the README films (owner 2026-11-08) */
+  .title { font-size: 15px; font-weight: 600; fill: #f0efec; }
+  .subtitle { font-size: 11px; fill: #c3c2b7; }
+  .panel-title { font-size: 11px; font-weight: 600; fill: #f0efec; }
+  .panel-sub { font-size: 9.5px; fill: #8f8e86; }
+  .lang { font-size: 12px; font-weight: 700; fill: #f0efec; }
+  .pr { font-size: 9px; fill: #c3c2b7; }
+  .legend { font-size: 10px; fill: #f0efec; }
+  .val { font-size: 9.5px; fill: #f0efec; }
+  .n { font-size: 9px; fill: #8f8e86; }
+  .none { font-size: 9.5px; fill: #77766f; font-style: italic; }
+  .note { font-size: 10px; fill: #c3c2b7; }
+  .stripe { fill: #171a22; }
+  .track { fill: #22252e; }
 </style>"""
 
 
-def render_svg(data: dict[str, dict[str, Cell]], languages: list[str], stamp: str = "") -> str:
-    measured = [lang for lang in languages if any(lang in data[p] for p in PANELS)]
+def render_svg(
+    data: dict[str, dict[str, Cell]], languages: list[str], stamp: str = "", hubs: dict[str, HubCell] | None = None
+) -> str:
+    hubs = hubs or {}
+    measured = [lang for lang in languages if lang in hubs or any(lang in data[p] for p in PANELS)]
     rest = [lang for lang in languages if lang not in measured]
     left, right, top = 16, 16, 106
     label_w, panel_w, row_h = 104, 306, 34
     track_x, track_w = 46, 110  # inside a panel: "Precision"/"Recall", then the 0-100% track
     n_x = track_x + track_w + 48  # then the value, then n and where it was measured
-    width = left + label_w + panel_w * len(PANELS) + right
+    hub_w = 250 if hubs else 0  # the hub panel: two bars and the repo count
+    width = left + label_w + panel_w * len(PANELS) + hub_w + right
 
     # the unmeasured list, wrapped to the chart width
     words, wrapped, line = list(rest), [], ""
@@ -310,8 +402,15 @@ def render_svg(data: dict[str, dict[str, Cell]], languages: list[str], stamp: st
             line = cand
     if line:
         wrapped.append(line)
+    note_lines: list[str] = []
+    max_note_chars = int((width - left - right) / 5.4)
+    for p_name in PANELS:
+        for _lang, cell in sorted(data[p_name].items()):
+            if cell.note_mark and cell.note_text:
+                note_lines.extend(_wrap_text(f"{cell.note_mark} {cell.note_text}", max_note_chars))
     body_h = row_h * len(measured)
-    height = top + body_h + 28 + 16 * len(wrapped) + 62
+    extra_note_h = 14 * len(note_lines) + (6 if note_lines else 0)
+    height = top + body_h + 28 + 16 * len(wrapped) + 76 + extra_note_h
 
     counts = {p: len(data[p]) for p in PANELS}
     p = [
@@ -321,7 +420,9 @@ def render_svg(data: dict[str, dict[str, Cell]], languages: list[str], stamp: st
         f'<rect class="surface" x="0" y="0" width="{width}" height="{height}"/>',
         f'<text class="title" x="{left}" y="24">Graph accuracy coverage: imports and calls, per language</text>',
         f'<text class="subtitle" x="{left}" y="42">Measured: imports {counts["imports"]}, callee names '
-        f"{counts['calls']}, call resolution {counts['resolution']} of {len(languages)} languages. "
+        f"{counts['calls']}, call resolution {counts['resolution']}"
+        + (f", hubs {len(hubs)}" if hubs else "")
+        + f" of {len(languages)} languages. "
         "Bars are GitGalaxy's score.</text>",
     ]
     lx = left
@@ -337,6 +438,10 @@ def render_svg(data: dict[str, dict[str, Cell]], languages: list[str], stamp: st
         x = left + label_w + i * panel_w
         p.append(f'<text class="panel-title" x="{x}" y="84">{PANEL_TITLE[panel]}</text>')
         p.append(f'<text class="panel-sub" x="{x}" y="97">{escape(PANEL_SUB[panel])}</text>')
+    hx = left + label_w + panel_w * len(PANELS)
+    if hubs:
+        p.append(f'<text class="panel-title" x="{hx}" y="84">{HUB_TITLE}</text>')
+        p.append(f'<text class="panel-sub" x="{hx}" y="97">{escape(HUB_SUB)}</text>')
 
     for r, lang in enumerate(measured):
         y = top + r * row_h
@@ -358,6 +463,7 @@ def render_svg(data: dict[str, dict[str, Cell]], languages: list[str], stamp: st
                     if c.open_shapes
                     else ""
                 )
+                + (f"; {c.note_mark} {c.note_text}" if c.note_mark and c.note_text else "")
                 + (f"; vs {c.reference}" if c.reference else "")
                 + (f"; corpus {c.corpus}" if c.corpus else "")
                 + ("; small n" if c.small else "")
@@ -374,12 +480,38 @@ def render_svg(data: dict[str, dict[str, Cell]], languages: list[str], stamp: st
                         f'fill="{_COLOR[side]}"{fade}/>'
                     )
                 p.append(
-                    f'<text class="val" x="{x + track_x + track_w + 5}" y="{by + 8}">{_pct(val)}{_star(c, side)}</text>'
+                    f'<text class="val" x="{x + track_x + track_w + 5}" y="{by + 8}">{_pct(val)}{_mark(c, side)}</text>'
                 )
             n_line = f"n={c.n:,} {c.unit}"  # small n is the fade, the legend and the tooltip
             p.append(f'<text class="n" x="{x + n_x}" y="{y + 15}">{escape(n_line)}</text>')
             if c.detail:
                 p.append(f'<text class="n" x="{x + n_x}" y="{y + 27}">{escape(c.detail)}</text>')
+            p.append("</g>")
+        if hubs:
+            h = hubs.get(lang)
+            if not h:
+                p.append(f'<text class="none" x="{hx}" y="{y + row_h / 2 + 3}">not measured</text>')
+                continue
+            fade = f' opacity="{_SMALL_OPACITY}"' if h.small else ""
+            tip = f"{lang} hubs: {_hub_text(h)} (overlap@10 / Spearman)"
+            p.append(f"<g><title>{escape(tip)}</title>")
+            rho = h.spearman
+            for j, (label, side, frac, text) in enumerate(
+                (
+                    ("overlap@10", "P", h.overlap, f"{h.overlap * 100:.0f}%"),
+                    ("Spearman", "R", None if rho is None else max(rho, 0.0), "-" if rho is None else f"{rho:.2f}"),
+                )
+            ):
+                by = y + 7 + j * 12
+                p.append(f'<text class="pr" x="{hx}" y="{by + 7.5}">{label}</text>')
+                p.append(f'<rect class="track" x="{hx + 52}" y="{by}" width="{track_w}" height="8" rx="2"/>')
+                if frac is not None:
+                    w = max(track_w * frac, 2.0)
+                    p.append(
+                        f'<rect x="{hx + 52}" y="{by}" width="{w:.1f}" height="8" rx="2" fill="{_COLOR[side]}"{fade}/>'
+                    )
+                p.append(f'<text class="val" x="{hx + 52 + track_w + 5}" y="{by + 8}">{text}</text>')
+            p.append(f'<text class="n" x="{hx + 52 + track_w + 40}" y="{y + 15}">repos={h.repos}</text>')
             p.append("</g>")
 
     y = top + body_h + 24
@@ -389,13 +521,22 @@ def render_svg(data: dict[str, dict[str, Cell]], languages: list[str], stamp: st
     for k, text in enumerate(wrapped):
         p.append(f'<text class="none" x="{left}" y="{y + 16 + 16 * k}">{escape(text)}</text>')
     y += 16 * len(wrapped) + 28
+    for text in note_lines:
+        p.append(f'<text class="note" x="{left}" y="{y}">{escape(text)}</text>')
+        y += 14
+    if note_lines:
+        y += 6
     p.append(
         f'<text class="note" x="{left}" y="{y}">* a disagreement shape behind the number has no verdict yet '
         "(docs/self_scan/graph_comparison_ledger.json): not a claim. n counts what recall is out of "
         "(import statements, calls, reference edges).</text>"
     )
     p.append(
-        f'<text class="note" x="{left}" y="{y + 15}">Call resolution is scored against the reference tool, '
+        f'<text class="note" x="{left}" y="{y + 15}">Hubs: overlap of the top-10 PageRank files, '
+        "and Spearman over their union (bar clamped at 0).</text>"
+    )
+    p.append(
+        f'<text class="note" x="{left}" y="{y + 30}">Call resolution is scored against the reference tool, '
         "not ground truth. Generated by tests/tools/graph_coverage_chart.py"
         + (f" at {escape(stamp)}" if stamp else "")
         + ".</text>"
@@ -479,7 +620,7 @@ def _head_sha() -> str:
         return ""
 
 
-def main(argv: Optional[list[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--write", action="store_true", help=f"write {CHART_PATH.relative_to(REPO_ROOT)}")
     ap.add_argument("--check", action="store_true", help="fail if the committed SVG differs from a fresh render")
@@ -488,8 +629,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     a = ap.parse_args(argv)
 
     data, languages = load(), all_languages()
-    svg = render_svg(data, languages)
-    table = render_markdown(data, languages)
+    hubs = hub_cells()
+    svg = render_svg(data, languages, hubs=hubs)
+    table = render_markdown(data, languages, hubs)
     if a.summary:
         with open(a.summary, "a", encoding="utf-8") as fh:
             fh.write("## Graph accuracy coverage\n\n" + table + "\n")

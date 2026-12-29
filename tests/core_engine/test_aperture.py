@@ -56,12 +56,22 @@ def test_aperture_lead_shield(filter_engine, tmp_path):
     assert "CRITICAL LEAK" in reason
 
     # 2. Massive Neural Weights (Should drop out before reading the file)
+    # #4138: the header must prove the format -- a real safetensors head (8-byte LE
+    # JSON length, then the JSON object) -- not just the extension.
     weights_file = tmp_path / "model.safetensors"
-    weights_file.write_bytes(b"\x00" * 10)  # Mock binary
+    header = b'{"__metadata__":{}}'
+    weights_file.write_bytes(len(header).to_bytes(8, "little") + header + b"\x00" * 16)
 
     is_valid, _, reason = filter_engine.evaluate_path_integrity(weights_file)
     assert is_valid is False
     assert "AI MODEL WEIGHTS" in reason
+
+    # 3. A model extension on a non-model payload is not shunted as weights.
+    fake_weights = tmp_path / "fake.safetensors"
+    fake_weights.write_bytes(b"\x00" * 10)
+
+    _, _, reason = filter_engine.evaluate_path_integrity(fake_weights)
+    assert "AI MODEL WEIGHTS" not in reason
 
 
 # ==============================================================================
@@ -147,36 +157,71 @@ def test_aperture_ci_config_trees_pass_the_hidden_gate(filter_engine):
 # TEST 3: THE AUTO-GEN SHIELD & DYNAMIC INFECTION
 # ==============================================================================
 def test_aperture_auto_gen_shield(filter_engine, tmp_path):
-    """
-    Proves the engine detects machine-generated signatures and dynamically
-    infects the parent directory to save future I/O reads.
-    """
+    """A directory of generated HTML is dropped as a whole, from its own listing (#5458)."""
     doc_dir = tmp_path / "public_web" / "html"
     doc_dir.mkdir(parents=True)
+    gen = '<html>\n<head>\n<meta name="generator" content="Doxygen 1.9.1">\n</head>\n</html>'
+    (doc_dir / "index.html").write_text(gen, encoding="utf-8")
+    (doc_dir / "classfoo.html").write_text(gen, encoding="utf-8")
+    (doc_dir / "clean.html").write_text("<html>Clean file</html>", encoding="utf-8")
+    (doc_dir / "search").mkdir()
+    (doc_dir / "search" / "all_0.html").write_text("<html>x</html>", encoding="utf-8")
 
-    # 1. Evaluate the first auto-generated file
-    doc_file_1 = doc_dir / "index.html"
-    doc_file_1.write_text(
-        '<html>\n<head>\n<meta name="generator" content="Doxygen 1.9.1">\n</head>\n</html>',
-        encoding="utf-8",
-    )
-
-    result1 = filter_engine.is_in_scope(doc_file_1, content=doc_file_1.read_text())
+    result1 = filter_engine.is_in_scope(doc_dir / "index.html", content=(doc_dir / "index.html").read_text())
     assert result1["is_in_scope"] is False
     assert result1["classification"] == "generated_noise"
 
-    # Prove the directory was dynamically infected!
-    rel_parent = str(doc_dir.relative_to(tmp_path))
-    assert rel_parent in filter_engine.dynamic_ignore_dirs
+    for rel in ("public_web/html/clean.html", "public_web/html/search/all_0.html"):
+        is_valid, _, reason = filter_engine.evaluate_path_integrity(tmp_path / rel)
+        assert is_valid is False, rel
+        assert "Dynamic Ignored Dir" in reason
 
-    # 2. Evaluate a second, clean file in the same infected directory
-    doc_file_2 = doc_dir / "clean.html"
-    doc_file_2.write_text("<html>Clean file</html>", encoding="utf-8")
 
-    # It should fail at the path gate before ever reading the content
-    is_valid, _, reason = filter_engine.evaluate_path_integrity(doc_file_2)
-    assert is_valid is False
-    assert "Dynamic Ignored Dir" in reason
+def test_aperture_doc_template_does_not_block_source_tree(filter_engine, tmp_path):
+    """A Doxygen header template beside source keeps every source file, in any walk order (#5458)."""
+    root = tmp_path / "doomsday"
+    (root / "libs" / "core").mkdir(parents=True)
+    (root / "CMakeLists.txt").write_text("project(x)\n", encoding="utf-8")
+    (root / "doxygen_header.html").write_text(
+        '<!-- HTML header -->\n<meta name="generator" content="Doxygen $doxygenversion"/>\n', encoding="utf-8"
+    )
+    (root / "main.c").write_text("int main(void){return 0;}\n", encoding="utf-8")
+    (root / "libs" / "core" / "a.c").write_text("int a;\n", encoding="utf-8")
+
+    template = root / "doxygen_header.html"
+    for order in (
+        [template, root / "main.c", root / "libs" / "core" / "a.c"],
+        [root / "libs" / "core" / "a.c", root / "main.c", template],
+    ):
+        engine = ApertureFilter(tmp_path, MOCK_REGISTRY, MOCK_CONFIG)
+        results = {p.name: engine.evaluate_path_integrity(p)[0] for p in order}
+        assert results["main.c"] is True
+        assert results["a.c"] is True
+        assert engine.is_in_scope(template, content=template.read_text())["is_in_scope"] is False
+
+
+def test_aperture_build_manifest_is_source_for_the_docs_shield(filter_engine, tmp_path):
+    """A `CMakeLists.txt` holds a toggle's `-DX` definition: a docs-template ancestor must not block it (#6266).
+
+    doomsday's `doomsday/` holds Doxygen templates and a `CMakeLists.txt`; `libs/directsound/CMakeLists.txt` (no source
+    beside it, the `.cpp` sits in `src/`) was blocked, so the engine read `DE_HAVE_EAX2` as never defined.
+    """
+    root = tmp_path / "doomsday"
+    (root / "libs" / "snd" / "src").mkdir(parents=True)
+    (root / "libs" / "make").mkdir()
+    (root / "doxygen_header.html").write_text(
+        '<!-- HTML header -->\n<meta name="generator" content="Doxygen $doxygenversion"/>\n', encoding="utf-8"
+    )
+    (root / "doxygen.css").write_text("body {}\n", encoding="utf-8")
+    (root / "libs" / "snd" / "CMakeLists.txt").write_text("add_definitions (-DHAVE_EAX2)\n", encoding="utf-8")
+    (root / "libs" / "snd" / "src" / "a.c").write_text("int a;\n", encoding="utf-8")
+    (root / "libs" / "make" / "Makefile").write_text("CFLAGS += -DHAVE_EAX3\n", encoding="utf-8")
+    (root / "libs" / "make" / "notes.txt").write_text("notes\n", encoding="utf-8")
+
+    engine = ApertureFilter(tmp_path, MOCK_REGISTRY, MOCK_CONFIG)
+    assert engine._check_ignore_rules("doomsday/libs/snd/CMakeLists.txt") is True
+    assert engine._check_ignore_rules("doomsday/libs/make/Makefile") is True
+    assert engine._check_ignore_rules("doomsday/libs/snd/src/a.c") is True
 
 
 # ==============================================================================
@@ -315,6 +360,34 @@ def test_aperture_admits_text_with_a_stray_nul(filter_engine, tmp_path):
     assert "Binary Format Detected" not in (result.get("reason") or "")
 
 
+def test_a_short_member_with_a_few_stray_nuls_stays_source_4351(filter_engine, tmp_path):
+    """#4351 (estate-crucible H-0037): a 168-byte PL/I member with two NULs at the end of its
+    first comment is 12 NULs per 1000 characters -- over the density bar -- yet it is text."""
+    src = tmp_path / "nulrest.py"  # the fixture registry's extension; the gate is extension-blind
+    content = (
+        " /* NULREST - RESTSALDO. OVERFOERT MED FTP (BINAER).\x00\x00               */\n"
+        " NULREST: PROC OPTIONS(MAIN);\n   DCL SALDO FIXED DEC(9,2);\n   SALDO = 0;\n END NULREST;\n"
+    )
+    src.write_text(content, encoding="utf-8")
+    result = filter_engine.is_in_scope(src, content=content)
+    assert "Binary Format Detected" not in (result.get("reason") or "")
+    # five NULs is more than a handful: dense enough, it is binary again
+    content5 = content.replace("\x00\x00", "\x00\x00\x00\x00\x00")
+    assert "Binary Format Detected" in (filter_engine.is_in_scope(src, content=content5).get("reason") or "")
+
+
+def test_a_short_binary_with_few_nuls_is_still_blocked_4351(filter_engine, tmp_path):
+    """#4351: a binary blob carries control bytes beyond its NULs, so a handful of NULs alone
+    does not make it text."""
+    blob = tmp_path / "small_dat.py"
+    content = (
+        "".join(chr(b) for b in (0x7F, 0x45, 0x4C, 0x46, 0x02, 0x01, 0x01, 0x00, 0x03, 0x05, 0x10, 0x1B, 0x06)) * 3
+    )
+    content = content.replace("\x00", "", 1) + "\x00"
+    blob.write_text(content, encoding="utf-8")
+    assert "Binary Format Detected" in (filter_engine.is_in_scope(blob, content=content).get("reason") or "")
+
+
 # ==============================================================================
 def test_aperture_binary_and_monolith_shields(filter_engine, tmp_path):
     """
@@ -322,7 +395,8 @@ def test_aperture_binary_and_monolith_shields(filter_engine, tmp_path):
     """
     # 1. Opaque Binary Detected
     bin_file = tmp_path / "script.py"
-    content = "print('hello')\x00\x00"
+    # #4351: more than a handful of NULs -- two alone in short text are transfer damage, not a binary
+    content = "print('hello')\x00\x00\x00\x00\x00"
     bin_file.write_text(content, encoding="utf-8")
 
     result = filter_engine.is_in_scope(bin_file, content=content)
@@ -331,7 +405,7 @@ def test_aperture_binary_and_monolith_shields(filter_engine, tmp_path):
 
     # 2. Monolith Amalgamation Shield
     mono_file = tmp_path / "sqlite3.c"
-    mono_content = "int main() {\n" + "    return 0;\n" * 30005 + "}"
+    mono_content = "int main() {\n" + "    return 0;\n" * 150005 + "}"
     mono_file.write_text(mono_content, encoding="utf-8")
 
     result = filter_engine.is_in_scope(mono_file, content=mono_content)
@@ -359,7 +433,7 @@ def test_aperture_machine_gen_and_monotony(filter_engine, tmp_path):
 
     # 2. Lexical Monotony Shield
     rep_file = tmp_path / "unrolled.js"
-    rep_content = "function loop() {\n" + "    var a = 1;\n" * 2500 + "}"
+    rep_content = "    var a = 1;\n" * 2500
     rep_file.write_text(rep_content, encoding="utf-8")
 
     result = filter_engine.is_in_scope(rep_file, content=rep_content)
@@ -640,3 +714,135 @@ def test_aperture_sql_ddl_exempt_from_micro_mass_quota(tmp_path):
     assert ".dml" in scope.MICRO_MASS_EXEMPT_EXTENSIONS
     # The pre-existing mainframe exemption must still hold (no regression).
     assert {".cpy", ".cbl", ".cob", ".jcl"} <= scope.MICRO_MASS_EXEMPT_EXTENSIONS
+
+
+# ==============================================================================
+# DECLARED PORTS: a deterministic COBOL-to-Java port admitted past the noise gates
+# ==============================================================================
+PORT_HEADER = "// gitgalaxy-det-port: COBOL COACTUPC (COACTUPC.cbl), translated by rule, statement for statement\n"
+
+
+@pytest.fixture
+def port_engine(tmp_path):
+    """The mock aperture with Java registered (the default mock has no .java)."""
+    registry = {**MOCK_REGISTRY, "java": {"extensions": [".java"], "exact_matches": []}}
+    return ApertureFilter(root_dir=tmp_path, language_definitions=registry, aperture_config=MOCK_CONFIG)
+
+
+def _port_body(long_line: int = 0) -> str:
+    body = "package p;\npublic class S {\n" + "        f1_A.set(Cobol.num(f2_B, CS));\n" * 2500
+    if long_line:
+        body = body.replace(
+            "public class S {\n", "public class S {\n    boolean x = " + "a && " * (long_line // 5) + "b;\n"
+        )
+    return body + "}\n"
+
+
+def test_declared_port_parses_only_a_java_first_line():
+    from gitgalaxy.core.aperture import declared_port
+
+    assert declared_port(PORT_HEADER + "package p;", "src/S.java") == "COACTUPC"
+    assert declared_port(PORT_HEADER + "x = 1", "src/s.py") is None
+    assert declared_port("package p;\n" + PORT_HEADER, "src/S.java") is None
+    assert declared_port("// gitgalaxy-det-port: COBOL  \n", "src/S.java") is None
+
+
+def test_declared_port_passes_monotony_saturation_and_generator_gates(port_engine, tmp_path):
+    f = tmp_path / "CoactupcService.java"
+    for content in (
+        PORT_HEADER + _port_body(),
+        PORT_HEADER + _port_body(long_line=3000),
+        PORT_HEADER + "// this file is generated, do not edit\n" + _port_body(),
+    ):
+        f.write_text(content, encoding="utf-8")
+        result = port_engine.is_in_scope(f, content=content)
+        assert result["is_in_scope"] is True, result["reason"]
+
+
+def test_without_the_header_the_same_port_is_still_blocked(port_engine, tmp_path):
+    f = tmp_path / "CoactupcService.java"
+    content = _port_body()
+    f.write_text(content, encoding="utf-8")
+    assert "Lexical Monotony" in port_engine.is_in_scope(f, content=content)["reason"]
+    content = _port_body(long_line=3000)
+    f.write_text(content, encoding="utf-8")
+    assert "Saturation" in port_engine.is_in_scope(f, content=content)["reason"]
+
+
+def test_the_header_lifts_no_other_gate(port_engine, tmp_path):
+    f = tmp_path / "S.java"
+    cases = {
+        "Saturation": PORT_HEADER + _port_body(long_line=6000),  # past DECLARED_PORT_MAX_LINE_LENGTH
+        "Binary Format": PORT_HEADER + "\x00" * 400 + _port_body(),
+        "Embedded Hex Payload": PORT_HEADER + "int[] a = {" + "0x00, " * 3000 + "};\n" + _port_body(),
+        "Monolithic Amalgamation": PORT_HEADER + "int a;\n" * 150001,
+    }
+    for reason, content in cases.items():
+        f.write_text(content, encoding="utf-8")
+        result = port_engine.is_in_scope(f, content=content)
+        assert result["is_in_scope"] is False and reason in result["reason"], (reason, result["reason"])
+    key = tmp_path / "id_rsa"
+    key.write_text(PORT_HEADER, encoding="utf-8")
+    assert "CRITICAL LEAK" in port_engine.evaluate_path_integrity(key)[2]
+
+
+# ==============================================================================
+# #5636: SQL FRAGMENT FILES (CTE bodies, no leading statement) ARE SOURCE
+# ==============================================================================
+@pytest.fixture
+def real_engine(tmp_path):
+    """The real registry: MOCK_REGISTRY has no `sql` entry and rejects the file at the extension gate."""
+    from gitgalaxy.standards.gitgalaxy_config import APERTURE_CONFIG
+    from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+
+    return ApertureFilter(root_dir=tmp_path, language_definitions=LANGUAGE_DEFINITIONS, aperture_config=APERTURE_CONFIG)
+
+
+_SQL_FRAGMENT_CTE = (
+    "-- fragment: spliced into a WITH clause by the driver\n"
+    "mo_player AS (\n"
+    "  SELECT p.id, p.x\n"
+    "  FROM players p\n"
+    "  WHERE p.alive = 1\n"
+    "),\n"
+)
+
+
+@pytest.mark.parametrize("copies", [300, 400])
+def test_sql_fragment_without_a_leading_statement_is_not_a_blob_5636(real_engine, tmp_path, copies):
+    body = "".join(_SQL_FRAGMENT_CTE.replace("mo_player", f"mo_{i}") for i in range(copies))
+    assert 1000 < body.count("\n") + 1 <= 2500
+    sql_file = tmp_path / "tic_fragment.sql"
+    sql_file.write_text(body, encoding="utf-8")
+
+    res = real_engine.is_in_scope(sql_file, content=body, has_intent=False)
+    assert res["is_in_scope"] is True, res["reason"]
+
+
+def test_sql_row_dump_is_still_a_blob_5636(real_engine, tmp_path):
+    body = "SELECT 1;\n" + "INSERT INTO t (a, b) VALUES (1, 2);\n" * 1500
+    sql_file = tmp_path / "dump.sql"
+    sql_file.write_text(body, encoding="utf-8")
+
+    res = real_engine.is_in_scope(sql_file, content=body, has_intent=False)
+    assert res["is_in_scope"] is False
+    assert "Static Asset Blob without Intent" in res["reason"]
+
+
+def test_sql_fragment_stays_capped_at_2500_lines_5636(real_engine, tmp_path):
+    body = _SQL_FRAGMENT_CTE * 600
+    sql_file = tmp_path / "huge_fragment.sql"
+    sql_file.write_text(body, encoding="utf-8")
+
+    res = real_engine.is_in_scope(sql_file, content=body, has_intent=True)
+    assert res["is_in_scope"] is False
+    assert "Massive Static Asset Blob" in res["reason"]
+
+
+def test_non_sql_blob_is_unaffected_by_sql_structure_5636(real_engine, tmp_path):
+    body = "SELECT a\nFROM b\n" * 700
+    csv_file = tmp_path / "dump.csv"
+    csv_file.write_text(body, encoding="utf-8")
+
+    res = real_engine.is_in_scope(csv_file, content=body, has_intent=False)
+    assert res["is_in_scope"] is False

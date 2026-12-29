@@ -43,33 +43,18 @@ run the rule as today") rather than toward cleverness:
   case-insensitive. Folding a case-sensitive literal is sound -- it can only
   make the gate pass more often, never reject a real match.
 
-`re._parser` (3.11+) with an `sre_parse` fallback (<=3.10; also the escape
-hatch if the private module moves again) -- both produce the same node shapes.
-If neither import works, every derivation returns None and the engine simply
+`re._parser` (3.11+; a private module). If it moves, every derivation returns None and the engine simply
 runs ungated, byte-identical to pre-#3069 behavior.
 """
 
 import re
-from typing import Any, Optional
+from typing import Any
 
-# On 3.11+ the sre internals live as re submodules, already loaded by re's
-# own __init__ -- reach them as attributes (getattr, because on <=3.10 the
-# missing attribute raises AttributeError, which a `from re import ...`
-# ImportError guard would miss). CodeQL also dislikes mixing `import re` with
-# `from re import ...` in one module.
+# The sre internals live as re submodules, already loaded by re's own __init__.
+# CodeQL dislikes mixing `import re` with `from re import ...` in one module, so
+# reach them as attributes (None if a future Python moves them).
 _sre_parser: Any = getattr(re, "_parser", None)
-if _sre_parser is None:  # pragma: no cover -- exercised only on <=3.10
-    try:
-        import sre_parse as _sre_parser  # type: ignore[no-redef]
-    except ImportError:
-        _sre_parser = None
-
 _sre_constants: Any = getattr(re, "_constants", None)
-if _sre_constants is None:  # pragma: no cover -- exercised only on <=3.10
-    try:
-        import sre_constants as _sre_constants  # type: ignore[no-redef]
-    except ImportError:
-        _sre_constants = None
 
 # A gate is (literals, needs_casefold): literals ordered shortest-first so the
 # common case -- a hot rule whose gate passes -- short-circuits `any()` on the
@@ -77,8 +62,7 @@ if _sre_constants is None:  # pragma: no cover -- exercised only on <=3.10
 Gate = tuple[tuple[str, ...], bool]
 
 # Opcodes that consume no derivable fixed text. They contribute nothing to the
-# gate and merely break the current literal run. ATOMIC_GROUP/POSSESSIVE_REPEAT
-# only exist on 3.11+; getattr keeps the 3.9/3.10 import path alive.
+# gate and merely break the current literal run.
 _C = _sre_constants
 if _C is not None:
     _LITERAL = _C.LITERAL
@@ -179,7 +163,7 @@ class _Ungateable(Exception):
 _Candidate = tuple[frozenset[str], bool]
 
 
-def _pick_best(candidates: list[_Candidate]) -> Optional[_Candidate]:
+def _pick_best(candidates: list[_Candidate]) -> _Candidate | None:
     """Fewest alternatives first (fewer haystack scans), then longest minimum
     literal (rarer substring => more rejections). Every candidate is
     independently sound, so this is pure policy, not correctness."""
@@ -188,7 +172,7 @@ def _pick_best(candidates: list[_Candidate]) -> Optional[_Candidate]:
     return min(candidates, key=lambda c: (len(c[0]), -min(len(lit) for lit in c[0])))
 
 
-def _pick_most_selective(candidates: list[_Candidate]) -> Optional[_Candidate]:
+def _pick_most_selective(candidates: list[_Candidate]) -> _Candidate | None:
     """Longest minimum literal first, then fewest alternatives.
 
     The per-line gates (#3072) invert _pick_best's priorities: a line-gate
@@ -205,7 +189,12 @@ def _pick_most_selective(candidates: list[_Candidate]) -> Optional[_Candidate]:
     return min(candidates, key=lambda c: (-min(len(lit) for lit in c[0]), len(c[0])))
 
 
-def _walk_seq(seq: Any, ci: bool, picker: Any = _pick_best) -> list[_Candidate]:
+def _clears_floor(candidate: _Candidate, floor: int) -> bool:
+    """True when no ASCII literal in the candidate is shorter than `floor` (the final viability test's rule)."""
+    return all(len(lit) >= floor or not lit.isascii() for lit in candidate[0])
+
+
+def _walk_seq(seq: Any, ci: bool, picker: Any = _pick_best, floor: int = 1) -> list[_Candidate]:
     """Collect every candidate requirement in a concatenation sequence.
 
     A match of the sequence matches every node in order, so each completed
@@ -235,7 +224,12 @@ def _walk_seq(seq: Any, ci: bool, picker: Any = _pick_best) -> list[_Candidate]:
             merged: set[str] = set()
             merged_ci = False
             for branch in branches:
-                best = picker(_walk_seq(branch, ci, picker))
+                branch_cands = _walk_seq(branch, ci, picker, floor)
+                # #11628: a branch's own pick must already clear the caller's length floor. `_pick_best` prefers the
+                # fewest alternatives, which is a 1-char run (`.`, `(`, `@`) whenever the branch has one; the merged
+                # one-of then fails the floor at the end and the WHOLE alternation loses its gate. Any candidate is
+                # independently sound, so choosing a floor-clearing one is pure policy.
+                best = picker([c for c in branch_cands if _clears_floor(c, floor)]) or picker(branch_cands)
                 if best is None:
                     break
                 merged |= best[0]
@@ -246,15 +240,15 @@ def _walk_seq(seq: Any, ci: bool, picker: Any = _pick_best) -> list[_Candidate]:
         elif op is _SUBPATTERN:
             _group, add_flags, del_flags, sub = av
             sub_ci = (ci or bool(add_flags & re.IGNORECASE)) and not (del_flags & re.IGNORECASE)
-            candidates.extend(_walk_seq(sub, sub_ci, picker))
+            candidates.extend(_walk_seq(sub, sub_ci, picker, floor))
         elif op is _MAX_REPEAT or op is _MIN_REPEAT or (_POSSESSIVE_REPEAT is not None and op is _POSSESSIVE_REPEAT):
             rmin, _rmax, sub = av
             # `X{n,m}` with n >= 1 must match X at least once, so X's
             # requirements hold. n == 0 (`?`, `*`) requires nothing.
             if rmin >= 1:
-                candidates.extend(_walk_seq(sub, ci, picker))
+                candidates.extend(_walk_seq(sub, ci, picker, floor))
         elif _ATOMIC_GROUP is not None and op is _ATOMIC_GROUP:
-            candidates.extend(_walk_seq(av, ci, picker))
+            candidates.extend(_walk_seq(av, ci, picker, floor))
         elif op is _ASSERT:
             # Positive lookaround (#3070's deferred item): `(?=X)`/`(?<=X)`
             # asserts that X matches, so X's required text must occur in the
@@ -266,7 +260,7 @@ def _walk_seq(seq: Any, ci: bool, picker: Any = _pick_best) -> list[_Candidate]:
             # lookaround text cannot leave the match's own line. ASSERT_NOT
             # stays barren: `(?!X)` forbids text, requiring nothing.
             _direction, sub = av
-            candidates.extend(_walk_seq(sub, ci, picker))
+            candidates.extend(_walk_seq(sub, ci, picker, floor))
         else:
             raise _Ungateable(str(op))
     _flush()
@@ -275,7 +269,7 @@ def _walk_seq(seq: Any, ci: bool, picker: Any = _pick_best) -> list[_Candidate]:
 
 def derive_literal_gate(
     pattern: Any, max_literals: int = 80, min_literal_len: int = 2, prefer_selective: bool = False
-) -> "Optional[Gate]":
+) -> "Gate | None":
     """Derive a one-of literal gate for a compiled rule regex, or None.
 
     Invariant (the only property callers may rely on): if the gate is not None
@@ -315,7 +309,7 @@ def derive_literal_gate(
         flags = pattern.flags
         if not isinstance(source, str) or flags & re.LOCALE:
             return None
-        candidates = _walk_seq(_sre_parser.parse(source, flags), bool(flags & re.IGNORECASE), picker)
+        candidates = _walk_seq(_sre_parser.parse(source, flags), bool(flags & re.IGNORECASE), picker, min_literal_len)
     except _Ungateable:
         return None
     except Exception:
@@ -518,7 +512,7 @@ def pattern_is_line_local(pattern: Any) -> bool:
     return True
 
 
-def derive_line_literals(pattern: Any, max_literals: int = 80) -> "Optional[tuple[str, ...]]":
+def derive_line_literals(pattern: Any, max_literals: int = 80) -> "tuple[str, ...] | None":
     """The per-line analogue of derive_literal_gate: a one-of literal set such
     that a line containing none of them cannot contain a match start.
 
@@ -559,7 +553,7 @@ def derive_line_literals(pattern: Any, max_literals: int = 80) -> "Optional[tupl
     return tuple(sorted(best[0], key=lambda lit: (len(lit), lit)))
 
 
-def build_line_gate(pattern: Any) -> "Optional[re.Pattern[str]]":
+def build_line_gate(pattern: Any) -> "re.Pattern[str] | None":
     """Compile the candidate-line scanner for a rule, or None if ineligible.
 
     The scanner is `(?m)^[^\\n]*?(?:lit|...)[^\\n]*$`: one C-speed pass over

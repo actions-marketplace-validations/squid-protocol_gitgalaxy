@@ -121,7 +121,6 @@ _ZIG_SIMPLE_CASES = [
     # encapsulation is None since #2766 -- zig hiding is the unmarked default (no marker).
     ("test_skip", "std.testing.expect(true) catch unreachable;", "const x = 5;"),
     ("serialization_parsing", "const parsed = try std.json.parseFromSlice(T, allocator, data, .{});", "const x = 5;"),
-    ("regex_execution", "const idx = std.mem.indexOf(u8, haystack, needle);", "const x = 5;"),
     ("time_date_logic", "const ts = std.time.milliTimestamp();", "const x = 5;"),
     ("ipc_rpc_bridges", "var child = std.process.Child.init(&argv, allocator);", "const x = 5;"),
 ]
@@ -270,26 +269,6 @@ def test_zig_explicit_casts_vs_pointers_no_false_collision():
     assert cast_match.group(0) != ptr_match.group(0), "should match disjoint spans, not the same text"
 
 
-def test_zig_test_vs_regex_execution_no_false_collision():
-    """
-    Known ambiguity pattern from the issue template (TypeScript's
-    `.test('x')` regex method miscounted as a test-framework call). Zig has
-    no native regex; `regex_execution` maps to `std.mem` string-search
-    functions instead -- structurally distinct from `test`'s
-    `test "..."`/`test name`/`std.testing.*` forms, no realistic overlap.
-    """
-    test_ = ZIG_RULES["test"]
-    regex_execution = ZIG_RULES["regex_execution"]
-
-    mem_search = "const idx = std.mem.indexOf(u8, haystack, needle);"
-    assert regex_execution.search(mem_search)
-    assert not test_.search(mem_search)
-
-    test_block = 'test "basic" {'
-    assert test_.search(test_block)
-    assert not regex_execution.search(test_block)
-
-
 def test_zig_state_mutation_and_pointers_deref_assign_intentional_double_classification():
     """
     Ambiguity sweep: `state_mutation` and `pointers` both fire on a pointer
@@ -394,8 +373,10 @@ def test_zig_deep_structural_signatures_ambiguity():
     assert not branch.search("try doSomething();")
     assert not branch.search("catch |err| return err;")
     assert branch.search("const a = b orelse c;")
-    assert branch.search("a && b")
-    assert branch.search("a || b")
+    # #8862: boolean operators are short_circuit; zig spells them `and`/`or`
+    assert not branch.search("a and b")
+    assert ZIG_RULES["short_circuit"].search("a and b") and ZIG_RULES["short_circuit"].search("a or b")
+    assert not ZIG_RULES["short_circuit"].search("a && b")  # not zig
 
     # Negative (exact identifier escapes)
     assert not branch.search('const @"if" = 5;')
@@ -414,11 +395,14 @@ def test_zig_deep_structural_signatures_ambiguity():
     # 3. func_start
     func_start = ZIG_RULES["func_start"]
     # Weird modifier stacking and nested parens in attributes
-    weird_func = 'pub inline extern "C" callconv(.C) align(@alignOf(T(u8, F(1)))) linksection(".text.(main)") fn @"my weird func"() void {'
+    weird_func = 'pub inline export "C" callconv(.C) align(@alignOf(T(u8, F(1)))) linksection(".text.(main)") fn @"my weird func"() void {'
     m = func_start.search(weird_func)
     assert m and m.group(1) == '@"my weird func"', (
         "func_start should handle complex modifier stacking and deep parens in align()"
     )
+
+    # #11125: an extern prototype has no body, so no modifier stack ending in `extern` opens a function
+    assert not func_start.search('pub extern "C" callconv(.C) fn proto(a: c_int) c_int;')
 
     # 4. class_start
     class_start = ZIG_RULES["class_start"]
@@ -473,3 +457,49 @@ def test_zig_globals_anchor_bug_regression():
 
     assert not globals_rule.search("    const local_var = 1;"), "indented const must NOT count as global"
     assert not globals_rule.search("\tvar local_var: i32 = 0;"), "tab-indented var must NOT count as global"
+
+
+# ---------------------------------------------------------------------------
+# #6435: a `\\` line is a multiline string literal line, shielded whole
+# ---------------------------------------------------------------------------
+
+
+def _zig_shield(src):
+    from gitgalaxy.core.detector import StructuralExtractor
+
+    return StructuralExtractor("zig", LANGUAGE_DEFINITIONS)._apply_literal_shield(src, "zig")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "    \\\\ run(1)",
+        '    \\\\ say "hi',
+        "    \\\\ a // b { run(2)",
+        "    \\\\",
+        "const s =\n    \\\\ run(1)\n    \\\\ run(2)\n;",
+        "const s = \\\\ run(1)",
+    ],
+)
+def test_zig_multiline_string_lines_hold_no_code(line):
+    out = _zig_shield(line)
+    assert "run" not in out and "say" not in out
+    assert out.count("\n") == line.count("\n")
+
+
+def test_zig_multiline_shield_keeps_code_and_ordinary_literals():
+    src = (
+        "fn f() void {\n    const s =\n        \\\\ run(1)\n    ;\n    keep(\"\\\\\");\n    c = '\\\\';\n} // \\\\ x\n"
+    )
+    out = _zig_shield(src)
+    assert "keep(" in out and "run" not in out
+    assert out.count("\n") == src.count("\n")
+
+
+def test_zig_multiline_string_lines_are_not_calls_out():
+    """#6435: text on a `\\` line is not a call; a real call around the literal stays."""
+    from gitgalaxy.core.detector import StructuralExtractor
+
+    src = 'fn a() void {\n    const s =\n        \\\\ run(1) // x\n        \\\\ "open(2)\n    ;\n    keep();\n}\n'
+    functions = StructuralExtractor("zig", LANGUAGE_DEFINITIONS).splice(src, "")["functions"]
+    assert {f["name"]: f["calls_out_to"] for f in functions} == {"a": ["keep"]}

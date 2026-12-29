@@ -32,6 +32,7 @@ from gitgalaxy.tools.cobol_to_java.cobol_to_java_repository_forge import Reposit
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_screen_forge import ScreenForge
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_transaction_forge import CicsForge, CicsProgram, load_skeletons
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_uow_forge import UowForge
+from gitgalaxy.tools.cobol_to_java.det import beans
 from gitgalaxy.tools.cobol_to_java.java_target import JavaTarget
 
 
@@ -62,14 +63,23 @@ class SkeletonForges:
         repos = self.repos
         entities = {st.entity: repos.entity_source(st) for st in repos.stores}
         entities.update({st.key_type: repos.key_source(st) or "" for st in repos.stores if st.composite})
-        records = repos.records_source()  # #3624: the runtime the entities' record codecs share
+        # #3624: the runtime the entities' record codecs share; #3989: a CICS program's port needs it (and
+        # CobolEdit) for its screen fields even with no entity to share it; #4039: so does every port -- every
+        # ticket's rules name both (numval, zoned / packed, sortKey, width / fit, CobolEdit.format) -- so a
+        # batch-only estate, or a CICS program with no CICS resource the forge sees, gets them too
+        needed = bool(self.skeletons)
+        records = repos.records_source(needed=needed)
         if records:
             entities["CobolRecords"] = records
+        edit = repos.edit_source(needed=needed)
+        if edit:
+            entities["CobolEdit"] = edit
         out: dict[tuple[str, ...], dict[str, str]] = {
             ("entity", "vsam"): entities,
             ("repository", "vsam"): {st.repository: repos.repository_source(st) for st in repos.stores},
             ("dto", "contract"): self.cics.dto_sources(),
             ("base_pkg", "client"): self.calls.client_sources(),
+            ("base_pkg", "call"): self.calls.ref_sources(),  # #4023 follow-up: CobolRef, a CALL's BY REFERENCE item
             ("base_pkg", "cics"): self.cics.runtime_sources(),  # #3754: CicsTask
             **self.db2.sources(),
         }
@@ -95,6 +105,12 @@ class SkeletonForges:
             path = java_dirs["resources"] / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text, encoding="utf-8")
+        yml = java_dirs["resources"] / "application.yml"
+        if yml.is_file():  # #10913: written by the build forge before this
+            old = yml.read_text(encoding="utf-8")
+            new = beans.datasets_yml(old, self.batch.dataset_names())
+            if new != old:
+                yml.write_text(new, encoding="utf-8")
         return {"entities": len(self.repos.stores), "dtos": len(self.cics.dtos)}
 
     def summary(self) -> str:
@@ -110,8 +126,30 @@ class SkeletonForges:
     def cics_program(self, key: str) -> CicsProgram | None:
         return self.cics.programs.get(key)
 
+    def entry(self, key: str) -> str | None:
+        """#4342: how the program is entered, which decides its generated entry points: "batch" (runBatch, run by its
+        JCL step), "cics" (runTask, through its CICS endpoints), "call" (handleCall, from its callers), or None when no
+        forge gives it an entry (then, and only then, the generic executeX and its controller)."""
+        if self.batch.has_entry(key):
+            return "batch"
+        if key in self.cics.programs:
+            return "cics"
+        if self.calls.is_called(key):
+            return "call"
+        return None
+
     def service_extras(self, key: str) -> dict | None:
-        """What every forge adds to the program's @Service, merged."""
+        """What every forge adds to the program's @Service, merged, and (#4342) its `entry`."""
+        merged = self._merged_extras(key)
+        entry = self.entry(key)
+        if entry is None:
+            return merged
+        return {
+            **(merged or {"imports": [], "fields": [], "methods": [], "annotations": [], "class_doc": []}),
+            "entry": entry,
+        }
+
+    def _merged_extras(self, key: str) -> dict | None:
         prog = self.cics.programs.get(key)
         return merge_extras(
             self.cics.service_extras(prog) if prog is not None else None,

@@ -8,10 +8,34 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_CALL_VERB, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.core.fortran_calls import fortran_call_pass
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import (
+    CALLS_OUT_CALL_VERB,
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    commented_keyword_statement,
+)
+
+# #5638: intrinsics and statement words that read `NAME(` but are no user routine, lowercase
+_CALLS_OUT_IGNORE_WORDS = (
+    "abs aimag aint anint acos asin atan atan2 cos cosh sin sinh tan tanh exp log log10 sqrt mod modulo "
+    "max min amax1 amin1 max0 min0 dmax1 dmin1 sign dim int nint ifix idint float real dble cmplx conjg "
+    "char ichar iachar achar len len_trim index scan verify trim adjustl adjustr repeat transfer "
+    "size shape lbound ubound allocated associated present sum product maxval minval maxloc minloc "
+    "count any all dot_product matmul transpose reshape spread pack unpack merge cshift eoshift "
+    "floor ceiling fraction exponent nearest rrspacing spacing huge tiny epsilon digits radix "
+    "range precision selected_int_kind selected_real_kind kind ishft ishftc iand ior ieor not btest "
+    "ibset ibclr ibits mvbits random_number random_seed system_clock date_and_time cpu_time "
+    "get_command_argument command_argument_count get_environment_variable null "
+    "dabs dsqrt dexp dlog dsin dcos dtan datan dsign dmod iabs isign idim amod "
+    "if elseif while do select case where forall read write print open close inquire rewind "
+    "backspace endfile return stop pause allocate deallocate nullify goto assign associate "
+    "block format wait flush type class"
+)
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -47,6 +71,35 @@ DEFINITION: dict[str, Any] = {
     ],
     # EXECUTION SIGNATURES: Interpreters found on Line 1 for modern Fortran "scripting" wrappers.
     "shebangs": ["fortran", "f90", "f77", "gfortran"],
+    # #4974: internal discriminator for shared extensions (.inc).
+    # Fortran include files (.inc) frequently define common blocks, specification
+    # statements, or procedures. A .inc file is Fortran on this positive evidence
+    # across fixed-form and free-form Fortran constructs.
+    "internal_discriminator": re.compile(
+        r"(?mi)(?:^[ \t]*(?:COMMON\s*(?:/[^/\n]*/|[A-Za-z_]\w*[ \t]*[,(])|"
+        r"EQUIVALENCE\s*\([^)\n]+,[^)\n]+\)|"
+        r"PARAMETER\s*\([^)\n]*=[^)\n]*\)|"
+        r"IMPLICIT[ \t]+(?:NONE\b|(?:INTEGER|REAL|CHARACTER|DOUBLE|COMPLEX|LOGICAL|BYTE)\b)|"
+        r"DOUBLE[ \t]+(?:PRECISION|COMPLEX)\b|"
+        r"(?:INTEGER|REAL|COMPLEX|LOGICAL|CHARACTER|TYPE|CLASS)\b[^;\n]*::|"
+        r"(?:INTEGER|REAL|COMPLEX|LOGICAL|CHARACTER|BYTE)\s*\*\s*(?:\d+|\([^)\n]+\))|"
+        r"(?:INTEGER|REAL|LOGICAL|COMPLEX|BYTE)[ \t]+[A-Za-z_]\w*(?:\s*\([^)\n]+\))?(?:[ \t]*,[ \t]*[A-Za-z_]\w*(?:\s*\([^)\n]+\))?){0,50}[ \t]*(?:!.*)?$|"
+        r"CHARACTER\s*(?:\*\s*(?:\d+|\([^)\n]+\))|\([^)\n]+\))?[ \t]+[A-Za-z_]\w*|"
+        r"(?:(?:PURE|ELEMENTAL|RECURSIVE|IMPURE|MODULE)[ \t]+){0,3}SUBROUTINE\s+[A-Za-z_]\w*|"
+        r"(?:(?:PURE|ELEMENTAL|RECURSIVE|IMPURE|MODULE)[ \t]+|(?:INTEGER|REAL|COMPLEX|LOGICAL|CHARACTER|DOUBLE[ \t]+PRECISION)(?:\*\d+|\([^)\n]+\))?[ \t]+)FUNCTION\s+[A-Za-z_]\w*|"
+        r"(?:PROGRAM|MODULE\s+(?!PROCEDURE\b)|SUBMODULE|BLOCK\s+DATA)\s+[A-Za-z_]\w*|"
+        r"END\s+(?:SUBROUTINE|FUNCTION|MODULE|PROGRAM|BLOCK\s+DATA|TYPE|INTERFACE)\b|"
+        r"DIMENSION[ \t]+[A-Za-z_]\w*\s*\([^)\n]+\)|"
+        r"DATA[ \t]+[A-Za-z_]\w*[ \t]*/[^/\n]*/|"
+        r"(?:\d+[ \t]+)?FORMAT\s*\([^)\n]*\)|PRINT\s*\*\s*,|WRITE\s*\(\s*\*\s*,\s*\*|"
+        r"CONTAINS[ \t]*$|INTERFACE(?:\s+[A-Za-z_]\w*|\s*$))|"
+        r"\.(?:TRUE|FALSE|AND|OR|NOT|EQ|NE|LT|LE|GT|GE|EQV|NEQV)\.)",
+    ),
+    # #4974: the shared .inc extension. Fortran is Tier-2 proven by the
+    # `internal_discriminator` above or it is not a candidate for these extensions in
+    # the Tier-3 lexical scan: a neighbourhood vote cannot confer Fortran with no
+    # Fortran marker, and its broad rules do not outscore rival claimants (C/C++/Assembly/PHP).
+    "extensions_needing_discriminator": [".inc"],
     # UPGRADED: Maps to Family 7 (The Positional Ancients)
     # Rationale: Fixed-format requires Column 1 monitoring ('C' or '*'); Free-format uses '!'.
     "lexical_family": "positional_anchored",
@@ -65,18 +118,35 @@ DEFINITION: dict[str, Any] = {
     # language or uppercase legacy style (`USE A`) never resolves to
     # `a.f90` and the whole import chain goes invisible.
     "case_insensitive_imports": True,
+    # Fortran `USE mod` names a MODULE declared inside a file whose stem may differ from the
+    # module name (e.g. `module fpm_cmd_export` inside `src/fpm/cmd/export.f90`).
+    "imports_may_name_declaration": True,
+    "imports_declaration_is_flat": True,
+    # #10715: `submodule (ancestor:parent) name` also imports the parent submodule, known as `ancestor:parent`.
+    "imports_follow_submodules": True,
+    "import_target_langs": frozenset({"fortran"}),
+    # #10715: an include that spells the whole file name (`#include "params.h"`) names it whatever its
+    # language: a preprocessed header reads as C. `USE mod` still binds Fortran files only.
+    "import_named_file_any_language": True,
+    # #5638: `x = F(a)` is a call to the function F unless the unit declares F an array
+    # (core/fortran_calls.py). TOP LEVEL, never inside `rules` (#2806).
+    "calls_out_function_refs": True,
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_CALL_VERB,
+        "_calls_out_file_pass": fortran_call_pass,
+        # #5638: intrinsics and statement words that read `NAME(` but are not a user routine, lowercase
+        "_calls_out_ignore": frozenset(_CALLS_OUT_IGNORE_WORDS.split()),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch (Control Flow / Branching)
         # Control flow that forces the CPU to make a decision or jump. High density creates jagged shapes.
         # Includes standard conditional blocks, legacy computed GO TO, and modern SELECT TYPE / SELECT RANK.
         "branch": re.compile(
-            r"\b((?<!END[ \t])IF|ELSEIF|ELSE|(?<!END[ \t])DO|SELECT\s+CASE|CASE|DEFAULT|(?<!END[ \t])WHERE|ELSEWHERE|SELECT\s+TYPE|SELECT\s+RANK|EXIT|CYCLE)\b|\.AND\.|\.OR\.",
+            r"\b((?<!END[ \t])IF|ELSEIF|ELSE|(?<!END[ \t])DO|SELECT\s+CASE|CASE|DEFAULT|(?<!END[ \t])WHERE|ELSEWHERE|SELECT\s+TYPE|SELECT\s+RANK)\b",
             re.I,
         ),
-        # 2. args (Parameters / Coupling)
+        "short_circuit": re.compile(r"\.(?:AND|OR)\.", re.I),
+        # 2. args (Calls & Signatures With Arguments)
         # Signatures defining input parameters. Drives the physical size/mass of the function.
         # Upgraded to capture both the declaration block and explicit INTENT binding markers
         # that act as the true coupling mass in legacy Fortran, as well as VALUE and OPTIONAL.
@@ -101,11 +171,11 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:SUBROUTINE|FUNCTION|ENTRY)\s+([A-Za-z_]\w*)\s*(\([^)]*\)|)|\b(?:INTENT\s*\(\s*(?:IN|OUT|INOUT)\s*\)|VALUE\b|OPTIONAL\b)",
             re.I,
         ),
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Structural boundaries defining straight-line execution and data types.
         # CRITICAL GUARDRAIL: Access modifiers (PUBLIC, PRIVATE, PROTECTED) do not belong here. Explicitly omitted to prevent the Structural Complexity Inflation Bug
         "structural_boundaries": re.compile(
-            r"\b(PROGRAM|MODULE|SUBMODULE|BLOCK\s+DATA|CONTAINS|END\s+(?:PROGRAM|MODULE|SUBROUTINE|FUNCTION|BLOCK|TYPE|ASSOCIATE)|RETURN|IMPLICIT|USE|ASSOCIATE|BLOCK|INTEGER|REAL|COMPLEX|LOGICAL|CHARACTER|DOUBLE\s+PRECISION|CLASS|WHILE)\b",
+            r"\b(PROGRAM|MODULE|SUBMODULE|BLOCK\s+DATA|CONTAINS|END\s+(?:PROGRAM|MODULE|SUBROUTINE|FUNCTION|BLOCK|TYPE|ASSOCIATE)|RETURN|EXIT|CYCLE|IMPLICIT|USE|ASSOCIATE|BLOCK|INTEGER|REAL|COMPLEX|LOGICAL|CHARACTER|DOUBLE\s+PRECISION|CLASS|WHILE)\b",
             re.I,
         ),
         # 4. func_start (Executable Logic Anchors)
@@ -189,12 +259,17 @@ DEFINITION: dict[str, Any] = {
         # named-entity extractor; previously class_start only fed a
         # numeric signal count that never surfaced the bad name.
         "class_start": re.compile(
-            r"^[ \t]*(?!\bEND\b)(?:(?:MODULE|BLOCK\s+DATA|INTERFACE)\s+|SUBMODULE\s*(?:\([^)]*\))?\s+)(?!PROCEDURE\b)([A-Za-z_]\w*)|"
+            # An interface block names no type (a bare one captured the next line's word, #11125); the separators stay on
+            # one line so a header never reads the following line, and `module subroutine|function|procedure` is a
+            # submodule interface body, not a module.
+            r"^[ \t]*(?!\bEND\b)(?:(?:MODULE|BLOCK[ \t]+DATA)[ \t]+|SUBMODULE[ \t]*(?:\([^)]*\))?[ \t]+)(?!(?:PROCEDURE|SUBROUTINE|FUNCTION)\b)([A-Za-z_]\w*)|"
             r"^[ \t]*(?!\bEND\b)TYPE(?:[ \t]*::\s*|,[^:]*::\s*|\s+)([A-Za-z_]\w*)(?=[ \t]*(?:!|\n|$))",
             re.I | re.M,
         ),
+        # #11125: a procedure inside `interface ... end interface` is a bodiless interface body, not a unit.
+        "_scope_filters": {"func_start": "outside_literals+fortran_interface_body"},
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming)
+        # 6. safety (Defensive Checks: assert/try/guards)
         # Fortification markers establishing strict boundaries: explicit typing (`IMPLICIT NONE`),
         # explicit intent (`INTENT(IN)`), bounds safety (`ALLOCATABLE`), and fatal assertions (`ERROR STOP`).
         # BUG FIX: the shared trailing `\b` broke the INTENT(...) alternative,
@@ -207,7 +282,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:ALLOCATABLE|SAVE|PARAMETER|VALUE|ERROR\s+STOP|ASYNCHRONOUS|ASSOCIATED|ALLOCATED|PRESENT)\b",
             re.I,
         ),
-        # 7. safety_neg (Safety Bypasses)
+        # 7. safety_bypasses (Unsafe Constructs: COMMON, EQUIVALENCE and implicit typing)
         # Actively bypasses memory safety and compiler predictability.
         # Legacy memory sharing (`COMMON`, `EQUIVALENCE`), dangerous implicit typing rules, and unprotected legacy array `DIMENSION` bounds.
         "safety_bypasses": re.compile(
@@ -238,10 +313,10 @@ DEFINITION: dict[str, Any] = {
         "io": re.compile(
             # #2841 contract C2: CLOSE is cleanup's hit.
             r"\b(?:OPEN|READ|INQUIRE|REWIND|BACKSPACE|ENDFILE|FLUSH|FORMAT)\b|"
-            r"\bWRITE\s*\(\s*(?!\*|6\b)[^,]+,",
+            r"\bWRITE\s*\((?:\s|(?!\*|6\b)[^,\s])[^,]*,",
             re.I,
         ),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Code exposed to the outside world. Visibility exports (`PUBLIC`) and FFI bridges (`BIND(C)`).
         "api": re.compile(
             r"\b(PUBLIC|BIND\s*\(\s*C\s*\))\b|"
@@ -277,7 +352,17 @@ DEFINITION: dict[str, Any] = {
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
         # Commented-out logic, commented-out structural code. Supports both Fortran 90+ (`!`) and legacy F77 (`C`/`*` in column 1).
-        "dead_code": re.compile(r"(?i)(?:!|^[cC*])[ \t]*(?:if|do|where|call|function|subroutine|allocate)\b"),
+        # #7207: a statement's shape (`(...)`, an assignment, `if (a .gt. b) then`, a bare `call name` /
+        # `subroutine name`), not just the keyword.
+        "dead_code": re.compile(
+            commented_keyword_statement(
+                "if|do|where|call|function|subroutine|allocate",
+                marker=r"(?:!|^[cC*])",
+                extra=r"(?<=if)[ \t]*\([^\n)]{0,200}\)[ \t]*then[ \t]*(?m:$)"
+                r"|(?:(?<=call)|(?<=function)|(?<=subroutine))[ \t]+\w{1,64}[ \t]*(?m:$)",
+            ),
+            re.I,
+        ),
         # 13. doc (Structured Documentation)
         # Documentation meant to be parsed by generators (Doxygen style `!>`, `!<`, or `! @`).
         "doc": re.compile(
@@ -351,7 +436,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(MATMUL|DOT_PRODUCT|TRANSPOSE|SUM|PRODUCT|MAXVAL|MINVAL|MAXLOC|MINLOC|RESHAPE|SQRT|EXP|LOG|LOG10|SIN|COS|TAN|ASIN|ACOS|ATAN|ATAN2|SINH|COSH|TANH|CEILING|FLOOR|MOD|MODULO)\s*\(|KIND\s*=",
             re.I,
         ),
-        # 23. heat_triggers (Metaprogramming & Reflection)
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto).
         # High Cognitive Load: Memory aliasing (`EQUIVALENCE`), multiple entry points (`ENTRY`), Object-Oriented runtime dispatch (`CLASS DEFAULT`, `%`), and unstructured `NAMELIST` loading.
         "reflection_metaprogramming": re.compile(
             r"\b(EQUIVALENCE|ENTRY|SELECT\s+TYPE|CLASS\s+DEFAULT|NAMELIST|VOLATILE)\b",
@@ -365,15 +450,19 @@ DEFINITION: dict[str, Any] = {
         "import": re.compile(
             r"^[ \t]*(?:USE(?=[ \t]*(?:,|::)|[ \t]+[A-Za-z])|INCLUDE[ \t]*['\"]|#[ \t]*include\b)", re.I | re.M
         ),
+        "_declaration_capture": re.compile(
+            r"^[ \t]*MODULE[ \t]+(?!PROCEDURE\b|SUBROUTINE\b|FUNCTION\b|PURE\b|ELEMENTAL\b|RECURSIVE\b|IMPURE\b)([a-zA-Z][a-zA-Z0-9_]*)",
+            re.IGNORECASE | re.MULTILINE,
+        ),
         "_dependency_capture": re.compile(
-            r"^[ \t]*(?:USE(?:\s+|\s*(?:,[^:]*)?::\s*)([a-zA-Z0-9_]+)|INCLUDE[ \t\n]*['\"]([^'\"]+)['\"]|SUBMODULE\s*\(\s*([^):]+)[^)]*\))",
+            r"^[ \t]*(?:USE(?:\s+|\s*(?:,[^:]*)?::\s*)([a-zA-Z0-9_]+)|INCLUDE[ \t\n]*['\"]([^'\"]+)['\"]|SUBMODULE\s*\((?=[^)]*\))\s*([^):]+)[^)]*\)|#[ \t]*(?-i:include)[ \t]*(?:\"([^\"\n]+)\"|<([^<>\n]+)>))",
             re.IGNORECASE | re.MULTILINE,
         ),
         # 25. ownership (Authorship Metadata)
         # Identifying the developer, maintainer, or copyright holder natively.
         # #2882 contract: C1 the keyed line tolerates indentation; `Developer:` joins the family; C2 `Copyright` never counted here
         "ownership": re.compile(
-            r"^[ \t]*(?:!+|[cCdD*](?=[ \t]))[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:!+|[cCdD*](?=[ \t]))[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -402,11 +491,20 @@ DEFINITION: dict[str, Any] = {
             re.M | re.I,
         ),
         # 35. pointers (Pointer Arithmetic / Memory Addressing)
-        # Explicit memory mapping. Includes native Fortran `POINTER` logic, assignments `=>`, and C-FFI pointer bridges (`C_PTR`).
-        "pointers": re.compile(r"(?i)\bpointer\b|[ \t]*=>[ \t]*"),
+        # Explicit memory mapping: the `POINTER` attribute, the pointer assignment `p => t`, and the C-FFI address
+        # types and calls (`type(c_ptr)`, `c_loc`, `c_f_pointer`).
+        # #11125: a bare `=>` is also a `use` rename, `associate`, `select type` and a type-bound binding, so the
+        # assignment counts only where it starts a statement (not on a line a trailing `&` continues).
+        "pointers": re.compile(
+            r"\bpointer\b|\btype[ \t]*\([ \t]*c_(?:fun)?ptr[ \t]*\)|\bc_(?:fun)?loc[ \t]*\(|\bc_f_(?:proc)?pointer[ \t]*\("
+            r"|(?<!&\n)(?<!&\r\n)(?:^|;)[ \t]*(?:\d+[ \t]+)?(?:if[ \t]*\((?:[^()\n]|\([^()\n]*\))*\)[ \t]*)?"
+            r"[a-z_]\w*(?:[ \t]*%[ \t]*[a-z_]\w*|\((?:[^()\n]|\([^()\n]*\))*\))*[ \t]*=>",
+            re.M | re.I,
+        ),
         # 36. memory_alloc (Manual Memory Management)
         # Dynamic memory allocation managed explicitly by the developer on the heap.
-        "memory_alloc": re.compile(r"\b(ALLOCATE|DEALLOCATE|MOVE_ALLOC|MALLOC|FREE)\b", re.I),
+        # #10892: DEALLOCATE / FREE are releases, counted by `cleanup`.
+        "memory_alloc": re.compile(r"\b(ALLOCATE|MOVE_ALLOC|MALLOC)\b", re.I),
         # 37. inline_asm (The Bare Metal)
         # Fortran delegates assembly to standard C linkage. Inline ASM is explicitly not supported natively in Fortran code.
         "inline_asm": None,
@@ -423,19 +521,19 @@ DEFINITION: dict[str, Any] = {
         # # 40. explicit_casts (Explicit Type Casting)
         # Forceful type coercion bypassing the safety engine. Strictly defining known Fortran intrinsic type conversion functions.
         "explicit_casts": re.compile(r"(?i)\b(?:int|real|cmplx|dble|achar|char|iachar|ichar)[ \t]*\([^)]*\)"),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort)
         # Hard execution destruction and unrecoverable exceptions.
-        "panics_and_aborts": re.compile(r"(?i)\b(?:stop|error[ \t]+stop|return)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        "panics_and_aborts": re.compile(r"(?i)\b(?:stop|error[ \t]+stop|call[ \t]+(?:exit|abort))\b"),
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         # Forcing threads to sleep.
         "thread_sleeps": re.compile(r"(?i)\bcall[ \t]+(?:sleep|usleep)\b"),
         # 43. bitwise_ops (Bitwise Operations)
         # Low-level byte manipulation utilizing Fortran's explicit intrinsic bitwise functions.
-        "bitwise_ops": re.compile(r"(?i)\b(?:iand|ior|ieor|not|ishft|ishftc|btest|ibset|ibclr|ibits)\b"),
+        "bitwise_ops": re.compile(r"(?i)\b(?:iand|ior|ieor|not(?=[ \t]*\()|ishft|ishftc|btest|ibset|ibclr|ibits)\b"),
         # 44. sync_locks (Resource Management & Stability)
         # Explicit coordination to prevent race conditions .
         "sync_locks": re.compile(r"(?i)\b(?:lock|unlock|critical|sync[ \t]+all|sync[ \t]+images|sync[ \t]+memory)\b"),
-        # 45. immutability_locks (Immutability Constraints)
+        # 45. immutability_locks (Immutability (const/readonly/final))
         # Explicit locking of data to prevent mutation .
         # BUG FIX: the shared trailing `\b` broke the intent(...) alternative,
         # which ends in a literal `)` (non-word) -- same defect class as the
@@ -444,8 +542,8 @@ DEFINITION: dict[str, Any] = {
         "immutability_locks": re.compile(r"(?i)\bparameter\b|\bintent[ \t]*\([ \t]*in[ \t]*\)"),
         # 46. cleanup (Resource Cleanup / Teardown)
         # Explicit destruction of state or closing of streams .
-        "cleanup": re.compile(r"(?i)\b(?:close|deallocate|nullify)\b"),
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        "cleanup": re.compile(r"(?i)\b(?:close|deallocate|nullify)\b|\bfree\b(?=[ \t]*\()"),
+        # 47. encapsulation (Private Scope: private/static/_name)
         # Logic hidden from view via visibility modifiers .
         "encapsulation": re.compile(r"(?i)\bprivate\b"),
         # 48. listeners (Event Listeners / Observers)

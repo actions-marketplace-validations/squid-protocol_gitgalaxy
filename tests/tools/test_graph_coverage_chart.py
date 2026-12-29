@@ -20,7 +20,9 @@ def _ledger(tmp_path, entries):
         )
     out = {}
     for lang, groups in gl.shape_groups(results, entries[0][1]).items():
-        for g, (_l, st, cause, count, status, credit) in zip(groups, [e for e in entries if e[0] == lang]):
+        for g, (_l, st, cause, count, status, credit) in zip(
+            groups, [e for e in entries if e[0] == lang], strict=False
+        ):  # reason: length may differ
             out[g.shape_key] = {
                 "language": lang,
                 "symbol_type": st,
@@ -96,6 +98,43 @@ def test_resolution_cells_name_their_reference(tmp_path):
     assert list(cells) == ["typescript"]  # python has no baseline in tmp_path: not measured
     ts = cells["typescript"]
     assert (ts.reference, ts.n, ts.precision, ts.recall) == ("tsc 6.0.2", 2661, 99.9, 57.1)
+    assert ts.note_mark == ""
+
+
+def test_resolution_cells_use_adjusted_recall_and_footnote_for_pyan(tmp_path):
+    (tmp_path / "call_graph_resolution_baseline.json").write_text(
+        json.dumps(
+            {
+                "confident_precision_pct": 99.9,
+                "confident_judged": 1981,
+                "recall_pct": 55.6,
+                "recall_all_kinds_pct": 82.5,
+                "recall_adjusted_pct": 87.3,
+                "pyan_edges": 3562,
+                "pyan_denominator": {
+                    "linked_call": 1979,
+                    "linked_decorator": 580,
+                    "linked_reference": 379,
+                    "artifact_init_self": 185,
+                    "artifact_line_mismatch": 10,
+                },
+            }
+        )
+    )
+    cells = gcc.resolution_cells(tmp_path)
+    py = cells["python"]
+    assert (py.precision, py.recall, py.raw_recall, py.n) == (99.9, 87.3, 55.6, 3367)
+    assert py.note_mark == "†"
+    assert "195 deterministic pyan3" in py.note_text
+    assert "unadjusted all-kinds: 82.5%; calls-only: 55.6%" in py.note_text
+    data = {"imports": {}, "calls": {}, "resolution": cells}
+    svg = gcc.render_svg(data, ["python"])
+    assert "87.3%†" in svg
+    assert "n=3,367 edges" in svg
+    assert "† python vs pyan3:" in svg
+    md = gcc.render_markdown(data, ["python"])
+    assert "99.9% / 87.3%† (n=3,367 edges; vs pyan3 2.9.0)" in md
+    assert "† python vs pyan3:" in md
 
 
 def _data(tmp_path):
@@ -138,3 +177,42 @@ def test_the_denominator_is_the_engine_registry_minus_data_formats():
 
 def test_the_committed_chart_renders_from_the_committed_data():
     gcc.render_svg(gcc.load(), gcc.all_languages())  # every committed baseline and ledger parses
+
+
+def test_hub_cells_read_the_baseline_hub_keys(tmp_path):
+    base = tmp_path / "imports.json"
+    base.write_text(
+        json.dumps(
+            {
+                "c": {"hub_overlap_at_10": 1.0, "hub_spearman": 0.5, "hub_repos": 2},
+                "go": {"hub_overlap_at_10": 0.9, "hub_repos": 1},  # no repo had a Spearman
+                "java": {"imports": 3},  # no hub measurement
+            }
+        )
+    )
+    hubs = gcc.hub_cells(base)
+    assert sorted(hubs) == ["c", "go"]
+    assert (hubs["c"].overlap, hubs["c"].spearman, hubs["c"].small) == (1.0, 0.5, False)
+    assert (hubs["go"].spearman, hubs["go"].small) == (None, True)
+
+
+def test_the_hub_column_and_panel_render(tmp_path):
+    data = _data(tmp_path)
+    hubs = {"go": gcc.HubCell(0.9, None, 1), "c": gcc.HubCell(1.0, 0.5, 2)}
+    languages = ["c", "go", "java"]
+    md = gcc.render_markdown(data, languages, hubs)
+    assert "Hub overlap@10 / Spearman (repos) |" in md
+    assert "| c | not measured | not measured | not measured | 100% / 0.50 (repos=2) |" in md  # hub-only: measured
+    assert md.count("90% / - (repos=1, small n)") == 1
+    assert "| java | 100.0% / 100.0%" in md and md.count("| not measured |") >= 1
+    svg = gcc.render_svg(data, languages, hubs=hubs)
+    assert "Hub agreement" in svg and "hubs 2 of 3 languages" in svg and ">overlap@10<" in svg
+    assert "Hub agreement" not in gcc.render_svg(data, languages)  # without hubs the chart is as before
+
+
+def test_no_committed_validated_number_exceeds_100():
+    """#9616: a stale ledger count once pushed tcl to 121% and solidity to 106%."""
+    for panel, cells in (("imports", gcc.import_cells()), ("calls", gcc.call_cells())):
+        for lang, c in cells.items():
+            for name, v in (("precision", c.precision), ("recall", c.recall)):
+                assert v is None or 0 <= v <= 100, f"{panel} {lang} validated {name} {v}"

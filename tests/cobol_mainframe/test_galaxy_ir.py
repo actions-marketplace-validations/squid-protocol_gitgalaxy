@@ -9,6 +9,7 @@ engine actually writes rather than a hand-built imitation of it.
 import os
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,8 +21,10 @@ from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import (
     EngineFile,
     GalaxyIR,
     load_galaxy_ir,
-    scan_to_db,
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from scan_server import scan_to_db  # noqa: E402 -- galaxy_ir.scan_to_db, the engine imported once a process
 
 PAYROLL = """\
        IDENTIFICATION DIVISION.
@@ -1893,6 +1896,62 @@ def test_a_pre_3452_db_loads_with_no_data_moves(lineage_scanned, tmp_path):
     assert ir.data_flows() == [] and [h["item"] for h in ir.field_lineage("cbl/LCALLER.cbl", "WS-NAME")] == ["WS-NAME"]
 
 
+# #4204 (IBM DBB EPSCMORT): the qualified source lives in a NESTED copybook (QCOM copies QOUT),
+# and QCOM is COPYed under two records, so the same copybook items are laid out twice.
+QUALIFIED_NESTED = """\
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. QNEST.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-MSG             PIC X(40).
+       01 W-COMM-AREA.
+          COPY QCOM.
+       LINKAGE SECTION.
+       01 DFHCOMMAREA.
+       COPY QCOM.
+       PROCEDURE DIVISION USING DFHCOMMAREA.
+           MOVE Q-ERRMSG OF W-COMM-AREA TO WS-MSG.
+           MOVE Q-ERRMSG OF DFHCOMMAREA TO WS-MSG.
+           MOVE Q-IND OF W-COMM-AREA TO WS-MSG.
+           GOBACK.
+"""
+
+
+@pytest.fixture(scope="module")
+def qualified_nested_scanned(tmp_path_factory):
+    base = tmp_path_factory.mktemp("galaxy_ir_qualified_nested")
+    repo = base / "qnest"
+    files = {
+        "cbl/QNEST.cbl": QUALIFIED_NESTED,
+        "cpy/QCOM.cpy": "          10  Q-IND               PIC X.\n\n          COPY QOUT.\n",
+        "cpy/QOUT.cpy": "          10 Q-ERRMSG           PIC X(80).\n          10 Q-RC               PIC 9(4).\n",
+    }
+    for rel, text in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return scan_to_db(repo, base / "scan")
+
+
+def test_a_qualified_source_in_a_nested_copybook_copied_twice_resolves_and_truncates(qualified_nested_scanned):
+    flows = load_galaxy_ir(qualified_nested_scanned).data_flows()
+    got = {
+        (f["line"], f["source"]): (
+            f["status"],
+            f["source_span"] and (f["source_span"]["record"], f["source_span"]["offset"], f["source_span"]["bytes"]),
+            f["truncates"],
+        )
+        for f in flows
+        if f["file"] == "cbl/QNEST.cbl"
+    }
+    assert got == {
+        # The qualifier picks the placement: each record the copybook is COPYed under.
+        (12, "Q-ERRMSG OF W-COMM-AREA"): ("resolved", ("W-COMM-AREA", 1, 80), True),
+        (13, "Q-ERRMSG OF DFHCOMMAREA"): ("resolved", ("DFHCOMMAREA", 1, 80), True),
+        (14, "Q-IND OF W-COMM-AREA"): ("resolved", ("W-COMM-AREA", 0, 1), False),
+    }
+
+
 # ---- #3490: symbolic maps generated from BMS source ---------------------------
 SYM_BMS = (
     "\n".join(
@@ -2083,6 +2142,44 @@ def test_dynamic_targets_from_tables_values_and_moves(menu_scanned):
     assert {(13, "PGMAAA", "table"), (13, "PGMBBB", "table"), (17, "SIGNON", "moves")} <= edges
     calls = ir.completeness()["channels"]["program calls"]
     assert calls["gaps"]["dynamic target"] == 0 and calls["resolved"] >= 2
+
+
+# ---- #4736: a CALL through an item MOVEd from an element of a VALUE table (DBB epscsmrt) -----------------------
+TABLE_CALL_PGM = """\
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. TBLCALL.
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01  WS-CALLED          PIC X(8).
+       01  STATIC-PROGRAMS.
+           03 STATIC-TABLE.
+              05 FILLER       PIC X(8) VALUE 'PGMAAA'.
+              05 FILLER       PIC X(8) VALUE 'NOT VLD'.
+              05 FILLER       PIC X(8) VALUE ' '.
+           03 PROGRAM-TABLE REDEFINES STATIC-TABLE OCCURS 3 TIMES.
+              05 PROGRAM-NAME PIC X(8).
+       PROCEDURE DIVISION.
+           MOVE PROGRAM-NAME(1) TO WS-CALLED.
+           CALL WS-CALLED.
+           GOBACK.
+"""
+
+
+def test_a_call_through_an_item_moved_from_a_value_table_names_the_tables_programs(tmp_path_factory):
+    base = tmp_path_factory.mktemp("galaxy_ir_tblcall")
+    repo = base / "tbl"
+    for rel, text in {"cbl/TBLCALL.cbl": TABLE_CALL_PGM, "cbl/PGMAAA.cbl": STUB.format("PGMAAA")}.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    ir = load_galaxy_ir(scan_to_db(repo, base / "scan"))
+    (site,) = [d for d in ir.dynamic_call_targets() if d["verb"] == "CALL"]
+    # the table's non-blank entries; the one that is no program here stays a candidate without a file
+    assert [(c["program"], c["via"], bool(c["resolves_to"])) for c in site["candidates"]] == [
+        ("NOT VLD", "table", False),
+        ("PGMAAA", "table", True),
+    ]
+    assert site["other_sources"] == []
 
 
 # ---- #3494: remote programs and function shipping ------------------------------
@@ -2312,3 +2409,43 @@ def test_completeness_scores_pli_and_hlasm_programs(tmp_path):
     assert (batch["total"], batch["resolved"]) == (2, 1)  # BATCH1 run by STEP1; BATCH2 by nothing
     unreached = next(m for m in report["missing_inputs"] if m["input"].startswith("CSD extract"))
     assert unreached["examples"] == ["asm/ASMPGM.asm", "pli/ONLINE1.pli"]
+
+
+# ==============================================================================
+# #4503: DEFINE PROGRAM ... TRANSID is the remote-DPL mirror, not a transaction route
+# ==============================================================================
+CC00_CSD = """\
+ DEFINE PROGRAM(COCRDLIC) GROUP(CARDDEMO)
+        LANGUAGE(COBOL) DYNAMIC(NO) TRANSID(CC00)
+ DEFINE PROGRAM(COSGN00C) GROUP(CARDDEMO)
+        LANGUAGE(COBOL) DYNAMIC(NO) TRANSID(CC00)
+ DEFINE TRANSACTION(CC00) GROUP(CARDDEMO)
+        PROGRAM(COSGN00C) STATUS(ENABLED)
+"""
+
+
+def _cobol_stub(pid):
+    return f"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. {pid}.\n       PROCEDURE DIVISION.\n           STOP RUN.\n"
+
+
+def test_program_transid_attribute_is_not_a_route_cc00_resolves_to_cosgn00c(tmp_path):
+    """CardDemo's CC00: COCRDLIC and COSGN00C both carry TRANSID(CC00) as a program
+    attribute; only the DEFINE TRANSACTION routes it, so CC00 -> COSGN00C alone."""
+    repo = tmp_path / "carddemo"
+    for rel, text in {
+        "src/COCRDLIC.cbl": _cobol_stub("COCRDLIC"),
+        "src/COSGN00C.cbl": _cobol_stub("COSGN00C"),
+        "csd/CARDDEMO.csd": CC00_CSD,
+    }.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    ir = load_galaxy_ir(scan_to_db(repo, tmp_path / "scan"))
+    assert [(t["transid"], t["program"], t["resolves_to"]) for t in ir.transaction_map()] == [
+        ("CC00", "COSGN00C", "src/COSGN00C.cbl")
+    ]
+    assert ir._transaction_program("CC00") == "src/COSGN00C.cbl"
+    # The attribute stays readable as program metadata on the csd_resources record.
+    progs = {r["name"]: r for r in ir.csd_resources("PROGRAM")}
+    assert set(progs) == {"COCRDLIC", "COSGN00C"}
+    assert all(r.get("transid") == "CC00" for r in progs.values())

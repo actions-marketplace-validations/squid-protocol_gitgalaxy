@@ -1,3 +1,6 @@
+---
+description: "Phase 3 of the contract roadmap (`docs/contract_roadmap.md`, epic #2812): the sheet row"
+---
 # The `encapsulation` rule contract (#2766)
 
 Phase 3 of the contract roadmap (`docs/contract_roadmap.md`, epic #2812): the sheet row
@@ -51,7 +54,8 @@ tables' concern (#2716), not the counting rule's.
 **C3 — a marker of the PUBLIC side never counts.** rust's bare `pub` is `api`'s token;
 counting it here double-counted exposure as hiding (backward polarity — the #2766
 headline defect). rust's genuine non-public markers are the restricted-pub forms:
-`pub(crate)`, `pub(super)`, `pub(self)`.
+`pub(crate)`, `pub(super)`, `pub(self)`. R6's `public = list(` and `active = list(` are
+public members too: only `private = list(` counts (#12132).
 
 **C4 — scope is not visibility.** perl `my`/`state`/`local`, lua `local`, shell
 `local`/`typeset`/`declare` scope a *variable's lifetime and lookup*, not a name's
@@ -61,11 +65,13 @@ that proves the line: a lowercase first letter IS a per-name visibility marker i
 grammar (unexported from the package) — it counts, but only at package scope; a
 function-local has no visibility to mark (the old indented arm was the 4521-hit bug).
 
-**C5 — no marker morphology means None, not invention.** zig (hiding is the unmarked
-default; no private keyword), agc_assembly (no visibility construct), m4
+**C5 — no marker morphology means None, not invention.** zig and nim (hiding is the unmarked
+default; no private keyword), hcl (`sensitive` controls display, not a name; #12095), agc_assembly (no visibility construct), m4
 (`m4_pattern_forbid` is error generation), css/html (DOM/style isolation is not name
 visibility), dockerfile (`FROM ... AS` is a stage alias), tcl (`namespace eval` is a
 structural boundary) — all `None`, the established contract-level-absence pattern.
+For zig and nim the score layer reads the unmarked functions instead (`hidden_by_default`, #12095): the
+absence of a mark is not a hit here, but it does hide the function.
 cobol's `LOCAL-STORAGE SECTION` (per-invocation memory, recursion support) left the rule
 for the same reason; OO COBOL's `PRIVATE` stays. makefile's `.SILENT:` (command-echo
 suppression) left; `unexport` and the target-specific `private` modifier stay (#2872
@@ -125,6 +131,15 @@ against the probe before editing.
 | yacc | — | agrees (`static`) |
 | yaml | None | agrees |
 | zig | 15430 → None | counting non-pub declarations (incl. locals) measured volume; hiding is the unmarked default (C5) |
+
+## The derived ratio and the function-brain cap (#3078, #11124)
+
+`encapsulation_ratio` is computed from `globals` and `core_var_decl`, not from this signal. Where the language
+has no `globals` rule it is NULL, not 1.0 (`docs/globals_rule_contract.md`).
+
+The `33.33` cap on `def_encapsulation` (`CAP_VALUES` in `analysis_lens.py`) stays. It is part of the trained
+function brain's feature contract: changing it without a retrain would score files with inputs the brain never
+saw. Revisit it at the next retrain (#11125, tier 3).
 
 ## Bless scope
 

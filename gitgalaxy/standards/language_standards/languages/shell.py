@@ -8,10 +8,275 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_UNSUPPORTED, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT, commented_keyword_statement
+
+# #5640: a prefix word that runs the command after it (`time foo`, `exec foo`, `nohup foo`), with up to
+# four option words (`time -p foo`). Consumed, so the capture is the command it runs; a bare `exec >log`
+# or `time` alone does not match it and stays an ignored word.
+# `FOO=1 BAR=2 cmd` and `>out 2>&1 cmd` put words before the command that are no command (a value holding `(`
+# or a backtick is a substitution, not a word of its own). `trap handler SIG` runs the handler by name (`trap EXIT` resets the trap).
+# `*+`: no word given back can be the command (`=` or a redirect sign is never one), so possessive is exact and
+# linear (#3641).
+_PREFIX = r"(?:(?:[A-Za-z_][A-Za-z0-9_]*\+?=[^\s;&|()`]*|[0-9]*[<>]{1,2}&?[^\s;&|()`]*)[ \t]+)*+"
+_WRAPPER = (
+    _PREFIX + r"(?:(?:time|exec|nohup|nice|sudo)[ \t]+(?:-[^\s]*[ \t]+){0,4}|trap[ \t]+(?=[^\s]+[ \t]+[A-Z0-9]))?"
+)
+
+# #9338: command position -- the start of a line or what follows `; & | ( { ` then do else`, optionally behind an
+# assignment/redirect prefix and a command-running wrapper. A bare word in an argument, a prose line or a variable
+# name is not a command; only the command a family names counts (`date` in `echo date` and `read x` are not clocks).
+_CMDPOS = (
+    r"(?:(?<!\\\n)^|[;&|({`)]|\b(?:then|do|else)\b)[ \t]*"  # a `^` after a `\` continuation is an argument line
+    + _PREFIX
+    + r"(?:(?:sudo|command|builtin|nohup|env|nice|exec|xargs)[ \t]+(?:-[^\s]*[ \t]+){0,4})?"
+    + r"(?:/?[\w.-]{1,40}/){0,6}"  # `/bin/date`
+)
+# The same without `(` and the backtick: an `echo` opening a `$(...)` or backtick capture is data flow, not console output.
+_CMDPOS_NO_CAPTURE = _CMDPOS.replace("{`)]", "{)]").replace("|({)]", "|{)]")
+# #10715: command position of `source` / `.`, shared by the `import` count and the edge capture. A boundary (#2875 C5:
+# line start, `; | & ( ` `, a keyword; a `{` standing as its own word opens a group) or a case arm's `pattern)`, then
+# up to four words that still run the builtin in this shell (`builtin`, `command -p`, `time -p`, `!`, `eval`, `VAR=x`).
+# `command -v source` only looks it up. A `\` before the word skips an alias. A case arm is read only at a line start,
+# after `;;` or `case x in`, and with a space after the `)`: a sed `\(..\) . x` or a prose `(2). Then` is none. Linear.
+_CASE_PATTERN = r"(?:[^\s()'\"`;&|#=$\\]|\"[^\"\n]{0,80}+\"|'[^'\n]{0,80}+'){1,80}+"
+_SOURCE_CMD = (
+    r"(?:(?:^|;;|;&|\bcase[ \t]++[^\s;]{1,80}+[ \t]++in[ \t])[ \t]*+"
+    + _CASE_PATTERN
+    + r"(?:[ \t]*+\|[ \t]*+"
+    + _CASE_PATTERN
+    + r"){0,8}+\)(?=[ \t])"
+    r"|^|[;|&(`]|(?<![^\s;&|()])\{(?=[ \t])|\b(?:then|else|do|if|elif|until|while)[ \t])[ \t]*+"
+    r"(?:(?:(?:builtin|command(?:[ \t]++-p)?|time(?:[ \t]++-p)?|eval)(?:[ \t]++--)?|!"
+    r"|[A-Za-z_]\w{0,63}+\+?=(?:[^\s;&|()`'\"]|\"[^\"\n]{0,200}\"|'[^'\n]{0,200}'){0,200}+)[ \t]++){0,4}+"
+    r"\\?(?:source[ \t]+|\.[ \t]+)"
+)
+
+# A word that ends at a command's name: not `echo-foo`, `date=1`, `time.sleep` or `exit_code`.
+_ENDW = r"(?![\w=.-])"
+# An `echo` is console output unless piped on (`| tr`) or written to a real file (`> f`; `>&2`, `2>f`, /dev/std* stay console).
+_NOT_DATA_FLOW = r"(?![^\n;&|]*\|(?!\|))" + r"(?![^\n;&|]*(?<![2&])>>?[ \t]*(?!&|/dev/(?:null|std|fd|tty)|\s)\S)"
+
+_HEREDOC_OPEN = re.compile(r"<<-?[ \t]*(?P<q>['\"]?)(?P<tag>[A-Za-z_][A-Za-z0-9_]{0,63})(?P=q)[^\n]*\n")
+
+
+def _sh_cmd_subst_end(text: str, i: int) -> int:
+    """Index of the `)` closing a `$(...)` command substitution whose body starts at `i`."""
+    n, depth = len(text), 0
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            i += 2
+            continue
+        if ch == "'":
+            end = text.find("'", i + 1)
+            i = n if end == -1 else end + 1
+            continue
+        if ch == '"':
+            i += 1
+            while i < n:
+                c = text[i]
+                if c == "\\":
+                    i += 2
+                    continue
+                if c == '"':
+                    i += 1
+                    break
+                if c == "$" and i + 1 < n and text[i + 1] == "(":
+                    i = _sh_cmd_subst_end(text, i + 2) + 1
+                    continue
+                i += 1
+            continue
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            if depth == 0:
+                return i
+            depth -= 1
+        i += 1
+    return n
+
+
+# #11127: the opener of a heredoc, with its delimiter; a quote or `\\` before the tag makes the body literal text
+_SH_HEREDOC_WORD = re.compile(r"<<-?[ \t]{0,20}(?P<q>['\"\\]?)(?P<tag>[A-Za-z_]\w{0,63})['\"]?")
+
+
+def _sh_backtick_end(text: str, i: int) -> int:
+    """Index of the unescaped backtick closing the substitution whose body starts at `i`, or -1."""
+    n = len(text)
+    while i < n:
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == "`":
+            return i
+        i += 1
+    return -1
+
+
+def _sh_exposed(holes: list[str]) -> str:
+    """The substitution bodies as `$( ... )` commands of their own (the space keeps `$((` arithmetic apart)."""
+    return "; ".join(f"$( {_sh_expose_subshells(h)} )" for h in holes)
+
+
+def _sh_text_holes(text: str) -> list[str]:
+    """The `$(...)` and backtick substitution bodies in text the shell expands: an unquoted here-document body."""
+    holes: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i] == "\\":
+            i += 2
+        elif text.startswith("$((", i):
+            i += 3  # arithmetic is no command substitution
+        elif text.startswith("$(", i):
+            end = _sh_cmd_subst_end(text, i + 2)
+            holes.append(text[i + 2 : end])
+            i = end + 1
+        elif text[i] == "`" and (end := _sh_backtick_end(text, i + 1)) != -1:
+            holes.append(text[i + 1 : end])
+            i = end + 1
+        else:
+            i += 1
+    return holes
+
+
+def _sh_heredoc_body(text: str, i: int, tag: str) -> tuple[int, int] | None:
+    """(end of the body, end of the terminator line) of the here-document starting at `i`, or None."""
+    term = re.compile(rf"^[ \t]*{re.escape(tag)}[ \t\r]*$", re.M).search(text, i)
+    return None if term is None else (term.start(), term.end())
+
+
+def _sh_expose_subshells(text: str) -> str:
+    """`_calls_out_pre_shield`: expose the command substitutions the literal shield would blank -- `$(...)`
+    and backticks, bare or inside double-quoted strings (`target="$(readlink "$1")"`), and in the body of an
+    unquoted here-document (#10709). Single-pass linear scan."""
+    if "$(" not in text and "`" not in text:
+        return text
+    out: list[str] = []
+    n, i = len(text), 0
+    pending: list[tuple[int, str, bool]] = []  # (index of the opener in `out`, delimiter, body is literal)
+    while i < n:
+        ch = text[i]
+        if ch == "\\":
+            out.append(text[i : i + 2])
+            i += 2
+            continue
+        if ch == "\n" and pending:
+            out.append(ch)
+            i += 1
+            for slot, tag, literal in pending:
+                span = _sh_heredoc_body(text, i, tag)
+                if span is None:
+                    continue
+                body = text[i : span[0]]
+                holes = [] if literal else _sh_text_holes(body)
+                if holes:
+                    # the opener and terminator go, or the shield would blank the exposed commands as body
+                    out[slot] = " "
+                    out.append("\n" * body.count("\n") + " ; " + _sh_exposed(holes) + " ")
+                else:
+                    out.append(text[i : span[1]])
+                i = span[1]
+            pending = []
+            continue
+        if ch == "#" and (i == 0 or text[i - 1] in " \t\n;|&({"):
+            # Comment only at start of line or after whitespace
+            end = text.find("\n", i + 1)
+            j = n if end == -1 else end
+            out.append(text[i:j])
+            i = j
+            continue
+        if ch == "<" and text.startswith("<<", i):
+            if text.startswith("<<<", i):
+                out.append("<<<")
+                i += 3
+                continue
+            if (m := _SH_HEREDOC_WORD.match(text, i)) is not None:
+                pending.append((len(out), m.group("tag"), bool(m.group("q"))))
+                out.append(m.group(0))
+                i = m.end()
+                continue
+        if ch == "'":
+            end = text.find("'", i + 1)
+            j = n if end == -1 else end + 1
+            out.append(text[i:j])
+            i = j
+            continue
+        if ch == "`" and (end := _sh_backtick_end(text, i + 1)) != -1:
+            out.append(_sh_exposed([text[i + 1 : end]]))
+            i = end + 1
+            continue
+        if ch == '"':
+            start = i
+            j = i + 1
+            holes = []
+            while j < n:
+                c = text[j]
+                if c == "\\":
+                    j += 2
+                    continue
+                if c == '"':
+                    j += 1
+                    break
+                if c == "$" and j + 1 < n and text[j + 1] == "(":
+                    if j + 2 < n and text[j + 2] == "(":
+                        # Arithmetic $((...)) is not a command substitution
+                        j += 3
+                        continue
+                    end = _sh_cmd_subst_end(text, j + 2)
+                    holes.append(text[j + 2 : end])
+                    j = end + 1
+                    continue
+                if c == "`" and (end := _sh_backtick_end(text, j + 1)) != -1:
+                    holes.append(text[j + 1 : end])
+                    j = end + 1
+                    continue
+                j += 1
+            if holes:
+                newlines = text[start:j].count("\n")
+                out.append('""' + "\n" * newlines + " ; " + _sh_exposed(holes) + " ")
+            else:
+                out.append(text[start:j])
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+_SH_LINE_CONT = re.compile(r"\\(?:\r?\n)+[ \t]*")
+
+
+def _blank_shell_heredocs(text: str) -> str:
+    """Blank heredoc body + closing delimiter lines (`<<'EOF' ... EOF`) and join `\\` line
+    continuations so continued argument lines (`cmd arg1 \\\n    arg2`) are never scanned as
+    new shell commands."""
+    if "<<" in text:
+        out: list[str] | None = None
+        pos = 0
+        while (m := _HEREDOC_OPEN.search(text, pos)) is not None:
+            tag = m.group("tag")
+            body_start = m.end()
+            term = re.search(rf"^[ \t]*{re.escape(tag)}[ \t]*$", text[body_start:], re.M)
+            if term is None:
+                pos = body_start
+                continue
+            end = body_start + term.end()
+            if out is None:
+                out = list(text)
+            for i in range(body_start, end):
+                if out[i] != "\n":
+                    out[i] = " "
+            pos = end
+        if out is not None:
+            text = "".join(out)
+    if "\\\n" in text or "\\\r\n" in text:
+        text = _SH_LINE_CONT.sub(" ", text)
+    return text
+
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -61,15 +326,96 @@ DEFINITION: dict[str, Any] = {
     # path after the last expansion names the file, and only as a whole path tail
     # (network_risk_sensor.py); `~/...` is the user's home, never the repository.
     "import_path_may_start_with_variable": True,
+    # #10717: a heredoc body (`<<EOF`, `<<-'EOF'`, `<<"EOF"`, `<<\\EOF`) is text, never code: a `source lib.sh` line in
+    # it is no import. The OPENER only; galaxyscope._blank_with_heredocs finds the terminator line, and an opener with
+    # none blanks nothing. `<<<` (a here-string) is no opener, and a tag must be a word so `1 << 3` is not one.
+    "import_capture_heredoc": (r"(?<!<)<<(?!<)-?[ \t]*(?P<q>['\"\\]?)(?P<tag>[A-Za-z_]\w*)(?P=q)[^\n]{0,500}\n"),
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": CALLS_OUT_UNSUPPORTED,
+        # #5640: a command word is a call. The resolver keeps only the names a script defines or
+        # sources (`echo`, `grep` resolve to nothing), so the list may name external commands.
+        # Command position = a line start, after `;` `&` `|` `{` `!`, after a reserved word that
+        # takes a command (`then do else elif if while until`), or opening `$(` / a backtick. A
+        # name followed by `=` is an assignment and by `(` a definition; a case arm `name)` is not
+        # a command, so a bare `)` ends a name only inside `$(...)` / backticks. Two alternatives
+        # each look ahead at the name, so there is one capture group.
+        "calls_out": re.compile(
+            # after a line start, `;` `&` `|` `{` `!`; a reserved word is never the name there, it is the
+            # prefix of the alternative that follows it
+            # a case arm `pattern)` opens a command (tried first: `a|b)` must not read `a` as one)
+            r"(?m)(?:^[ \t]*\(?[^\s()]+\)[ \t]*(?=[A-Za-z_][A-Za-z0-9_.:-]*(?:[ \t;&|}`\r]|$))"
+            r"|(?:^|[;&|!]|(?<!\$)\{)[ \t]*(?!(?:then|do|else|elif|if|while|until)\b)"
+            + _WRAPPER
+            + r"(?=[A-Za-z_][A-Za-z0-9_.:-]*(?:[ \t;&|}`\r]|$))"
+            r"|\b(?:then|do|else|elif|if|while|until)\b[ \t]*"
+            + _WRAPPER
+            + r"(?=[A-Za-z_][A-Za-z0-9_.:-]*(?:[ \t;&|}`\r]|$))"
+            # a subshell `( cmd )` / process substitution `<(cmd)`; not `$(` (below), `((`, or an array `=(a b)`
+            # (not after `^` or `|` either: a regex group `=~ ^(a|b)` is no command, so `|` ends no name here)
+            r"|(?<![=($(^|])\([ \t]*" + _WRAPPER + r"(?=[A-Za-z_][A-Za-z0-9_.:-]*(?:[ \t;&)}`\r]|$))"
+            # the next stage of a pipeline or list inside `$( ... )`, which ends at a `)`
+            r"|(?<=[ \t&|])[;&|][ \t]+" + _WRAPPER + r"(?=[A-Za-z_][A-Za-z0-9_.:-]*[ \t]*\))"
+            r"|(?:\$\((?!\()|`)[ \t]*" + _WRAPPER + r"(?=[A-Za-z_][A-Za-z0-9_.:-]*(?:[ \t;&|)}`\r]|$)))"
+            r"([A-Za-z_][A-Za-z0-9_.:-]*)"
+        ),
+        "_calls_out_pre_shield": _sh_expose_subshells,
+        "_calls_out_rewrite": _blank_shell_heredocs,
+        "_calls_out_ignore": frozenset(
+            {
+                # reserved words
+                "if",
+                "then",
+                "else",
+                "elif",
+                "fi",
+                "for",
+                "while",
+                "until",
+                "do",
+                "done",
+                "case",
+                "esac",
+                "in",
+                "select",
+                "function",
+                "time",
+                "coproc",
+                # builtins no script need redefine: they resolve to nothing, so keep the list short
+                "echo",
+                "printf",
+                "cd",
+                "read",
+                "test",
+                "eval",
+                "exec",
+                "exit",
+                "return",
+                "shift",
+                "set",
+                "unset",
+                "export",
+                "local",
+                "readonly",
+                "declare",
+                "typeset",
+                "source",
+                "true",
+                "false",
+                "trap",
+                "wait",
+                "break",
+                "continue",
+                "pushd",
+                "popd",
+            }
+        ),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch (Control Flow / Branching)
         # Decisions and logic jumps. Includes test constructs [[ ]] and [ ].
         # CRITICAL: Excluded bare '((' and '))' to prevent ReDoS on massive subshell nesting.
-        "branch": re.compile(r"\b(if|else|elif|case|for|while|until|select)\b|&&|\|\|"),
-        # 2. args (Parameters / Coupling)
+        "branch": re.compile(r"\b(if|else|elif|case|for|while|until|select)\b"),
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments)
         # Positional parameters and expansion markers.
         # BUG FIX (epic #813/#835): the braced form only matched a bare
         # `${1}`/`${10}` -- it had no allowance for the extremely common
@@ -94,7 +440,7 @@ DEFINITION: dict[str, Any] = {
         # the highest $N seen instead of trusting the first hit.
         "args": re.compile(r'(\$(?:[1-9]|\{#?[1-9][0-9]*(?:[:#%^,/~-](?:[^{}]|\{[^{}]*\})*)?\}|@|\*|#)|"\$@"|"\$\*")'),
         "_args_findall_max_groups": {1},
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Structural boundaries and straight-line execution verbs.
         # BOUNDARY FIX: `.` (the dot-source operator) is a non-word char, so it
         # can never satisfy a shared leading `\b` -- the same trap documented on
@@ -133,7 +479,7 @@ DEFINITION: dict[str, Any] = {
         # Shell is strictly procedural.
         "class_start": None,
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming / Validation)
+        # 6. safety (Defensive Checks: assert/try/guards)
         # Shell hardening: strict modes, traps, and robust quoting.
         # QUADRATIC BLOWUP + NESTING FIX: the trap clause's `[^\n]*` and both
         # `${...}` clauses' flat `[^}]+`/`[^}]*` were unbounded and unanchored --
@@ -144,11 +490,10 @@ DEFINITION: dict[str, Any] = {
         # captured in full instead of truncating at the inner `}`.
         # C4: quoted expansion is ordinary shell. The ${VAR:-default} fallback form stays (C1).
         "safety": re.compile(
-            r"\b(set\s+-(?:[a-zA-Z]*e[a-zA-Z]*|u|o\s+pipefail)|trap\s+[^\n]{0,300}(?:ERR|EXIT|INT|TERM))\b|\bcommand\s+-v\b|\$\{[a-zA-Z0-9_]+:[-=?](?:[^{}]|\{[^{}]*\})*\}"
+            # `(?=[a-zA-Z]*e)[a-zA-Z]*+`: the flag word holds an `e`, read once, not split at every `e` (#3641)
+            r"\b(set\s+-(?:(?=[a-zA-Z]*e)[a-zA-Z]*+|u|o\s+(?:pipefail|errexit|nounset))|trap\s+[^\n]{0,300}(?:ERR|EXIT|INT|TERM))\b|\bcommand\s+-v\b|\$\{[a-zA-Z0-9_]+:[-=?](?:[^{}]|\{[^{}]*\})*\}"
         ),
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
-        # Unquoted variables, dynamic evaluation, and blind network-to-shell piping.
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
+        # 7. safety_bypasses (Unsafe Constructs: unquoted variables, eval, network-to-shell piping)
         # Unquoted variables, dynamic evaluation, and blind network-to-shell piping.
         "safety_bypasses": re.compile(
             r'\b(eval)\b(?!\s*\()|(?<!")\$(?![\(?])\w+(?!")|\|\|\s*true\b|>\s*/dev/null(?:\s*2>&1)?|\bcurl\s+[^|\n]{1,200}\|[ \t]*(?:bash|sh|zsh)\b'
@@ -162,8 +507,17 @@ DEFINITION: dict[str, Any] = {
         ),
         # 9. io (I/O & Network Boundaries)
         # Redirections, pipes, and network clients.
-        "io": re.compile(r">|>>|<|\|(?:&)?|\b(curl|wget|nc|ssh|scp|ftp|rsync|cat|tail|grep|find|xargs|jq)\b"),
-        # 10. api (Public Surface Area)
+        # #9338: a redirect to or from a real file (not `>&2`, `2>f`, /dev/std*, a heredoc `<<`, a here-string, `<(` / `>(`) and a
+        # command whose job is moving file or network data, at command position. A pipe and a `>` / `<` comparison move no data.
+        "io": re.compile(
+            r"(?<![<>&2])(?:>>?|<)(?![<>&(=])[ \t]*(?!/dev/(?:null|std|fd|tty)|\s)[^\s;&|)<>]"
+            + r"|"
+            + _CMDPOS
+            + r"(?:cat|cp|mv|mkdir|touch|ln|tee|dd|curl|wget|scp|rsync|nc|ncat|read|mapfile|readarray|mktemp)"
+            + _ENDW,
+            re.M,
+        ),
+        # 10. api (Public / Exported Surface)
         # Exported variables and identifiers modifying the global environment.
         # BUG FIX #2730 (api contract): the way a shell script makes a
         # FUNCTION visible to its children is `export -f name`; the old
@@ -204,23 +558,65 @@ DEFINITION: dict[str, Any] = {
             # #2765 contract: shell has no declaration syntax, so `x=v` is the write;
             # `declare x=v` / `local x=v` / `readonly x=v` declare (count contract
             # corollary 1) and `let x=v` evaluates arithmetic into an existing variable.
-            r"^[ \t]*[a-zA-Z_]\w*(?:\[[^\]]+\])?\+?=(?![=~])|\blet\s+[a-zA-Z_]\w*\+?=|\(\([^)]{0,200}(?:\+\+|--|[-+*/%]=)[^)]{0,200}\)\)",
+            # #11125: an assignment counts wherever a statement starts, not only at the start of a line.
+            r"(?:"
+            r"^(?<!\\\n)"  # a line start that does not continue the command above
+            r"|(?<=;)|(?<=&&)|(?<=\|\|)|(?<=[&|][ \t])|(?<=\{[ \t])|(?<=\()(?<!=\()"
+            r"|(?<![\w$./-])(?:(?:if|elif|while|until)[ \t]{1,20}(?:![ \t]{1,20})?|(?:then|else|do)(?=[ \t]))"
+            # a `case` arm: `-v) x=1`, `case $1 in a|b) x=1`, `;; *) x=1`
+            r"|(?:^|;;|(?<=[ \t])in(?=[ \t]))[ \t]{0,40}\(?[^()\n;=]{0,120}\)"
+            r")"
+            r"[ \t]*[a-zA-Z_]\w*(?:\[[^\]\n]{0,200}\])?\+?=(?![=~])"
+            # `IFS= read -r x` / `CC=gcc make` set one command's environment, not a variable of this script
+            r"(?!(?:[^ \t\n;&|()<>{\"'`]|\"[^\"\n]{0,200}\"|'[^'\n]{0,200}'){0,200}[ \t]{1,20}"
+            r"(?![a-zA-Z_]\w{0,100}\+?=)[a-zA-Z_./\"$\[])"
+            # arithmetic: `(( i++ ))`, `$((x = 5))`, `for ((i = 0; ...))`
+            r"|\(\((?:[^()]|\([^()]{0,80}\)){0,200}?(?:\([^()]{0,80}?)?"  # the write may sit in a group
+            r"(?:\+\+|--|(?<![=!<>])=(?!=)|<<=|>>=)(?:[^()]|\([^()]{0,80}\)|\)(?!\))){0,200}\)\)"
+            r"|\blet[ \t]+(?:(?:\+\+|--)[a-zA-Z_]|[a-zA-Z_]\w*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=)))"
+            r"|\$\{[a-zA-Z_]\w*(?:\[[^\]\n]{0,100}\])?:?="  # `${x:=default}` assigns it
+            r"|(?<![\w-])printf[ \t]+-v(?![\w-])",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
         # Commented-out execution logic indicating dead features.
-        "dead_code": re.compile(r"#[ \t]*(?:if|for|while|function|export|echo|printf|cd|rm|sudo|ls)\b"),
+        # #7207: a statement's shape (`;`, `{}`, `(...)`, an assignment, or a quote / `$` / pipe / redirect), not just the command word.
+        "dead_code": re.compile(
+            commented_keyword_statement(
+                "if|for|while|function|export|echo|printf|cd|rm|sudo|ls",
+                marker="#",
+                extra=r"[^\n]{0,400}[\"$|<>&]|[^\n]{0,400}[ \t]-{1,2}\w|[^\n]{0,400}[ \t](?:\.{0,2}|~)/\w|[^\n]{0,400};[ \t]*(?:then|do)\b",
+            )
+        ),
         # 13. doc (Structured Documentation)
         "doc": re.compile(
             r"^[ \t]*#\s*(?:@param|@return|Usage:|Description:|Examples:|Options:)|#\s*shellcheck\s+disable",
             re.M | re.I,
         ),
         # 14. test (Testing & Assertions)
-        # Triggers indicating internal verification. Anchored to shell-specific testing framework commands.
+        # shunit2 and bats (docs/test_rule_contract.md, "Shell framework forms"). Most of these words mean the framework
+        # only in a file that shows it, so `shell_test_framework` (detector.py) drops the rest; it reads the named groups.
         "test": re.compile(
-            r"\b(assert_?eq|assertTrue|assertFalse|assert_?match|bats|shunit2)\b|^@test\s+|\brun\s+[a-zA-Z0-9_-]+",
+            # `testX() {` / `setup() {` / `function setUp {`: a test or fixture declaration
+            r"^[ \t]*(?:function[ \t]+(?P<fdecl>(?:test[\w:.-]{0,200}|setUp|tearDown|oneTimeSetUp|oneTimeTearDown|setup|teardown|setup_file|teardown_file))(?![\w:.=-])"
+            r"|(?P<decl>(?:test[\w:.-]{0,200}|setUp|tearDown|oneTimeSetUp|oneTimeTearDown|setup|teardown|setup_file|teardown_file))(?=[ \t]{0,20}\([ \t]{0,20}\)))"
+            # `. ./shunit2` / `source "${TH_SHUNIT}"`: the source command that brings the framework in
+            r"|(?:^|(?<=[;&|{]))[ \t]*(?P<source>\.|source)(?=[ \t]+[^\s;&|]{0,200}?(?:shunit|SHUNIT|shUnit))"
+            # bats / shunit2 words, only as a command
+            r"|(?:^|(?<=[;&|({)!])|(?<=\bif)|(?<=\bdo)|(?<=\bthen)|(?<=\belse)|(?<=\bwhile))[ \t]*"
+            r"(?P<cmd>fail|startSkipping|endSkipping|suite_addTest|run|load|skip|bats_\w{1,100}|(?:assert|refute)(?:_\w{1,100})?)"
+            r"(?![\w:.=/-])(?![ \t]*\()"
+            # assertion names no ordinary identifier matches, and the framework named
+            r"|\b(?P<word>assert(?:Not)?(?:Equals|Same|Contains|Null)|assertTrue|assertFalse|failNot(?:Equals|Same|Found)"
+            r"|fail(?:Same|Found)|assert_?eq|assert_?match|bats|shunit2)\b"
+            # bats' declaration
+            r"|^[ \t]*@test[ \t]",
             re.M,
         ),
+        "_scope_filters": {
+            "test": "outside_literals+shell_test_framework",
+            "test_skip": "outside_literals+shell_test_framework",
+        },
         # --- PHASE 3: ARCHITECTURE & DOMAIN SENSORS ---
         # 15. concurrency (Asynchronous Execution)
         # QUADRATIC BLOWUP + NESTING FIX: the process-substitution clauses'
@@ -259,7 +655,7 @@ DEFINITION: dict[str, Any] = {
         "comprehensions": re.compile(r"\{[0-9]+(?:\.\.|,)[0-9]+(?:\.\.[0-9]+)?\}|\{[a-zA-Z]\.\.[a-zA-Z]\}"),
         # 22. scientific (Numerical / Compute Libraries)
         "scientific": re.compile(r"\b(bc|awk|dc|expr|jq|RANDOM|SRANDOM)\b|\$\(\("),
-        # 23. heat_triggers (Metaprogramming & Reflection)
+        # reflection_metaprogramming (Metaprogramming: macros, reflection, goto)
         # Sub-languages and indirect expansion -- the code whose behaviour is
         # decided at runtime by a name, not written in the file. (ReDoS Shielded)
         # VOCABULARY LEAK FIX (#2722): two alternatives counted ordinary shell
@@ -278,7 +674,8 @@ DEFINITION: dict[str, Any] = {
         "reflection_metaprogramming": re.compile(
             r"\beval\b"
             r"|\$\{![a-zA-Z0-9_]+\}"
-            r"|\b(?:declare|typeset|local)[ \t]+-n\b"
+            # a nameref in any flag cluster (`-n`, `-nx`, `-rn`: #9475); the flag word is read once (#3641)
+            r"|\b(?:declare|typeset|local)[ \t]+-(?=[a-zA-Z]*n)[a-zA-Z]*+\b"
             r"|(?:^|[ \t;|&])(?:source\b|\.(?=[ \t]))[ \t]+[\"']?\$"
             r"|\b(?:awk|sed|perl|python[23]?|ruby)\s+['\"][^'\"]{0,500}",
             re.M,
@@ -286,16 +683,14 @@ DEFINITION: dict[str, Any] = {
         # 24. import (Dependency Inclusions)
         # #2875 contract C5: command position only -- a lone `.` after a plain space is a
         # path argument (`find -s . -mindepth`, `--init-path . name`), not the source builtin.
-        "import": re.compile(
-            r"(?:^|[;|&(`]|\b(?:then|else|do|if|elif|until|while)[ \t])[ \t]*(?:source[ \t]+|\.[ \t]+)[^\s;]+", re.M
-        ),
+        "import": re.compile(_SOURCE_CMD + r"[^\s;]+", re.M),
         "_dependency_capture": re.compile(
             # =====================================================================
             # [ FUTURE LLM CONTEXT: THE DYNAMIC EXECUTION SHIFT (SHELL) ]
-            # PURPOSE: Extracts external dependencies for the Network Graph and Supply Chain Firewall.
+            # PURPOSE: Extracts external dependencies for the Network Graph and Import Policy Gate.
             #
             # HISTORICAL BUG: Originally, this regex was anchored to the start of the
-            # line `^[ \t]*`. This blinded the firewall to dynamic or conditional shell
+            # line `^[ \t]*`. This blinded the import policy gate to dynamic or conditional shell
             # execution. Shell scripts frequently source environment files inside `if`
             # blocks (e.g., `if [ -f .env ]; then source .env; fi`) or after logical
             # operators (e.g., `test -f lib.sh && . lib.sh`). The anchored regex missed
@@ -313,13 +708,17 @@ DEFINITION: dict[str, Any] = {
             # Therefore, we explicitly branch: `source` gets a word boundary `\b`,
             # and `.` gets a positive lookahead for whitespace `(?=[ \t])`.
             # =====================================================================
-            r"(?:^|[;|&(`]|\b(?:then|else|do|if|elif|until|while)[ \t])[ \t]*(?:source[ \t]+|\.[ \t]+)['\"]?([^'\"\s;]+)['\"]?",  # #2875 C5
+            _SOURCE_CMD + r"['\"]?"  # #2875 C5
+            # #3641: `$(dirname "$0")/x.sh` -- a substitution holding spaces and quotes, then a literal path
+            r"((?:\$\((?:[^()\n]|\((?:[^()\n]|\([^()\n]{0,200}\)){0,200}\)){0,200}\)|`[^`\n]{0,200}`)"
+            r"['\"]?/[^'\"\s;`]+"
+            r"|\$[^'\"\s;]*(?:['\"][^'\"\s;]+)?|[^'\"\s;]+)['\"]?",  # #3798 `"$OSH"/tools/x.sh` keeps its literal tail
             re.M,
         ),
         # 25. ownership (Authorship Metadata)
         # #2882 contract: C2 colon-optional `Copyright` counted every notice (131 of 256 crucible files)
         "ownership": re.compile(
-            r"^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.M | re.I,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -344,12 +743,13 @@ DEFINITION: dict[str, Any] = {
             r"\b(mkfifo|mknod|inotifywait|inotifywatch|fswatch|tail\s+-f|kill\s+-(?:SIG)?(?:USR1|USR2|HUP|TERM))\b"
         ),
         # 33. dependency_injection (Dependency Injection / IoC)
-        "dependency_injection": re.compile(r"\$\{1:-\w+\}|\$\{2:-\w+\}|\b(?:command\s+-v|type\s+-p)\b"),
+        # #12132: `command -v git` looks a program up on PATH and `${1:-x}` defaults an argument; nothing registers or injects
+        # a dependency. Both are `safety`'s. Stated absence.
+        "dependency_injection": None,
         # 34. macros (Preprocessor Directives / Macros)
         "macros": re.compile(r"^[ \t]*(?:alias|shopt)\b", re.M),
         # 35. pointers (Pointer Arithmetic / Memory Addressing)
-        # Raw memory addressing. Shell uses namerefs and indirect expansion.
-        "pointers": re.compile(r"\b(?:declare\s+-n|typeset\s+-n)\b|\$\{\!"),
+        "pointers": None,  # #12095: `local -n` / `${!x}` refer to a variable by name; shell has no addresses. Stated absence.
         # 36. memory_alloc
         "memory_alloc": None,
         # 37. inline_asm
@@ -360,20 +760,31 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:logger|syslog|log_info|log_err|log_warn|log_debug)\b|>\s*/dev/(?:stderr|console)"
         ),
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs) (Standard Output / Debug Prints)
-        "debug_prints": re.compile(r"\b(echo|printf|print|read)\b"),
+        # #9338: `read` is input, not a print; an echo piped on, redirected to a file or captured in `$(...)` is data flow.
+        "debug_prints": re.compile(_CMDPOS_NO_CAPTURE + r"(?:echo|printf|print)" + _ENDW + _NOT_DATA_FLOW, re.M),
         # 40. explicit_casts (Explicit Type Casting)
         "explicit_casts": None,
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
-        "panics_and_aborts": re.compile(r"\b(exit|kill|abort|halt|return\s+[1-9][0-9]*)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort)
+        # #9338: a process exit only -- `return N` is an error return, `kill` signals another process (high_risk_execution's).
+        "panics_and_aborts": re.compile(_CMDPOS + r"exit" + _ENDW, re.M),
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         "thread_sleeps": re.compile(r"\b(sleep|read\s+-t)\b"),
         # 43. bitwise_ops (Bitwise Operations)
-        "bitwise_ops": None,
+        # #9338: shift, and, or, xor, complement in arithmetic only -- `$(( ))`, `(( ))` and `let`; not `&&`, `||`, a pipe, a heredoc or `&`.
+        "bitwise_ops": re.compile(
+            r"\(\((?:(?!\)\))[^\n]){0,200}?(?:<<|>>|\^|~|(?<!&)&(?!&)|(?<!\|)\|(?!\|))"
+            + r"|\blet[ \t]+[^\n;]{0,200}?(?:<<|>>|\^|~|(?<!&)&(?!&)|(?<!\|)\|(?!\|))"
+        ),
         # 44. sync_locks (Resource Management & Stability)
         "sync_locks": re.compile(r"\b(flock|mkdir|mkfifo|lockfile|sem)\b"),
-        # 45. immutability_locks (Immutability Constraints)
+        # 45. immutability_locks (Immutability (const/readonly/final))
         "immutability_locks": re.compile(
-            r"(?:^|[;&|]|\$\()[ \t]*(?:readonly[ \t]+[A-Za-z_]|declare[ \t]+-[a-zA-Z]*r|typeset[ \t]+-[a-zA-Z]*r)", re.M
+            # `readonly X`, or `local` / `declare` / `typeset` with an `r` flag. Not `-f` (locks a function, C2) or
+            # `-p` (prints). Flag words are bounded, and the letters before the `r` exclude it, so no run backtracks.
+            r"(?:^|[;&|]|\$\()[ \t]*(?:readonly[ \t]+(?:-[aA]{1,2}[ \t]+){0,3}[A-Za-z_]"
+            r"|(?:local|declare|typeset)[ \t]+(?:-[a-eg-oqr-zA-EG-Z]+[ \t]+){0,3}"
+            r"-[a-eg-oqs-zA-EG-Z]*r[a-eg-oqr-zA-EG-Z]*[ \t]+(?:-[a-eg-oqr-zA-EG-Z]+[ \t]+){0,3}[^ \t\n;&|#<>()-])",
+            re.M,
         ),  # #2772 C3: command position only -- readonly='readonly' inside echo'd HTML strings is prose
         # 46. cleanup (Resource Cleanup / Teardown)
         # QUADRATIC BLOWUP FIX: same class of bug as `safety`'s trap clause
@@ -382,9 +793,10 @@ DEFINITION: dict[str, Any] = {
         # resolve to EXIT (confirmed ~4x slowdown per input-size doubling).
         # Bounded to {0,300}, matching the fix already applied to `safety`.
         "cleanup": re.compile(
-            r"\brm[ \t]+-[a-zA-Z]*f[a-zA-Z]*[ \t]+(?!/(?:[^A-Za-z]|$))\S|\btrap[ \t]+[^\n]{0,300}\bEXIT\b|\bunset\b"
+            # `(?=[a-zA-Z]*f)[a-zA-Z]*+`: the flag word holds an `f`, read once (#3641)
+            r"\brm[ \t]+-(?=[a-zA-Z]*f)[a-zA-Z]*+[ \t]+(?!/(?:[^A-Za-z]|$))\S|\btrap[ \t]+[^\n]{0,300}\bEXIT\b|\bunset\b"
         ),  # #2888 C2: exit terminates (panics_and_aborts owns it); rm flags-with-f on a non-root target destroys external state (#2843; rm -rf / stays high_risk\'s)
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # Physical Reality: local variables represent internal state scope.
         # #2766: contract-level absence. `local`/`typeset`/`declare` scope variables
         # inside functions -- scope is not API visibility; shell has no per-name
@@ -398,17 +810,26 @@ DEFINITION: dict[str, Any] = {
         # always preceded by whitespace or line start (also non-word), so a
         # `# SKIP: ...` comment never matched at all. Pulled out of the
         # group with the leading `\b` dropped (the `#` is self-delimiting).
-        "test_skip": re.compile(r"\b(test\.skip|bats_skip|mock|stub)\b|#\s*SKIP\b"),
+        # #11121: shunit2's `startSkipping` and bats' `skip` are the framework's own skip commands. Both are ordinary words, so they
+        # count only in a file that shows the framework (`shell_test_framework`, the same gate as the `test` rule); the other arms
+        # are not gated by file, only by the filter's heredoc rule.
+        "test_skip": re.compile(
+            r"\b(?:test\.skip|bats_skip)\b|#\s*SKIP\b"
+            r"|(?:^|(?<=[;&|({)!])|(?<=\bif)|(?<=\bdo)|(?<=\bthen)|(?<=\belse)|(?<=\bwhile))[ \t]*"
+            r"(?P<cmd>startSkipping|skip)(?![\w:.=/-])(?![ \t]*\()",
+            re.M,
+        ),
         # --- PHASE 3: HYBRID DOMAIN SENSORS (Shell Specifics) ---
         # auth_middleware (#3004): identity and credential commands in command
         # position. `sudo` is deliberately NOT here -- high_risk_execution has
         # owned it since before this key existed, and one construct keeps one
         # owner. kinit/kdestroy obtain and drop Kerberos credentials,
         # passwd/chpasswd rotate one, `su -`/runuser switch identity.
+        # `(?:^|[|&;])[ \t]*`: was `[ \t]*` twice after the separator, quadratic (#3641)
         "auth_middleware": re.compile(
-            r"(?:^|[|&;][ \t]*)[ \t]*(?:kinit|kdestroy|chpasswd|runuser)\b"
-            r"|(?:^|[|&;][ \t]*)[ \t]*passwd[ \t]"
-            r"|(?:^|[|&;][ \t]*)[ \t]*su[ \t]+-",
+            r"(?:^|[|&;])[ \t]*(?:kinit|kdestroy|chpasswd|runuser)\b"
+            r"|(?:^|[|&;])[ \t]*passwd[ \t]"
+            r"|(?:^|[|&;])[ \t]*su[ \t]+-",
             re.M,
         ),
         # #2898: sed/awk removed -- general text processors, not format codecs
@@ -422,7 +843,11 @@ DEFINITION: dict[str, Any] = {
         # single most common real-world form of `date` (`date +%Y-%m-%d`)
         # never matched at all. The `\s+` was redundant anyway -- `\b`
         # alone already prevents partial-word matches like "update".
-        "time_date_logic": re.compile(r"\b(date|sleep|uptime|times)\b"),
+        # #9338: a clock or calendar read at command position, or a clock variable; `sleep` is thread_sleeps', not time.
+        "time_date_logic": re.compile(
+            _CMDPOS + r"(?:date|time|hwclock|uptime|cal)" + _ENDW + r"|\$\{?(?:EPOCHSECONDS|EPOCHREALTIME|SECONDS)\b",
+            re.M,
+        ),
         "ipc_rpc_bridges": re.compile(r"\b(curl|wget|nc|netcat|ssh|scp|xargs|socat)\b"),
         # system_config_mutation (#3084): contract-level absence. deferred, see
         # 3084: sysctl -w/systemctl enable measured 4/256 crucible files, one

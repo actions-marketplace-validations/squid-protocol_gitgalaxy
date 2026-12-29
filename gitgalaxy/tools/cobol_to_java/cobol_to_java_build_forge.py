@@ -17,7 +17,6 @@
 
 
 import json
-from typing import Optional
 
 from gitgalaxy.tools.cobol_to_java.java_target import Culture, JavaTarget
 
@@ -26,7 +25,7 @@ from gitgalaxy.tools.cobol_to_java.java_target import Culture, JavaTarget
 SPRINGDOC_VERSION = "2.5.0"
 
 
-def ui_dependencies(t: JavaTarget) -> list[tuple[str, str, Optional[str]]]:
+def ui_dependencies(t: JavaTarget) -> list[tuple[str, str, str | None]]:
     """(group, artifact, version or None) the BMS screens' UI flavour needs (#3619)."""
     if t.ui.flavour == "thymeleaf":
         return [("org.springframework.boot", "spring-boot-starter-thymeleaf", None),
@@ -37,7 +36,7 @@ def ui_dependencies(t: JavaTarget) -> list[tuple[str, str, Optional[str]]]:
     return []
 
 
-def messaging_dependencies(t: JavaTarget) -> list[tuple[str, str, Optional[str]]]:
+def messaging_dependencies(t: JavaTarget) -> list[tuple[str, str, str | None]]:
     """(group, artifact, version or None) the TD / MQ message port's adapter needs (#3620)."""
     if t.integration.messaging == "jms":
         return [("org.springframework.boot", "spring-boot-starter-artemis", None)]
@@ -47,7 +46,7 @@ def messaging_dependencies(t: JavaTarget) -> list[tuple[str, str, Optional[str]]
 
 
 def _dependency(
-    group: str, artifact: str, scope: Optional[str] = None, optional: bool = False, version: Optional[str] = None
+    group: str, artifact: str, scope: str | None = None, optional: bool = False, version: str | None = None
 ) -> str:
     lines = [
         "        <dependency>",
@@ -64,7 +63,7 @@ def _dependency(
     return "\n".join(lines) + "\n"
 
 
-def generate_pom_xml(group_id: str, artifact_id: str, target: Optional[JavaTarget] = None) -> str:
+def generate_pom_xml(group_id: str, artifact_id: str, target: JavaTarget | None = None) -> str:
     """Scaffolds a production-ready Maven pom.xml for the microservice.
 
     `target` (#3613) picks the Java and Spring Boot versions, the JDBC driver, and
@@ -180,6 +179,11 @@ java {{
     }}
 }}
 
+// #3815: sources carry national names (`Økonomi`); never compile them in the platform encoding
+tasks.withType(JavaCompile).configureEach {{
+    options.encoding = 'UTF-8'
+}}
+
 repositories {{
     mavenCentral()
 }}
@@ -198,7 +202,7 @@ def generate_settings_gradle(artifact_id: str) -> str:
     return f"rootProject.name = '{artifact_id}'\n"
 
 
-def generate_application_yml(artifact_id: str, target: Optional[JavaTarget] = None) -> str:
+def generate_application_yml(artifact_id: str, target: JavaTarget | None = None) -> str:
     """Scaffolds the application.yml: datasource, JPA and (when enabled) Spring Batch,
     for the target's database (#3613); the default target writes the historic file."""
     t = target or JavaTarget()
@@ -243,16 +247,25 @@ spring:
 
 
 def _culture_yml(t: JavaTarget) -> str:
-    """#3819: `gitgalaxy.culture.*`, where generated code reads the culture choices
-    (`@Value("${gitgalaxy.culture.zone:UTC}")`). Written only when a choice departs from the
-    defaults, whose values the readers carry -- the default run's file is unchanged."""
+    """#3819: `gitgalaxy.culture.*`, the migration's culture choices. Written only when a choice departs
+    from the defaults -- the default run's file is unchanged.
+
+    #3934: only `zone` is read at run time (MainframeClock: `gitgalaxy.zone` when set, else
+    `gitgalaxy.culture.zone`, else the zone baked in at generation). Every other choice is applied when the
+    code is generated -- rounding modes, collation, formatting locale -- so the file records it, and says
+    that editing it there changes nothing."""
     if t.culture == Culture():
         return ""
     lines = [
         f"    {key.replace('_', '-')}: {json.dumps(value, ensure_ascii=False)}"
         for key, value in vars(t.culture).items()
     ]
-    return "\ngitgalaxy:\n  culture:\n" + "\n".join(lines) + "\n"
+    note = (
+        "  # The culture this project was generated with. zone is read at run time (gitgalaxy.zone overrides\n"
+        "  # it); the others were applied when the code was generated -- change them in the migration's\n"
+        "  # target and regenerate.\n"
+    )
+    return "\ngitgalaxy:\n" + note + "  culture:\n" + "\n".join(lines) + "\n"
 
 
 def generate_main_class(package_name: str, class_name: str) -> str:

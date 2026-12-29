@@ -8,12 +8,263 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE_NO_ANNOTATION, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import CAPITAL, ID_CONTINUE, ID_START
+
+from .._shared_patterns import (
+    _SCALA_NOT_BARE,
+    CALLS_OUT_SCALA,
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    commented_keyword_statement,
+)
+from .java import _JVM_SYNC_CALLS, _JVM_UNSAFE_CALLS
+
+# #12190: Scalafix, Scalastyle, IDE and Sonar suppressions are comments, counted from the raw text; the other arms consume
+# strings, chars and comments.
+_SCALA_RAW_SUPPRESSIONS = (
+    r"(?P<hit>(?://|/\*)[ \t]*+(?:scalafix[ \t]?:[ \t]?(?:off|ok)\b|scalastyle[ \t]?:[ \t]?(?:off|ignore)\b"
+    r"|noinspection\b|NOSONAR\b))[^\n]*"
+    r"|\"\"\"(?s:.*?)(?:\"\"\"|\Z)"
+    r"|\"(?:\\.|[^\"\\\n])*+\"?|'(?:\\.|[^'\\\n])'|/\*(?s:.*?)(?:\*/|\Z)|//[^\n]*"
+)
+
+# `case Some(x) =>` / `case Left(e) if guard(e) =>` pattern clauses bind values rather than
+# invoking calls (C3); guards after `if` keep their calls. Nested `class Foo(...)` declarations
+# inside function bodies are declarations (C5), not calls.
+_SCALA_CASE_PATTERN = re.compile(r"\bcase\b(?P<pat>(?:(?!\bif\b|=>)[^;{}\n]){1,240})(?=\s*=>|\s+if\b)")
+_SCALA_CLASS_DECL = re.compile(r"\bclass[ \t]+(?P<pat>[^\W\d]\w*)")
+
+
+# #3641: `.name {` or `.name[T] {`, which `calls_out` reads as a block-argument call unless it ends a TYPE: a
+# `package a.b {` clause, a parent (`extends a.B {`, `with c.D {`, `derives`, a comma list) or a type ascription.
+_SCALA_DOTTED_BRACE = re.compile(
+    r"(?<=\.)(?P<pat>[^\W\d]\w*)(?=(?:\[(?:[^\[\]\n]|\[[^\[\]\n]{0,80}\]){1,160}\])?[ \t]*(?P<brace>\{))"
+)
+_SCALA_PARENT_ARGS = re.compile(r"\([^()\n]{0,120}\)")
+_SCALA_TYPE_LEAD = re.compile(r"(?:\b(?:package|extends|with|derives)\b[^={}()]*|(?<=[\w)\]]):[ \t]*)\Z")
+
+
+def _scala_path_lead(text: str, end: int) -> str:
+    """What precedes, on its line, the dotted path that ends at `text[:end]`, parent arguments dropped."""
+    low = max(0, end - 200)
+    head = text[max(low, text.rfind("\n", low, end) + 1) : end]
+    cut = len(head)
+    while cut and (head[cut - 1].isalnum() or head[cut - 1] in "_$."):
+        cut -= 1
+    return _SCALA_PARENT_ARGS.sub("", head[:cut])
+
+
+def _blank_scala_type_braces(text: str) -> str:
+    """`text` with the last segment of every dotted type name before a `{` blanked, at the same length."""
+    out = list(text)
+    for m in _SCALA_DOTTED_BRACE.finditer(text):
+        start = m.start("pat")
+        if _SCALA_TYPE_LEAD.search(_scala_path_lead(text, start)):
+            out[start : m.end("pat")] = " " * (m.end("pat") - start)
+    return "".join(out)
+
+
+# #10126: `xs.` ending a line, with the member on a later one.
+_SCALA_TRAILING_DOT = re.compile(r"(?<!\.)\.(?P<gap>[ \t\r]*\n\s*)(?=[^\W\d])")
+
+
+def _join_scala_trailing_dots(text: str) -> str:
+    """`text` with each line-ending `.` moved down to touch its member, so the dotted rules read it.
+
+    The length and the line breaks are unchanged, and the qualifier reader skips the gap the dot leaves. A type or
+    parent path and `new a.` / `B` stay split: joined, `a` would read as the constructed type.
+    """
+    out = list(text)
+    for m in _SCALA_TRAILING_DOT.finditer(text):
+        lead = _scala_path_lead(text, m.start())
+        if not (_SCALA_TYPE_LEAD.search(lead) or _SCALA_AFTER_NEW.search(lead)):
+            out[m.start() : m.end()] = m.group("gap") + "."
+    return "".join(out)
+
+
+# #10126: a receiver-less `name {` / `name[T] {` is a call only where an expression may start.
+_SCALA_BARE_BRACE = re.compile(
+    r"(?<![.@$`'#\w])(?P<pat>[^\W\d]\w*)(?=(?:\[(?:[^\[\]\n]|\[[^\[\]\n]{0,80}\]){1,160}\])?[ \t]*(?P<brace>\{))"
+)
+_SCALA_OPENS = re.compile(r"(?:[{;(=]|=>|<-|(?<![.\w])(?:else|then|yield|do|try|finally|return))\Z")
+# `.match` only; the possessive blanks are exact (#3641)
+_SCALA_HEAD_CLOSED = re.compile(r"[ \t]*+(?:\}[ \t]*+)?(?:else[ \t]+)?(?:if|while|for)\b.*\)\Z")
+_SCALA_TEMPLATE_COLON = re.compile(r"\b(?:class|object|trait|enum|given|package)\b[^=]*:\Z")  # Scala 3 body
+_SCALA_UNFINISHED = re.compile(r"(?:[,:.&|+\-*/<>!^%~?#@\[]|(?<![.\w])(?:extends|with|derives|new))\Z")
+_SCALA_TYPE_ALIAS = re.compile(r"\btype[ \t]+[^\W\d]")
+_SCALA_AFTER_NEW = re.compile(r"(?<![.\w])new\s*\Z")
+# #10126: an infix call `xs map {` / `lock synchronized {`: an operand ends the head and a space separates it from the name.
+_SCALA_OPERAND_END = re.compile(
+    r"(?:[)\]}\"'`]|(?<=\.)[\w$]+|(?<![.\w])(?!(?:"
+    + _SCALA_NOT_BARE
+    + r"|inline|opaque|open|transparent|end)\b)[\w$]+)\Z"
+)
+
+
+def _scala_expression_starts(text: str, start: int) -> bool:
+    """Whether the name at `text[start:]` begins an expression, judged by its line or the code line above."""
+    low = max(0, start - 200)
+    newline = text.rfind("\n", low, start)
+    head = text[max(low, newline + 1) : start].rstrip()
+    if _SCALA_AFTER_NEW.search(head):
+        return True  # `new Foo {`: the constructor call `calls_out` already reads
+    if head:
+        if _SCALA_TYPE_ALIAS.search(head):
+            return False
+        if _SCALA_OPENS.search(head) or _SCALA_HEAD_CLOSED.match(head):
+            return True
+        return text[start - 1] in " \t" and bool(_SCALA_OPERAND_END.search(head[-80:]))
+    end = newline + 1
+    while end and text[end - 1].isspace():
+        end -= 1
+    if not end:
+        return True
+    line_start = text.rfind("\n", 0, end) + 1
+    above = text[line_start:end]
+    if _SCALA_AFTER_NEW.search(above[-80:]):
+        return True
+    if _SCALA_OPENS.search(above[-80:]) or _SCALA_TEMPLATE_COLON.search(above[-200:]):
+        return not _SCALA_TYPE_ALIAS.search(above[-200:])
+    if _SCALA_HEAD_CLOSED.match(above[:200]):
+        return True
+    # A finished line above: a deeper-indented name still continues it (a leading infix `should {`).
+    indent = len(above) - len(above.lstrip())
+    return not _SCALA_UNFINISHED.search(above[-80:]) and start - newline - 1 <= indent
+
+
+def _blank_scala_bare_non_calls(text: str) -> str:
+    """`text` with the `{` of each receiver-less `name {` outside expression position replaced by `;`.
+
+    The brace, never the name: blanking `match` in `log match {` would leave `log {`, a false call.
+    """
+    out = list(text)
+    for m in _SCALA_BARE_BRACE.finditer(text):
+        if not _scala_expression_starts(text, m.start("pat")):
+            out[m.start("brace")] = ";"
+    return "".join(out)
+
+
+# #10126: a Scala 3 colon argument, `xs.foreach:` / `xs.map: x =>` with the body on the deeper lines below. A line
+# ending in `:` also opens a template body or splits a type from its name, so each one is judged before it is a call.
+_SCALA_LAMBDA_PARAMS = r"(?:[^\W\d]\w*|\((?:[^()\n]|\([^()\n]{0,80}\)){0,200}\))"
+_SCALA_COLON_ARG = re.compile(
+    r"(?<![@$`'#\w])(?P<pat>[^\W\d]\w*)(?<!_)(?:\[(?:[^\[\]\n]|\[[^\[\]\n]{0,80}\]){1,160}\])?:"
+    r"(?=(?P<lam>[ \t]+(?:implicit[ \t]+)?" + _SCALA_LAMBDA_PARAMS + r"[ \t]*\??=>)?[ \t\r]*$)",
+    re.M,
+)
+_SCALA_BRACKET = re.compile(r"[()\[\]{}]")
+# A template or type head with no `=` after it: `object A extends p.B:`, `given p.Ord[Int]:`, `package a.b:`.
+# Searched only past the line's last bare `=`: a `.*` tail on the pattern would rescan the line from every keyword.
+_SCALA_TEMPLATE_HEAD = re.compile(r"(?<![.\w])(?:package|class|object|trait|enum|given|type|extends|with|derives)\b")
+_SCALA_BARE_EQUALS = re.compile(r"=(?!>)")
+_SCALA_LIST_OPEN = re.compile(r"(?:,|(?<![.\w])(?:extends|with|derives))\Z")
+# `.match` only, possessive is exact (#3641)
+_SCALA_LIST_ITEM = re.compile(r"[ \t]*+(?:\)[ \t]*+)?,")  # `, p.C:` / `), p.C:`
+_SCALA_NOT_COLON_NAMES = frozenset(_SCALA_NOT_BARE.split("|")) | {"self"}
+
+
+def _open_scala_colon_args(text: str) -> str:
+    """`text` with the `:` of each colon argument turned into `{`, so the block-argument rules read it.
+
+    A receiver-less name takes the block form only: `self: Base =>` (a self type) is spelled like a lambda head.
+    """
+    out = list(text)
+    opens: list[str] = []
+    seen = 0
+    for m in _SCALA_COLON_ARG.finditer(text):
+        start = m.start("pat")
+        for bracket in _SCALA_BRACKET.finditer(text, seen, start):
+            if bracket.group() in "([{":
+                opens.append(bracket.group())
+            elif opens:
+                opens.pop()
+        seen = start
+        if opens and opens[-1] != "{":
+            continue  # a parameter list or a parenthesized ascription
+        # At most one match per line (the `:` ends it), so reading the whole line stays linear.
+        line_start = text.rfind("\n", 0, start) + 1
+        head = text[line_start:start]
+        if text[start - 1 : start] != ".":
+            lead = head.rstrip()
+            if m.group("lam") or m.group("pat") in _SCALA_NOT_COLON_NAMES or (lead and not lead.endswith(("=", "=>"))):
+                continue
+        decl = _SCALA_PARENT_ARGS.sub("", head)
+        after = 0
+        for equals in _SCALA_BARE_EQUALS.finditer(decl):
+            after = equals.end()
+        if _SCALA_LIST_ITEM.match(head) or _SCALA_TEMPLATE_HEAD.search(decl, after):
+            continue
+        end = line_start
+        while end and text[end - 1].isspace():
+            end -= 1
+        if _SCALA_LIST_OPEN.search(text[max(0, end - 20) : end]):
+            continue  # the next parent of a list: `extends A,` / `p.B:`
+        eol = text.find("\n", m.end())
+        if eol < 0:
+            continue
+        below = eol + 1
+        while below < len(text) and text[below].isspace():
+            below += 1
+        line = text[line_start:eol]
+        if below < len(text) and below - text.rfind("\n", 0, below) - 1 > len(line) - len(line.lstrip()):
+            out[m.end() - 1] = "{"
+    return "".join(out)
+
+
+# #10126: `name` / `name[T]` with its `{` on the next line. The language takes ONE newline before an argument block
+# (SLS 1.2, "Newline Characters"); a blank line ends the statement. A declaration may be written the same way.
+_SCALA_NEXT_LINE_BRACE = re.compile(
+    r"(?<![@$`'#\w])(?P<pat>[^\W\d]\w*)(?:\[(?:[^\[\]\n]|\[[^\[\]\n]{0,80}\]){1,160}\])?"
+    r"(?P<gap>[ \t\r]*\n[ \t]*)\{"
+)
+_SCALA_DECL_HEAD = re.compile(r"(?<![.\w])(?:def|import|export)\b")
+_SCALA_LINE_OPEN = re.compile(r"(?:[,:]|(?<![.\w])(?:extends|with|derives))\Z")
+
+
+def _join_scala_next_line_braces(text: str) -> str:
+    """`text` with a next-line `{` pulled up to its name (swapped with the newline), unless a declaration owns it."""
+    out = list(text)
+    for m in _SCALA_NEXT_LINE_BRACE.finditer(text):
+        start = m.start("pat")
+        # At most one match per line (the name ends it), so reading the whole line stays linear.
+        line_start = text.rfind("\n", 0, start) + 1
+        decl = _SCALA_PARENT_ARGS.sub("", text[line_start:start])
+        after = 0
+        for equals in _SCALA_BARE_EQUALS.finditer(decl):
+            after = equals.end()
+        if (
+            m.group("pat") == "_"  # `f _`: eta expansion, not a name
+            or _SCALA_TEMPLATE_HEAD.search(decl, after)
+            or _SCALA_DECL_HEAD.search(decl, after)
+            or _SCALA_TYPE_ALIAS.search(decl)
+            or _SCALA_LIST_ITEM.match(decl)
+        ):
+            continue
+        end = line_start
+        while end and text[end - 1].isspace():
+            end -= 1
+        if _SCALA_LINE_OPEN.search(text[max(0, end - 20) : end]):
+            continue  # a parent or a return type carried over from the line above
+        out[m.start("gap") : m.end()] = "{" + m.group("gap")
+    return "".join(out)
+
+
+def _blank_scala_patterns(text: str) -> str:
+    def _blank(m: "re.Match[str]") -> str:
+        raw = m.group(0)
+        lo, hi = m.start("pat") - m.start(), m.end("pat") - m.start()
+        return raw[:lo] + " " * (hi - lo) + raw[hi:]
+
+    text = _SCALA_CLASS_DECL.sub(_blank, _SCALA_CASE_PATTERN.sub(_blank, text))
+    text = _open_scala_colon_args(_join_scala_trailing_dots(text))
+    return _blank_scala_bare_non_calls(_blank_scala_type_braces(_join_scala_next_line_braces(text)))
+
 
 DEFINITION: dict[str, Any] = {
+    "raw_directive_rules": {"safety_bypasses": re.compile(_SCALA_RAW_SUPPRESSIONS)},
     "_meta": {
         "target_version": "Scala 3 (Dotty / Braceless Syntax / Contextual Abstractions)",
         "last_updated": "2026-02-18",
@@ -43,6 +294,14 @@ DEFINITION: dict[str, Any] = {
     # string / text block -- test fixtures full of example source) is blanked before
     # `_dependency_capture` runs. Lazy with a fixed terminator: linear per block.
     "import_capture_blank": r'"""[\s\S]*?"""',
+    # #10717: an `import` inside a one-line string or char literal is text (`"""` blocks are blanked above). Escapes are
+    # read and a literal ends at its line, so a stray quote costs at most that line.
+    # #10715: `open` consumes an unclosed quote, so it is read once, not once from every later quote. It hides
+    # nothing (galaxyscope._literal_text_test).
+    "import_skip_literal_spans": (
+        r"\"(?:[^\"\\\n]|\\.)*+\"|'(?:\\(?:u[0-9a-fA-F]{4}|[^\n])|[^'\\\n])'"
+        r"|(?P<open>\"(?:[^\"\\\n]|\\.)*+)"
+    ),
     # #3595: a Scala import names a declaration by PACKAGE and NAME -- one file declares
     # many classes (circe's Error.scala holds DecodingFailure), an object member is its
     # object's file, and a wildcard of a package object (`io.circe.syntax._`) is that
@@ -51,9 +310,28 @@ DEFINITION: dict[str, Any] = {
     "imports_may_name_declaration": True,
     "import_path_mirrors_module_path": True,
     "package_object_file": "package.scala",
+    # #10715: the file's `package` clause, so an import resolves where no directory mirrors the package. Column 0 and
+    # never a `package object`; a file with several clauses (chained `package a` / `package b`) records none.
+    "package_header_capture": re.compile(r"^package[ \t]+(?!object\b)([\w.`]{1,300})", re.M),
+    # #4128: an import names a Scala or Java declaration -- never a resource file
+    # (a .json under resources/ mirrors the package path just as well).
+    "import_target_langs": ("scala", "java"),
+    # #4128: the quote of a backquoted name in an import path, dropped from the token.
+    "import_name_quote": "`",
+    # #11127: `d.save()` / `this.db.users.save()` link by the receiver's declared class (core/receiver_types.py)
+    "calls_out_receiver_types": True,
     "rules": {
-        # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": CALLS_OUT_C_STYLE_NO_ANNOTATION,  # #3359: `@Name(` is an annotation (C1)
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {
+            "branch": "outside_literals",
+            "short_circuit": "outside_literals",
+            "args": "outside_literals",
+        },  # #9784
+        # Epic #3264 / ledger: `@Name(` is an annotation (C1); `f[T](...)` and `new pkg.T[A]` are calls
+        "calls_out": CALLS_OUT_SCALA,
+        "_calls_out_rewrite": _blank_scala_patterns,
         # #3359 (contract C2): keywords and special forms, never calls
         "_calls_out_ignore": frozenset(
             {
@@ -69,10 +347,11 @@ DEFINITION: dict[str, Any] = {
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch: decisions that split flow. Includes Scala 3 if-then and match-case.
         "branch": re.compile(
-            r"\b(if|else|match|case|for|while|do|yield)\b|&&|\|\|",
+            r"\b(if|else|match|case|for|while|do|yield)\b",
             re.I,
         ),
-        # 2. args: Parameters / Coupling. Captures parameters in method signatures and lambdas.
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments). Captures parameters in method signatures and lambdas.
         # RULE 11 FIX (epic #813/#825): the generic-parameter step-over was the flat
         # `\[[^\]]*\]`, truncating at the FIRST `]` and breaking any nested generic bound
         # (`def foo[T <: Comparable[T]](x: T): T = {`, a realistic bounded generic method --
@@ -95,9 +374,17 @@ DEFINITION: dict[str, Any] = {
         # to the first alternative too, purely so existing extraction
         # tests keep passing.
         "args": re.compile(
-            r"\bdef\s+(`[^`\n]{1,200}`|[a-zA-Z_]\w*)(?:\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s*(\((?:[^()]|\([^()]*\))*\))|(\((?:[^()]|\([^()]*\))*\))[ \t]*=>|\b([a-zA-Z_]\w*)[ \t]*=>"
+            r"\bdef\s+(`[^`\n]{1,200}`|["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)(?:\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s*(\((?:[^()]|\([^()]*\))*\))|(\((?:[^()]|\([^()]*\))*\))[ \t]*=>|\b(["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)[ \t]*=>"
         ),
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries. EXCLUDES access modifiers and val/var.
+        # 3. structural_boundaries (Structural Keywords). Structural boundaries. EXCLUDES access modifiers and val/var.
         "structural_boundaries": re.compile(
             r"\b(lazy|type|opaque|class|trait|object|enum|extension|import|export|return|extends|with|derives|new|given|using|then|try|catch|finally|throw)\b"
         ),
@@ -127,7 +414,7 @@ DEFINITION: dict[str, Any] = {
             # all -- not a partial/wrong match, a total miss.
             r"^[ \t]*(?:@[\w.]+(?:\((?:[^()]|\([^()]*\))*\))?[ \t\n]*){0,5}"
             r"(?:(?:override|private(?:\[[\w.]+\])?|protected(?:\[[\w.]+\])?|final|implicit|inline|transparent|open|lazy)[ \t\n]+){0,3}"
-            r"def[ \t\n]+(?:`([^`\n]{1,200})`|([a-zA-Z_]\w*))(?=[ \t\n]*[\[(:=]|$)",
+            r"def[ \t\n]+(?:`([^`\n]{1,200})`|([" + ID_START + r"][" + ID_CONTINUE + r"]*))(?=[ \t\n]*[\[(:=]|$)",
             re.M,
         ),
         # 5. class_start: Object / Entity Declarations. Defines structural entities and OO boundaries.
@@ -139,33 +426,49 @@ DEFINITION: dict[str, Any] = {
         "class_start": re.compile(
             r"^[ \t]*(?:@[\w.]+(?:\((?:[^()]|\([^()]*\))*\))?[ \t\n]*){0,5}"
             r"(?:(?:sealed|abstract|final|case|open|opaque|transparent|private(?:\[[\w.]+\])?|protected(?:\[[\w.]+\])?)[ \t\n]+){0,3}"
-            r"(?:class|trait|object|enum)\s+([A-Za-z_]\w*)(?=[ \t]*[\[({]|\s+extends|\n|$)",
+            r"(?:class|trait|object|enum)\s+(["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)(?=[ \t]*[\[({]|\s+extends|\n|$)",
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. Monadic error handling (Option/Try) and assertions.
+        # 6. safety (Defensive Checks: assert/try/guards): monadic error handling (Option/Try) and assertions.
         # C1: constructors/types/sealed/| Null invisible. Try kept: guarded-region opener (immutability_locks dual pre-exists — doc-noted).
         "safety": re.compile(r"\b(require|assert|assume)\b|\bTry\s*[({]"),
-        # 7. safety_neg: Safety Bypasses. Actively bypassing type safety (asInstanceOf, .get).
-        # BUG FIX: `@unchecked` is `@`-prefixed -- the shared leading
-        # \b could only fire when a word char immediately preceded the
-        # `@`, never true for how annotations are actually written.
-        # Never matched at all. (`.get` is left as-is: a leading `.` is
-        # preceded by an identifier in real method-chain usage, so that
-        # leading \b fires correctly.)
-        "safety_bypasses": re.compile(r"\b(?:null|asInstanceOf|isInstanceOf|Any|AnyRef)\b|\.get\b(?!Class)|@unchecked"),
+        # 7. safety_bypasses (Unsafe Constructs: null, Any, asInstanceOf, .get, .nn, refutable val, empty catch, suppressions)
+        # #12190: a null comparison (== null, eq null, case null) is the guard, `isInstanceOf` is a checked type test,
+        # and `.get(key)` is a lookup: only the argument-less `.get` forces a value.
+        "safety_bypasses": re.compile(
+            r"\bcatch\s*\{\s*case\s+[^={}\n]{1,120}=>\s*(?:\(\)\s*)?\}"
+            r"|(?<![=!]=)(?<![=!]= )(?<!\beq )(?<!\bne )(?<!\bcase )\bnull\b(?![ \t]*[=!]=)"
+            r"|\b(?:asInstanceOf|Any|AnyRef|unsafeNulls)\b|\.get\b(?!Class)(?![ \t]*(?:\[|\((?![ \t]*\))))"
+            r"|(?<=[\w)\]])\.nn\b(?![ \t]*[\(=])(?!\.[_{*])"
+            r"|\bval[ \t]+(?:Some|Right|Left|Success|Failure)[ \t]*\("
+            r"|@unchecked\b|@(?:annotation\.)?nowarn\b|@(?:java\.lang\.)?SuppressWarnings\b"
+            r"|\.setAccessible\s*\(\s*true\b|\bIOUtils\.closeQuietly[ \t]*\(|\bignoring[ \t]*\([ \t]*classOf\b"
+            r"|" + _JVM_UNSAFE_CALLS
+        ),
         # 8. danger: High-Risk Execution. Process killers and catastrophic exit commands.
         # #2878 contract C1b: the parenthesised getRuntime() spelling and sys.process join.
         "high_risk_execution": re.compile(
             r"\b(System\.exit|sys\.exit|Thread\.stop|Runtime\.getRuntime(?:\(\))?\.exec|sys\.process)\b"
         ),
         # 9. io: I/O & Network Boundaries. Filesystem, Network, and Http Clients (Includes CERN triggers).
+        # #9332 contract: a call or constructor that moves data to or from a file, stream or connection. A bare type or
+        # package name (`java.io.File` in a signature, `ByteBuffer`, an akka `Source` stage, `SocketServerConfigs`) is not I/O.
         "io": re.compile(
-            r"\b(Source|java\.io|java\.nio|Files\.|Socket|ServerSocket|sttp|Http|WSClient|HTLoad|HTGet|ENQUIRE)\b"
+            r"\b(?:Source\.from\w+|StdIn\.\w+|Files\.\w+|Http\s*\(|sttp|WSClient|HTLoad|HTGet|ENQUIRE|HttpURLConnection)"
+            r"|\bnew\s+(?:java\.io\.|java\.net\.)?(?:File(?:Reader|Writer|InputStream|OutputStream)|RandomAccessFile"
+            r"|Socket|ServerSocket|URL)\b"
+            r"|\.(?:listFiles|openStream|openConnection)\b|\breadLine\s*\("
         ),
-        # 10. api: Public Surface Area. Implicit public visibility and Scala 3 @main entry points.
+        # 10. api (Public / Exported Surface). Implicit public visibility and Scala 3 @main entry points.
         "api": re.compile(
-            r"\b(export)\b|@(?:main|GetMapping|PostMapping|Endpoint|Path)\b|^[ \t]*(?:override\s+|inline\s+|transparent[ \t]+)?def\s+[^_]\w+",
+            r"\b(export)\b|@(?:main|GetMapping|PostMapping|Endpoint|Path)\b|^[ \t]*(?:override\s+|inline\s+|transparent[ \t]+)?def\s+[^_]["
+            + ID_CONTINUE
+            + r"]+",
             re.M,
         ),
         # 11. flux: State Mutation. State mutation (var and mutable collection updates).
@@ -180,21 +483,46 @@ DEFINITION: dict[str, Any] = {
             # `var x = v` declares and `mutable`/`Atomic*` name mutable state (corollaries
             # 1 and 2). `=>` (case / lambda) and `==` are excluded; a trailing-comma line
             # is a named argument.
-            r"(?:^|[;{}])[ \t]*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\([^()\n]{0,80}\))*"
-            r"[ \t]*(?:[-+*/%])?=(?![=>])(?![^\n(]{0,300},[ \t]*$)"
-            r"|\.(?:update|append|addOne|prepend|remove|clear|put|getAndSet|compareAndSet|incrementAndGet|decrementAndGet|set)\s*\(",
+            r"(?:^|[;{}])[ \t]*["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*(?:\.["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|\([^()\n]{0,80}\))*"
+            r"[ \t]*(?:\+\+|--|[-+*/%&|^]|<<|>>>?)?=(?![=>])(?![^\n(]{0,300},[ \t]*$)"
+            # #11125: a compound assignment is a write wherever it stands (`=> buf += x`); a named argument is only `=`.
+            r"|[" + ID_CONTINUE + r")\]][ \t]*(?:\+\+|--|[-+*/%&|^])=(?![=>])"
+            r"|\.(?:update|append|addOne|addAll|prepend|remove|clear|put|getAndSet|compareAndSet|incrementAndGet"
+            r"|decrementAndGet|set|subtractOne|enqueue|dequeue|push|pop|sortInPlace|filterInPlace|mapInPlace)\s*\(",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out structural code or logic trails.
+        # #7207: a statement's shape (`;{}`, `(...)`, an assignment, `val x: Type`, `def f: Type`, a bare
+        # `class|object|trait Name [extends ...]`, `println "..."`, a dotted `import a.b._`), not just the keyword.
         "dead_code": re.compile(
-            r"//[ \t]*(?:def|val|var|class|object|trait|if|match|println|import)\b|/\*[ \t]*(?:def|val|class|object)"
+            commented_keyword_statement(
+                "def|val|var|class|object|trait|if|match|println|import",
+                extra=r"(?:(?<=val)|(?<=var))[ \t]+\w+[ \t]*:[ \t]*[A-Z][\w\[\], .]{0,100}[ \t]*(?m:$)"
+                r"|(?<=def)[ \t]+\w+[ \t]*(?:\[[^\n\]]{0,100}\])?[ \t]*:[ \t]*[A-Z][\w\[\], .]{0,100}[ \t]*(?m:$)"
+                r"|(?:(?<=class)|(?<=object)|(?<=trait))[ \t]+[A-Z]\w*(?:[ \t]+(?:extends|with)\b[^\n]{0,200})?[ \t]*(?m:$)"
+                r'|(?<=println)[ \t]+"'
+                r"|(?<=import)[ \t]+\w+(?:\.[\w_{}, ]+)+[ \t]*(?m:$)",
+            )
         ),
         # 13. doc: Structured Documentation. Scaladoc documentation (/**) and annotations.
         # BUG FIX #2672: pair `/**` with its closing `*/` into one bounded
         # (0,15000 chars) non-greedy span so a Scaladoc block counts once,
         # not once per tag inside it (the #2658 shape). Bare tags stay last
         # so a tag outside any doc block still counts.
-        "doc": re.compile(r"/\*\*[\s\S]{0,15000}?\*/|@param|@return|@tparam|@throws|@see|@note"),
+        # Banner guard: `/****` (2+ extra stars) and one-line `/*** title ***/` boxes are not
+        # doc blocks, but a `/***` + newline docblock (Magento style) is. `(?<!/)///(?!/)`
+        # likewise drops `////` dividers. Same guard as c/cpp.
+        "doc": re.compile(
+            r"/\*\*(?!\*\*|\*[^\n]{0,200}\*\*/)[\s\S]{0,15000}?\*/|@param|@return|@tparam|@throws|@see|@note"
+        ),
         # 14. test: Testing & Assertions. ScalaTest, MUnit, and standard expect/verify markers.
         # BUG FIX: `test\s*\(` ends on `(` (non-word), so the shared
         # trailing \b could never fire. Never matched.
@@ -212,13 +540,24 @@ DEFINITION: dict[str, Any] = {
             r"\b(dom\.|Laminar|Tyrian|HtmlElement|Document|Node|SGML|HyperLink|scala\.xml|Elem|XML|WorldWideWeb|BrowserView)\b"
         ),
         # 17. closures: Closures / Anonymous Functions. Anonymous function fat-arrows and underscores.
-        "closures": re.compile(r"=>|(?<=\()\s*_\s*(?=[\),])|(?<=\W)_\s*(?=\W)"),
+        # #9332: one match per LINE that holds an anonymous-function arrow. Not counted: a `case ... =>` match arm (a line that
+        # starts with `case`; `{ case x =>` after a call is a pattern-matching function literal and still counts), the arrow
+        # of a function TYPE in a `def` header or a `name: A => B` parameter line, and `_` outside an argument slot.
+        "closures": re.compile(
+            r"(?m:^(?![ \t]*case\b)(?![ \t]*(?:(?:override|private|protected|final|implicit)[ \t]+)*(?:def\b[^=\n]*|type\b[^\n]*)=>)"
+            r"(?![ \t]*\w+[ \t]*:[^=\n]*=>)[^\n]*?=>)"
+            r"|(?m:^(?![ \t]*case\b)[^\n]*?(?<![\w.])_(?=\.\w|[ \t]+[-+*/%<>][ \t]|[ \t]*[,)]))"
+        ),
         # 18. globals: Global / Shared State. Singletons (objects) and JVM environment bindings.
         "globals": re.compile(
-            r"\b(object\s+[A-Z]\w*|sys\.env|sys\.props|System\.getProperty|scala\.util\.Properties)\b"
+            r"\b(object\s+["
+            + CAPITAL
+            + r"]["
+            + ID_CONTINUE
+            + r"]*|sys\.env|sys\.props|System\.getProperty|scala\.util\.Properties)\b"
         ),
         # 19. decorators: Decorators / Annotations. Method and class annotations.
-        "decorators": re.compile(r"@[A-Za-z_]\w*(?:\([^)]*\))?"),
+        "decorators": re.compile(r"@[" + ID_START + r"][" + ID_CONTINUE + r"]*(?:\([^)]*\))?"),
         # 20. generics: Generics / Type Parameters. Type parameterization and HKT constraints.
         "generics": re.compile(r"\[\s*[+-]?[A-Z][^\]]*\]|\bF\[_\]|<:|>:|\[[ \t]*_\s*\]"),
         # 21. comprehensions: Iterators / Comprehensions. For-comprehensions and monadic chains.
@@ -229,7 +568,7 @@ DEFINITION: dict[str, Any] = {
         "scientific": re.compile(
             r"\b(scala\.math|breeze\.|spire\.|algebird|Math\.|StrictMath\.|DenseMatrix|DenseVector)\b"
         ),
-        # 23. heat_triggers: Metaprogramming & Reflection. Contextual abstractions and implicit resolution.
+        # reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Contextual abstractions and implicit resolution.
         "reflection_metaprogramming": re.compile(
             r"\b(implicit|given|using|inline|extension|TypeTag|ClassTag|scala\.reflect|Typeable|Dynamic|summon|derives)\b"
         ),
@@ -237,10 +576,21 @@ DEFINITION: dict[str, Any] = {
         # #2875 contract C2: one statement is one hit -- the old class included `\s`, so
         # a block of eight import lines (and the def after them) was ONE match.
         "import": re.compile(r"(?:^|[;{])[ \t]*(?:import|export)[ \t]+[\w.*]+(?:[ \t]*\{[^{}\n]*\})?", re.M),
+        # #10715: top-level names that are no function or class unit: `val`, `var`, `type`, `given`, a Scala 3 `enum`
+        # and a one-line `extension` method. Column 0 only (a member is indented); `private` / `protected` are not
+        # importable, and a pattern (`val Foo(a) = x`) declares no `Foo`.
+        "_declaration_capture": re.compile(
+            r"^(?:@[\w.]{1,120}(?:\([^)\n]{0,200}\))?[ \t]+"
+            r"|(?:implicit|lazy|final|inline|transparent|opaque|erased)[ \t]+){0,6}"
+            r"(?:va[lr](?![ \t]+[\w$]{1,128}[ \t]*\()|type|given|enum|extension[ \t]*(?:\[[^\]\n]{0,100}\][ \t]*)?\([^()\n]{0,200}\)[ \t]+def)[ \t]+"
+            r"([" + ID_START + r"][" + ID_CONTINUE + r"]{0,127})"
+            r"(?=[ \t]*(?:[:=({\[]|<:|>:|extends\b|derives\b|$))",
+            re.M,
+        ),
         "_dependency_capture": re.compile(
             # =====================================================================
             # [ FUTURE LLM CONTEXT: THE DYNAMIC EXECUTION SHIFT (SCALA) ]
-            # PURPOSE: Extracts external dependencies for the Network Graph and Firewall.
+            # PURPOSE: Extracts external dependencies for the Network Graph and Import Policy Gate.
             #
             # HISTORICAL BUG: Anchored to the start of the line `^[ \t]*`. Scala
             # developers frequently scope imports locally inside methods, classes,
@@ -273,7 +623,9 @@ DEFINITION: dict[str, Any] = {
             # is bounded per-statement by construction -- there is no `\s`/`.` left dangling
             # outside an explicit brace block for it to bleed through.
             # =====================================================================
-            r"\b(?:import|export)\s+((?:[\w]+\.)*(?:\{[^{}]*\}|[\w*]+))",
+            # #4128: a backquoted segment (`import io.circe.`export`.Exported`) is a name
+            # like any other; the capture stopped before it and recorded `io.circe`.
+            r"\b(?:import|export)\s+((?:(?:\w+|`[^`\n]+`)\.)*(?:\{[^{}]*\}|[" + ID_CONTINUE + r"*]+|`[^`\n]+`))",
             re.M,
         ),
         # 25. ownership: Authorship indicators.
@@ -285,7 +637,7 @@ DEFINITION: dict[str, Any] = {
         # requirement meant the real Scaladoc tag never matched.
         # #2882 contract: C2 `Copyright:` out; a person's name is not a rule (C1)
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -303,7 +655,11 @@ DEFINITION: dict[str, Any] = {
         # the shared trailing \b could never fire. Neither of Play's
         # two most common Result constructors ever matched.
         "ssr_boundaries": re.compile(
-            r"\b(?:Action|Controller|HttpRoutes|ServerEndpoint|twirl|html\.[a-zA-Z_]\w*)\b|\bOk\(|\bBadRequest\("
+            r"\b(?:Action|Controller|HttpRoutes|ServerEndpoint|twirl|html\.["
+            + ID_START
+            + r"]["
+            + ID_CONTINUE
+            + r"]*)\b|\bOk\(|\bBadRequest\("
         ),
         # 32. events: Pub/Sub Network. Stream processing and event bus signatures.
         "events": re.compile(r"\b(Source|Flow|Sink|fs2\.Stream|ZStream|EventBus|system\.eventStream|Observable)\b"),
@@ -319,20 +675,12 @@ DEFINITION: dict[str, Any] = {
         "macros": re.compile(
             r"\b(inline\s+def|transparent\s+inline|macro|scala\.quoted|Expr|Type|Quotes)\b|\$\{.*?\}|\'\{"
         ),
-        # 35. pointers: Memory Map. Scala Native C-Interop pointers.
-        # BUG FIX: `Ptr\[[^\]]+\]` ends on the closing `]` (non-word),
-        # so the shared trailing \b could never fire -- unlike
-        # `decode\[` elsewhere (bounded only by the opening `[`, always
-        # followed by a word-char type name), this alternative matches
-        # through the CLOSING bracket, and whatever follows a type
-        # declaration (` = `, `;`, a newline) is never a word
-        # character. Never matched. Also bounded the previously
-        # unbounded `[^\]]+` to `{1,200}`. (`!ptr` is left as-is: it's
-        # harmlessly masked by `ptr\.` matching the same text via its
-        # own valid boundary, since `!` immediately preceding `ptr` is
-        # a valid non-word-to-word transition.)
+        # 35. pointers: Scala Native's C interop: `Ptr[T]`, the C address types (`CString`, `CVoidPtr`, `CFuncPtrN`),
+        # the conversions to and from them, and `ptr.` / `!ptr` by name. `CStructN` is a layout; `alloc` /
+        # `stackalloc` are memory_alloc's (#11125). The `scalanative.unsafe` import counts, as #7863 pins it.
         "pointers": re.compile(
-            r"\bPtr\[[^\]]{1,200}\]|\b(?:scala\.scalanative\.unsafe|!ptr|ptr\.|CFuncPtr|CStruct\d+)\b"
+            r"\bPtr\[|\b(?:scala\.scalanative\.unsafe|CString|CVoidPtr|CFuncPtr\d{0,2}|toPtr|(?:from|to)C(?:Wide)?String)\b"
+            r"|(?:\bptr\.|(?<![\w-])!ptr)\b"
         ),
         # 36. memory_alloc: Manual Memory Management. Heap and Native allocations.
         # BUG FIX: `zone[ \t]*\{` ends on `{` and `alloc\[[^\]]+\]` ends
@@ -347,30 +695,53 @@ DEFINITION: dict[str, Any] = {
         "inline_asm": None,
         # --- PHASE 5: RESOURCE MANAGEMENT & STABILITY ---
         # 38. telemetry: Professional diagnostics (Structured logs).
+        # #12194 (ruling 2026-12-27): logger setup and annotations (`@Slf4j`) record nothing.
         "telemetry": re.compile(
-            r"\b(?:logger|log|ZIO\.log|LoggerFactory|log4cats|slf4j)\.(?:info|error|warn|debug|trace)\b|@Slf4j"
+            r"\b(?:logger|log|ZIO\.log|LoggerFactory|log4cats|slf4j)\.(?:info|error|warn|debug|trace)\b"
         ),
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs): Standard output.
-        "debug_prints": re.compile(r"\b(println|print|Console\.println)\b"),
+        # #9332: a console call only (`println(x)`, `Console.err.print(x)`, `System.out.printf(..)`); `writer.print(x)` goes to a
+        # writer, and a `def print(` declares one.
+        "debug_prints": re.compile(
+            r"(?<![\w.])(?<!def )(?:println|print|printf)[ \t]*\("
+            r"|\b(?:Console(?:\.err|\.out)?|System\.(?:out|err))\.(?:println|print|printf)\b"
+        ),
         # 40. explicit_casts (Explicit Type Casting): "Trust Me" Tax. Explicit type coercion.
         "explicit_casts": re.compile(r"\basInstanceOf\[[^\]]*\]|\.(?:toInt|toLong|toFloat|toDouble|toByte|toShort)\b"),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts) Aborting context.
+        # 41. panics_and_aborts (Error Exits: throw/panic/abort/sys.error/exit) Aborting context.
         "panics_and_aborts": re.compile(r"\b(throw|panic|abort|sys\.error|exit)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses) (Forced waits/sleep).
-        "thread_sleeps": re.compile(r"\b(Thread\.sleep|delay|setTimeout|setInterval)\s*\("),
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay) (Forced waits/sleep).
+        # #9332: any receiver (`time.sleep(ms)`, `TimeUnit.X.sleep`), a blocking `Await`, a park, and the forced delays.
+        "thread_sleeps": re.compile(
+            r"\b(?:sleep|delay|setTimeout|setInterval|Await\.(?:result|ready)|LockSupport\.park\w*)\s*\("
+        ),
         # 43. bitwise_ops (Bitwise Operations)
-        "bitwise_ops": re.compile(r"(?<!&)&(?!&)|(?<!\|)\|(?!\|)|<<|>>|\^|~"),
+        # #9332: operator position between value operands on one line. Not counted: `|` as a pattern alternative (a `case`
+        # line before its `if` guard, a trailing `|` continuing one), a `stripMargin` bar at a line start, `a|b` inside text,
+        # `~` as a binary parser combinator. A non-short-circuit `|` in a guard (`case x if a == 1 | b == 2 =>`) counts.
+        "bitwise_ops": re.compile(
+            r"[\w)\]][ \t]*(?:(?<!&)&(?!&)|\^|<<|>>>?)[ \t]*[\w(~]"
+            r"|(?m:^(?![ \t]*case\b)[^\n]*?[\w)\]][ \t]+(?<!\|)\|(?!\|)[ \t]+[\w(~])"
+            # `(?>...\bif\b)`: only the first guard `if` can lead to a `|` (a later one sees fewer), linear (#3641)
+            r"|(?m:^[ \t]*case\b(?>[^\n]*?\bif\b)[^\n]*?[\w)\]][ \t]+(?<!\|)\|(?!\|)[ \t]+[\w(~])"
+            r"|(?<![\w)\]])(?<![\w)\]][ \t])~[ \t]*[\w(]"
+        ),
         # 44. sync_locks (Resource Management & Stability) Coordinated threading.
-        "sync_locks": re.compile(r"\b(synchronized|volatile|Semaphore|Mutex|lock|unlock)\b"),
-        # 45. immutability_locks (Immutability Constraints) Immutability.
+        # #12170: calls and regions, not a lock's name, type or creation (owner ruling 2026-12-26).
+        "sync_locks": re.compile(
+            r"\bsynchronized\b(?=[ \t]*[({])|@volatile\b|(?:[lL]atch|[cC]ond(?:ition)?|[bB]arrier)\w{0,40}\.[ \t]*await\b"
+            r"|(?:[sS]em(?:aphore)?|[pP]ermits?|[mM]utex)\w{0,40}\.[ \t]*(?:release|permit|withPermit|lock)\b"
+            r"|" + _JVM_SYNC_CALLS
+        ),
+        # 45. immutability_locks (Immutability (const/readonly/final)) Immutability.
         "immutability_locks": re.compile(
-            r"\bfinal[ \t]+val\b|\bimmutable\.[A-Z]\w*"
+            r"\bfinal[ \t]+val\b|\bimmutable\.[" + CAPITAL + r"][" + ID_CONTINUE + r"]*"
         ),  # #2772 C1: `val` is scala's ordinary binding and `sealed` locks a hierarchy, not data; `final val` and choosing collection.immutable are the added locks
         # 46. cleanup (Resource Cleanup / Teardown) Resource release.
         "cleanup": re.compile(
             r"\b(?<!def )(?:dispose|close|cleanup|cancel|free)\b[ \t]*\(|\.(?:dispose|close|cleanup|cancel|free)\b|\b(?:bracket|finally|onException)\b"
         ),  # #2888 C1/C3: `def close():` declares and a token in a log string is a name; call or receiver form only
-        # 47. encapsulation (Encapsulation / Access Modifiers)
+        # 47. encapsulation (Private Scope: private/static/_name)
         "encapsulation": re.compile(r"\b(private|protected)\b|private\[[^\]]+\]"),
         # 48. listeners (Event Listeners / Observers) Waiting for state broadcasts.
         # BUG FIX: `on\(` ends on `(` (non-word), so the shared
@@ -391,13 +762,21 @@ DEFINITION: dict[str, Any] = {
         "serialization_parsing": re.compile(
             r"\b(io\.circe|decode\[|asJson|Json\.parse|Json\.toJson|upickle\.default)\b"
         ),
-        "regex_execution": re.compile(r'"[^"]+"\.r\b|\bRegex\s*\(|\.(findAllIn|findFirstIn|replaceAllIn)\b'),
+        "regex_execution": re.compile(
+            r'"[^"]+"\.r\b|\bRegex\s*\(|\.(?:findAllIn|findFirstIn|replaceAllIn|replaceFirstIn|findFirstMatchIn|findAllMatchIn)\b'
+            r"|\bPattern\.(?:compile|matches|quote)\b|\.matcher\s*\("
+        ),
         # BUG FIX: `Duration\s*\(` ends on `(` (non-word), so the
         # shared trailing \b only fired for the non-empty-argument form
         # (`Duration(5, SECONDS)`, where a digit follows the paren),
         # not the empty-argument form (`Duration()`).
+        # #9332: the java.time / scala.concurrent.duration surface and the clock reads, by call; `5.seconds` literals.
         "time_date_logic": re.compile(
-            r"\b(?:FiniteDuration|System\.currentTimeMillis|LocalDate\.now)\b|\bDuration\s*\("
+            r"\b(?:FiniteDuration|System\.currentTimeMillis|System\.nanoTime|SimpleDateFormat)\b|\bDuration\s*\("
+            r"|\b(?:Instant|Duration|Deadline|LocalDate|LocalDateTime|LocalTime|ZonedDateTime|OffsetDateTime|Period|Clock"
+            r"|ChronoUnit|DateTimeFormatter|Calendar|TimeZone|ZoneId)\.\w"
+            r"|\.(?:toNanos|toMillis|toSeconds|toMinutes)\b|\bnew\s+Date\b"
+            r"|\b\d+\.(?:nanos?|micros?|millis?|nanoseconds|microseconds|milliseconds|seconds?|minutes?|hours?|days?)\b"
         ),
         # BUG FIX: `Process\s*\(` ends on `(` -- same bug. Never
         # matched the common `Process("cmd")` form (a quote follows).

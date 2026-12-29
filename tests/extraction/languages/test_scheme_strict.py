@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _timing import assert_cpu_below
 
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 
@@ -525,7 +526,6 @@ def test_scheme_scope_walk_is_linear_on_pathological_input():
     harness's regex timer doesn't apply; time it directly on the shapes
     that would hurt a backtracking tokenizer.
     """
-    import time
 
     from gitgalaxy.core.detector import StructuralExtractor
 
@@ -540,18 +540,24 @@ def test_scheme_scope_walk_is_linear_on_pathological_input():
         '"' + "\\" * 200000,
     ]
     for payload in payloads:
-        t0 = time.perf_counter()
-        d._lisp_module_level_define_offsets(payload)
-        assert time.perf_counter() - t0 < 3.0, f"scope walk too slow on {payload[:12]!r}..."
+        # # CPU time, best of 3 (#4477): ~0.05 s honest, minutes if the walk backtracks
+        assert_cpu_below(
+            lambda payload=payload: d._lisp_module_level_define_offsets(payload),
+            3.0,
+            what=f"scope walk on {payload[:12]!r}...",
+        )
     # unterminated string only blinds its own line
     assert len(d._lisp_module_level_define_offsets(payloads[0])) == 19999
 
+
 def test_scheme_calls_out():
-    from gitgalaxy.standards.language_standards.languages.scheme import DEFINITION
     from _strict_harness import assert_redos_immune
+
+    from gitgalaxy.standards.language_standards.languages.scheme import DEFINITION
+
     pattern = DEFINITION["rules"]["calls_out"]
     ignore_set = DEFINITION["rules"]["_calls_out_ignore"]
-    
+
     assert pattern.groups == 1
     # Scheme calls_out is CALLS_OUT_LISP_FAMILY which is r"\(\s*([a-zA-Z0-9_!?*+/<>=.~$%^&:-]+)"
     assert pattern.findall("(probe-branch flag)") == ["probe-branch"]
@@ -566,6 +572,76 @@ def test_scheme_calls_out():
     assert "lambda" in ignore_set
     assert "export" in ignore_set
     assert "set!" in ignore_set
-    
+
     # ReDoS check
     assert_redos_immune(pattern, "(" + " " * 50000 + "x", timeout_sec=2.0)
+
+
+# ==============================================================================
+# #10128: the slicing shield reads Scheme's own literals, not C's
+# ==============================================================================
+# `'` (quote), `` ` `` (quasiquote), `//` and `/*` are code in a lisp. The C-like
+# default shield paired them as strings and comments, which hid `define`s and ran
+# function spans past their closing paren.
+
+
+def _scheme_units(code: str) -> dict:
+    from gitgalaxy.core.detector import StructuralExtractor
+
+    functions = StructuralExtractor("scheme", LANGUAGE_DEFINITIONS).splice(code, "")["functions"]
+    return {u["name"]: (u["start_line"], u["end_line"], u.get("calls_out_to") or []) for u in functions}
+
+
+_AFTER = "\n(define (after) (k))\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "(list 'a\n        (g x)))",  # quote, a second quote on no line
+        "(list '(p\n          q) (g x)))\n(define (mid) 'z)",  # quoted list over lines
+        "(g 'a x 'b))",  # two quotes on one line
+        "`(a ,(g x)\n     ,@(i x)))",  # quasiquote / unquote / unquote-splicing
+        '(g x "p ( \' ` ;\n \\" ) |"))',  # multi-line string with parens and escapes
+        "(g x)) ; ) ( ' `",  # line comment
+        "#| ( #| ' |# ) |#\n  (g x))",  # nested block comment
+        "(g #\\' #\\\" #\\` x))",  # quote-like character literals
+        "(g #\\( #\\) #\\; x))",  # paren and semicolon character literals
+        "(g //x /*y x))",  # `//` and `/*` identifiers
+        "(g '|odd (name| '|a)b| x))",  # parens inside |bar identifiers|
+    ],
+)
+def test_scheme_literals_do_not_hide_defines_or_move_span_ends(body):
+    code = "(define (f x)\n  " + body + _AFTER
+    units = _scheme_units(code)
+    lines = code.split("\n")
+    assert units["f"][0] == 1
+    assert units["after"] == (len(lines) - 1, len(lines) - 1, ["k"])
+    assert units["f"][1] < units["after"][0]
+    assert "k" not in units["f"][2]
+
+
+def test_scheme_name_applied_only_in_an_inner_define_belongs_to_it():
+    code = "(define (outer v)\n  (define q 'v)\n  (define (inner w)\n    (tarjan w))\n  (inner v))\n"
+    assert _scheme_units(code) == {"outer": (1, 5, ["inner"]), "inner": (3, 4, ["tarjan"])}
+
+
+def test_scheme_define_inside_a_multi_line_string_is_not_a_unit():
+    code = '(define banner "\n(define (ghost) (boo))\n")\n(define (h) (k))\n'
+    assert _scheme_units(code) == {"h": (4, 4, ["k"])}
+
+
+def test_scheme_referenced_but_not_applied_name_after_a_span_is_not_its_call():
+    code = "(define (f x)\n  (list 'tag x))\n\n(define table (vector handler 'other))\n(register! handler)\n"
+    # the two top-level applications are the module unit's calls (#10708, CALL-SC-004); `handler` is in neither
+    assert _scheme_units(code) == {"f": (1, 2, ["list"]), "__global_context__": (1, 6, ["vector", "register!"])}
+
+
+def test_scheme_slicing_shield_is_linear():
+    from gitgalaxy.core.detector import StructuralExtractor
+
+    shield = StructuralExtractor("scheme", LANGUAGE_DEFINITIONS)._build_brace_safe_stream
+    for unit in ("'a ", "`(a ,b) ", '"', "|(", "#| ", "#\\"):
+        code = unit * 100_000
+        assert_cpu_below(lambda c=code: shield(c, "scheme"), 2.0)
+        assert len(shield(code, "scheme")) == len(code)

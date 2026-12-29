@@ -4,20 +4,52 @@
   ],
   "value": [
     {
-      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": ".gitgalaxy/dependency_cache.db",
-      "Size": "20480 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Static Asset Blob without Intent: 2488 LOC)",
+      "Diagnostic Reason": "Blocked (Massive Static Asset Blob: 3915 LOC)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
       "Path": "PROVENANCE.json",
-      "Size": "74180 bytes"
+      "Size": "123583 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "abap/abap2xlsx/LICENSE",
+      "Size": "11353 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "abap/abapGit/LICENSE",
+      "Size": "1087 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "abap/abapgit_objects_core/LICENSE",
+      "Size": "1087 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "abap/abapgit_ui_pages/LICENSE",
+      "Size": "1087 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "ada/functional/LICENSE",
+      "Size": "1544 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 62 LOC)",
@@ -28,12 +60,12 @@
       "Size": "2316 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 21 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "ada/functional/functional_tests_config.ads",
-      "Size": "597 bytes"
+      "Path": "apex/fflib_apex_common/LICENSE",
+      "Size": "1524 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -124,12 +156,12 @@
       "Size": "1516 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Embedded Array/Matrix Payload: 5323 commas in 957 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "assembly/raspberrypi_baremetal/HelloWorld_CPU_Font8x8.asm",
-      "Size": "16070 bytes"
+      "Path": "assembly/rpi_smartstart_baremetal/LICENSE",
+      "Size": "1069 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -156,7 +188,7 @@
       "Size": "1120 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Diagnostic Reason": "Blocked (ignored directory: build)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
@@ -164,7 +196,7 @@
       "Size": "131 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Diagnostic Reason": "Blocked (ignored directory: build)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
@@ -184,11 +216,59 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "bms/carddemo_bms/LICENSE",
+      "Size": "10142 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "bms/cbsa/LICENSE",
+      "Size": "14197 bytes"
+    },
+    {
+      "Diagnostic Reason": "Unsupported Format (.undeterminable)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "2.2%",
+      "Path": "bms/cbsa/NOTICES",
+      "Size": "113521 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "bms/dbb_mortgage_bms/LICENSE",
+      "Size": "11357 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "bms/genapp/LICENSE",
+      "Size": "14199 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "c/cosmopolitan_intrin/LICENSE",
+      "Size": "759 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "c/cpython/LICENSE",
       "Size": "13804 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Monolithic Amalgamation: 36288 LOC exceeds safe regex boundaries)",
+      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 36288 LOC)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
@@ -200,16 +280,16 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "c/micropython/LICENSE",
-      "Size": "3389 bytes"
+      "Path": "c/freebsd_openpam/LICENSE",
+      "Size": "1769 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 2161 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "c/sqlite/parse.y",
-      "Size": "76434 bytes"
+      "Path": "c/micropython/LICENSE",
+      "Size": "3389 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -218,14 +298,6 @@
       "Identity Confidence": "0.0%",
       "Path": "cobol/CICS-Cobol/LICENSE",
       "Size": "18092 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 74 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "cobol/SOURCES.md",
-      "Size": "8878 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -340,6 +412,22 @@
       "Size": "11215 bytes"
     },
     {
+      "Diagnostic Reason": "Blocked (Explicitly Denied Extension: '.DOC')",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "cobol/gnucobol_internals/COPYING.DOC",
+      "Size": "22964 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (Unsupported Extension: '.LESSER')",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "cobol/gnucobol_internals/COPYING.LESSER",
+      "Size": "7652 bytes"
+    },
+    {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
@@ -367,7 +455,7 @@
       "Diagnostic Reason": "Unsupported Format (.undeterminable)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "8.2%",
+      "Identity Confidence": "8.0%",
       "Path": "cpp/NVDA/sconstruct",
       "Size": "24536 bytes"
     },
@@ -400,8 +488,64 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "cpp/serenity_ak_siphash_cpu/LICENSE",
+      "Size": "1341 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "crystal/crystal_stdlib_http/LICENSE",
+      "Size": "11798 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "crystal/kemal_framework/LICENSE",
+      "Size": "1059 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "csd/carddemo/LICENSE",
+      "Size": "10142 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "csd/cbsa/LICENSE",
+      "Size": "14197 bytes"
+    },
+    {
+      "Diagnostic Reason": "Unsupported Format (.undeterminable)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "2.2%",
+      "Path": "csd/cbsa/NOTICES",
+      "Size": "113521 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "csd/z_sms_gateway/LICENSE",
       "Size": "11357 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "csharp/powertoys_common/LICENSE",
+      "Size": "1120 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -560,8 +704,32 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "dart/dart_sdk_analyzer/LICENSE",
+      "Size": "1502 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "dart/dart_sdk_language_tests/LICENSE",
+      "Size": "1502 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "dart/flutter/LICENSE",
       "Size": "1519 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "db2_sql/carddemo_ddl/LICENSE",
+      "Size": "10142 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (Static Asset Blob without Intent: 1548 LOC)",
@@ -672,7 +840,79 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "elixir/elixir_stdlib/LICENSE",
+      "Size": "10173 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "elixir/elixir_tests/LICENSE",
+      "Size": "10173 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (Saturation: Line 98 exceeds 500 chars)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "elixir/phoenix_framework/code_reloader.ex",
+      "Size": "15222 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "erlang/cowboy_http_server/LICENSE",
+      "Size": "757 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "erlang/ranch_socket_pool/LICENSE",
+      "Size": "757 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "fortran/fpm_fortran/LICENSE",
+      "Size": "1073 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "fortran/stdlib_fortran/LICENSE",
+      "Size": "1081 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "fsharp/giraffe_web/LICENSE",
+      "Size": "11357 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "go/core/LICENSE",
+      "Size": "1453 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "go/go_runtime_rand/LICENSE",
       "Size": "1453 bytes"
     },
     {
@@ -684,12 +924,12 @@
       "Size": "11358 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 39 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "groovy/SOURCES.md",
-      "Size": "6283 bytes"
+      "Path": "go/kubernetes_kubectl_tls/LICENSE",
+      "Size": "11358 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -780,6 +1020,14 @@
       "Size": "1180 bytes"
     },
     {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "haskell/aeson_core/LICENSE",
+      "Size": "1500 bytes"
+    },
+    {
       "Diagnostic Reason": "Blocked (Unsupported Extension: '.cff')",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
@@ -792,7 +1040,47 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "haskell/xmonad_core/LICENSE",
+      "Size": "1562 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "hcl/terraform_aws_vpc/LICENSE",
+      "Size": "10173 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "hlasm/carddemo_hlasm/LICENSE",
+      "Size": "10142 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "hlasm/che4z_hlasm/LICENSE",
+      "Size": "14199 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "hlasm/zecs/LICENSE",
+      "Size": "11357 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "hlasm/zopeneditor_sample/LICENSE",
       "Size": "11357 bytes"
     },
     {
@@ -840,7 +1128,47 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "java/flutter_android_editing_tests/LICENSE",
+      "Size": "1519 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "java/selenium_grid_session_queue/LICENSE",
+      "Size": "11365 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "javascript/javascript_algorithms_bits/LICENSE",
+      "Size": "1083 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "javascript/node_tls_security_tests/LICENSE",
+      "Size": "156972 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "javascript/react/LICENSE",
+      "Size": "1088 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "javascript/react_error_codes/LICENSE",
       "Size": "1088 bytes"
     },
     {
@@ -850,14 +1178,6 @@
       "Identity Confidence": "0.0%",
       "Path": "javascript/threejs/LICENSE",
       "Size": "1081 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 48 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "jcl/SOURCES.md",
-      "Size": "3748 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -920,6 +1240,110 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_BuildScanUtils.kt",
+      "Size": "1883 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_CommonExtensions.kt",
+      "Size": "15105 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_FlakyTestStrategy.kt",
+      "Size": "139 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_Jvm.kt",
+      "Size": "1831 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_JvmCategory.kt",
+      "Size": "994 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_JvmVendor.kt",
+      "Size": "755 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_JvmVersion.kt",
+      "Size": "873 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_Os.kt",
+      "Size": "4047 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_PerformanceTestExtensions.kt",
+      "Size": "4067 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_common_VersionedSettingsBranch.kt",
+      "Size": "2527 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_configurations_BaseGradleBuildType.kt",
+      "Size": "602 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/.teamcity_src_main_kotlin_configurations_BuildDistributions.kt",
+      "Size": "1381 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "kotlin/gradle_kotlin/LICENSE",
+      "Size": "10174 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "livecode/livecode/LICENSE",
       "Size": "33518 bytes"
     },
@@ -956,14 +1380,6 @@
       "Size": "19829 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 30 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "lua/redis/sieve.lua",
-      "Size": "774 bytes"
-    },
-    {
       "Diagnostic Reason": "Blocked (Unsupported Extension: '.am')",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
@@ -978,6 +1394,94 @@
       "Identity Confidence": "0.0%",
       "Path": "m4/gnucobol/Makefile.am",
       "Size": "8297 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "m4/libffi_racket/LICENSE",
+      "Size": "1132 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (Unsupported Extension: '.am')",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "m4/libffi_racket/Makefile.am",
+      "Size": "6318 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "m4/nasm_autoconf_macros/LICENSE",
+      "Size": "1554 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "makefile/cosmopolitan_build_mk/LICENSE",
+      "Size": "759 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "makefile/micropython_make/LICENSE",
+      "Size": "3389 bytes"
+    },
+    {
+      "Diagnostic Reason": "Unsupported Format (.undeterminable)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "40.0%",
+      "Path": "makefile/micropython_make/examples_embedding_Makefile",
+      "Size": "686 bytes"
+    },
+    {
+      "Diagnostic Reason": "Unsupported Format (.undeterminable)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "40.0%",
+      "Path": "makefile/micropython_make/examples_natmod_re_Makefile",
+      "Size": "414 bytes"
+    },
+    {
+      "Diagnostic Reason": "Unsupported Format (.undeterminable)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "3.1%",
+      "Path": "makefile/micropython_make/ports_stm32_Makefile",
+      "Size": "21686 bytes"
+    },
+    {
+      "Diagnostic Reason": "Unsupported Format (.undeterminable)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "3.5%",
+      "Path": "makefile/micropython_make/ports_unix_Makefile",
+      "Size": "10312 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "markdown/airflow_job_lifecycle/LICENSE",
+      "Size": "10850 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "markdown/kubernetes_client_go/LICENSE",
+      "Size": "11358 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -1004,6 +1508,14 @@
       "Size": "13575 bytes"
     },
     {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "nix/angular_nix/LICENSE",
+      "Size": "1105 bytes"
+    },
+    {
       "Diagnostic Reason": "Blocked (Unsupported Extension: '.lock')",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
@@ -1026,6 +1538,22 @@
       "Identity Confidence": "0.0%",
       "Path": "nix/ghostty/flake.lock",
       "Size": "3326 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "objective-c/afnetworking/LICENSE",
+      "Size": "1102 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "objective-c/tensorflow_lite_objc/LICENSE",
+      "Size": "13575 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 73 LOC)",
@@ -1096,11 +1624,35 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "php/symfony_emoji_data/LICENSE",
+      "Size": "1068 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "plaintext/cpython/LICENSE",
       "Size": "13804 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "plaintext/django/LICENSE",
+      "Size": "1552 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (Unsupported Extension: '.python')",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "plaintext/django/LICENSE.python",
+      "Size": "14256 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (ignored directory: docs)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
@@ -1120,16 +1672,32 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "powershell/PowerToys/LICENSE",
-      "Size": "1120 bytes"
+      "Path": "pli/zopeneditor_sample/LICENSE",
+      "Size": "11357 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 99 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "powershell/runtime/processrc.ps1",
-      "Size": "3191 bytes"
+      "Path": "postgresql/pgvector_extension/LICENSE",
+      "Size": "1104 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "postgresql/pgvector_tests/LICENSE",
+      "Size": "1104 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "powershell/PowerToys/LICENSE",
+      "Size": "1120 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -1138,6 +1706,38 @@
       "Identity Confidence": "0.0%",
       "Path": "proto/tensorflow/LICENSE",
       "Size": "13575 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/airflow/LICENSE",
+      "Size": "10850 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/airflow_ai_providers/LICENSE",
+      "Size": "10850 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/airflow_opsgenie_tests/LICENSE",
+      "Size": "10850 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/django_db_tests/LICENSE",
+      "Size": "1552 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -1216,6 +1816,22 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "python/langchain_agents/LICENSE",
+      "Size": "1067 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/micropython_usb_tls/LICENSE",
+      "Size": "3389 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "python/numpy/LICENSE",
       "Size": "1593 bytes"
     },
@@ -1228,18 +1844,10 @@
       "Size": "9874 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 1695 LOC)",
+      "Diagnostic Reason": "Unsupported Format (.undeterminable)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "python/numpy/generate_umath.py",
-      "Size": "55081 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Unsupported Extension: '.i')",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
+      "Identity Confidence": "10.0%",
       "Path": "python/numpy/numpy.i",
       "Size": "103122 bytes"
     },
@@ -1256,8 +1864,64 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "python/opencv_dnn_conversion/LICENSE",
+      "Size": "11358 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/tensorflow_ml_ops/LICENSE",
+      "Size": "13575 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/tensorflow_model_fixtures/LICENSE",
+      "Size": "13575 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "python/twisted/LICENSE",
+      "Size": "1942 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "python/wtfpython/LICENSE",
       "Size": "460 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "rexx/dbb_mortgage_rexx/LICENSE",
+      "Size": "11357 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "rexx/genapp_rexx/LICENSE",
+      "Size": "14199 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "ruby/selenium_ruby/LICENSE",
+      "Size": "11365 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -1276,20 +1940,36 @@
       "Size": "1070 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Lexical Monotony: High structural repetition detected in 2342 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "rust/tokio/tokio_udp.rs",
-      "Size": "88127 bytes"
+      "Path": "rust/tokio_util_rand/LICENSE",
+      "Size": "1070 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 1541 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "rust/wasmtime/wasmtime_ir_instructions.rs",
-      "Size": "54752 bytes"
+      "Path": "rust/wasmtime/LICENSE",
+      "Size": "12243 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "scala/cobrix_scala/LICENSE",
+      "Size": "11215 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "scala/gradle_scala/LICENSE",
+      "Size": "10174 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -1332,36 +2012,12 @@
       "Size": "2327 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 37 LOC)",
+      "Diagnostic Reason": "Blocked (Unsupported Extension: '.LICENSE')",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "shell/freebsd-src/ckscripts.sh",
-      "Size": "903 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Lexical Monotony: High structural repetition detected in 2116 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "shell/freebsd-src/ed_test.sh",
-      "Size": "33274 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Saturation: Line 37 exceeds 500 chars)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "shell/haiku/generate_ids_from_drivers.sh",
-      "Size": "12673 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 203 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "shell/illumos-gate/inetd-upgrade.sh",
-      "Size": "5862 bytes"
+      "Path": "shell/illumos-gate/OPENSOLARIS.LICENSE",
+      "Size": "18924 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -1460,14 +2116,6 @@
       "Size": "1341 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 50 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "shell/serenity/generate_manpages.sh",
-      "Size": "1172 bytes"
-    },
-    {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
@@ -1480,7 +2128,31 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "sql/postgresql/sqlmap/LICENSE",
+      "Path": "solidity/openzeppelin_tokens/LICENSE",
+      "Size": "1090 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 851 LOC)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "solidity/solady_utils/src_utils_g_EnumerableMapLib.sol",
+      "Size": "32285 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "sql/spamassassin_mysql/LICENSE",
+      "Size": "11358 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "sql/sqlmap_postgresql/LICENSE",
       "Size": "18886 bytes"
     },
     {
@@ -1520,6 +2192,22 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "swift/ghostty_macos/LICENSE",
+      "Size": "1097 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "swift/vapor_sources/LICENSE",
+      "Size": "1080 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "tabular/tsv_genomics/LICENSE",
       "Size": "1147 bytes"
     },
@@ -1530,14 +2218,6 @@
       "Identity Confidence": "0.0%",
       "Path": "tabular/tsv_genomics/gwas_sample.tsv",
       "Size": "8022 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 29 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "tcl/SOURCES.md",
-      "Size": "3689 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -2488,16 +3168,32 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "typescript/angular_zonejs_mocha/LICENSE",
+      "Size": "1105 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "typescript/assemblyscript/LICENSE",
       "Size": "11357 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Lexical Monotony: High structural repetition detected in 11395 LOC)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "typescript/assemblyscript/builtins.ts",
-      "Size": "420717 bytes"
+      "Path": "typescript/effect_ai_anthropic/LICENSE",
+      "Size": "1083 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "typescript/excalidraw_text_wrapping/LICENSE",
+      "Size": "1067 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -2512,48 +3208,24 @@
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
+      "Path": "typescript/nx_util_ai/LICENSE",
+      "Size": "1093 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "typescript/pixijs_examples/LICENSE",
+      "Size": "1092 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
       "Path": "typescript/playwright/LICENSE",
       "Size": "11601 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 56 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "typescript/typescript_compiler/LICENSE.txt",
-      "Size": "9197 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Monolithic Amalgamation: 54435 LOC exceeds safe regex boundaries)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "typescript/typescript_compiler/checker.ts",
-      "Size": "3151774 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Lexical Monotony: High structural repetition detected in 6379 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "typescript/typescript_compiler/emitter.ts",
-      "Size": "273338 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Lexical Monotony: High structural repetition detected in 10824 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "typescript/typescript_compiler/parser.ts",
-      "Size": "539685 bytes"
-    },
-    {
-      "Diagnostic Reason": "Blocked (Lexical Monotony: High structural repetition detected in 10671 LOC)",
-      "Discovery Proof": "Radar Scan",
-      "Forensic Category": "Excluded Artifact",
-      "Identity Confidence": "0.0%",
-      "Path": "typescript/typescript_compiler/types.ts",
-      "Size": "487846 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -2602,6 +3274,14 @@
       "Identity Confidence": "0.0%",
       "Path": "xml/powertoys/MainWindow.xaml",
       "Size": "1922 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "yacc/prometheus_goyacc/LICENSE",
+      "Size": "11357 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
@@ -2684,6 +3364,22 @@
       "Size": "18886 bytes"
     },
     {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "zig/mach/LICENSE",
+      "Size": "751 bytes"
+    },
+    {
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
+      "Discovery Proof": "Radar Scan",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "0.0%",
+      "Path": "zig/tigerbeetle/LICENSE",
+      "Size": "10174 bytes"
+    },
+    {
       "Diagnostic Reason": "Unsupported Format (.undeterminable)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
@@ -2692,12 +3388,12 @@
       "Size": "79 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Monolithic Amalgamation: 37746 LOC exceeds safe regex boundaries)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "zig/zig/Sema.zig",
-      "Size": "1610629 bytes"
+      "Path": "zig/zig/LICENSE",
+      "Size": "1080 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (Machine-Generated Source Code Signature: 8582 LOC)",
@@ -2708,20 +3404,20 @@
       "Size": "181050 bytes"
     },
     {
-      "Diagnostic Reason": "Blocked (Saturation: Line 9 exceeds 500 chars)",
+      "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "zig/zls/langref.html.in",
-      "Size": "351215 bytes"
+      "Path": "zig/zig_std_linux_mips/LICENSE",
+      "Size": "1080 bytes"
     },
     {
       "Diagnostic Reason": "Blocked (System Exclusion, Hidden Directory, or Dynamic Ignored Dir)",
       "Discovery Proof": "Radar Scan",
       "Forensic Category": "Excluded Artifact",
       "Identity Confidence": "0.0%",
-      "Path": "zig/zls/mach/LICENSE",
-      "Size": "751 bytes"
+      "Path": "zig/zls/LICENSE",
+      "Size": "1068 bytes"
     },
     {
       "Diagnostic Reason": "Zero-Density Threshold (LOC: 173, Signals: 0)",
@@ -2770,6 +3466,22 @@
       "Identity Confidence": "91.0%",
       "Path": "cobol/gnucobol_internals/screenio.cpy",
       "Size": "10636 bytes"
+    },
+    {
+      "Diagnostic Reason": "Zero-Density Threshold (LOC: 60, Signals: 0)",
+      "Discovery Proof": "Single Indicator (Ext: .psd1)",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "91.0%",
+      "Path": "powershell/core/Microsoft.PowerShell.Management.psd1",
+      "Size": "1397 bytes"
+    },
+    {
+      "Diagnostic Reason": "Zero-Density Threshold (LOC: 74, Signals: 0)",
+      "Discovery Proof": "Single Indicator (Ext: .psd1)",
+      "Forensic Category": "Excluded Artifact",
+      "Identity Confidence": "91.0%",
+      "Path": "powershell/core/Microsoft.PowerShell.Management__Microsoft.PowerShell.Management.psd1",
+      "Size": "1708 bytes"
     },
     {
       "Diagnostic Reason": "Zero-Density Threshold (LOC: 57, Signals: 0)",

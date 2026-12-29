@@ -1,3 +1,6 @@
+---
+description: "You are operating within ghostty, a high-performance terminal emulator."
+---
 # AGENTS.md: ghostty Architectural Context & Engagement Rules
 
 ## 1. System Context & Paradigm
@@ -22,7 +25,7 @@ The following files are load-bearing "God Nodes." They possess extreme cumulativ
 * `src/shell-integration/bash/ghostty.bash` (Extreme Volatility Hotspot: 58.9% Churn. High risk of breaking user environments).
 
 ## 4. Threat & Security Boundaries
-**Status: SECURE PERIMETER (WITH RAW MEMORY & INJECTION CAVEATS).** Structural XGBoost Threat Intelligence audits have flagged 0 malicious artifacts. 
+**Status: SECURE PERIMETER (WITH RAW MEMORY & INJECTION CAVEATS).** No malware claim: the malware classifier never ran with a trained model and was removed (2026-11-19, research pending, #8430). 
 
 **CRITICAL WARNINGS:**
 1. **Raw Memory Manipulation:** Operations within the `src/stb/` C headers and `src/apprt/gtk/class/` Zig wrappers inherently rely on raw memory manipulation and pointer arithmetic (up to 10% Exposure). Any modifications to image resizing, buffer casting, or FFI pointers must be mathematically proven to prevent Use-After-Free (UAF), buffer overflows, or segmentation faults.

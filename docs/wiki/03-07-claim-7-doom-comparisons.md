@@ -1,4 +1,13 @@
+---
+title: "DOOM Ports Compared: How Code Drifts Across Languages"
+description: "How far DOOM's structure drifts when it is ported to other languages, measured by GitGalaxy's engine."
+---
 # Tracking the Genetic Drift of DOOM: A GitGalaxy Stress Test
+
+> **Updated study (31 October 2026):** this page is the first version of the DOOM comparison. The current study measures
+> 43 descendants at one engine version, checks every result against the source text, chance and unrelated programs, and
+> is published as **[DOOM's DNA](museum-of-code/teardown-of-doom.md)**
+> ([interactive edition](museum-of-code/doom-dna/index.html)).
 
 Building a multi-language static analysis engine is notoriously difficult. Every programming language operates on its own unique physical laws. C relies on raw memory and macro expansion, C# forces strict object-oriented hierarchies, and JavaScript lives and dies by event-driven closures.
 

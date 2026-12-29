@@ -21,7 +21,6 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Optional
 
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_names import (
     java_class_base,
@@ -29,14 +28,15 @@ from gitgalaxy.tools.cobol_to_java.cobol_to_java_names import (
     program_key_from_ir,
 )
 from gitgalaxy.tools.cobol_to_java.java_target import JavaTarget
+from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
 
 def generate_service_skeleton(
     ir_state: dict,
     package_name: str,
-    unit_key: Optional[str] = None,
-    target: Optional[JavaTarget] = None,
-    extras: Optional[dict] = None,
+    unit_key: str | None = None,
+    target: JavaTarget | None = None,
+    extras: dict | None = None,
 ) -> str:
     """Generates the Spring Boot @Service skeleton and stages DAG dependencies.
 
@@ -100,17 +100,25 @@ def generate_service_skeleton(
             java.append(f"    // TODO: AI AGENT - Implement or mock interface call to: {call_camel}Service")
         java.append("")
 
-    java.append(f"    public void execute{camel_prog}(/* Parameters mapped from Controller */) {{")
-    java.append(f'        log.info("Executing modernized business logic for {prog_id}");')
-    java.append("        // TODO: [AI AGENT] Implement extracted business rules here.")
-    if extras.get("methods"):
-        java.append("    }\n")
-        java.extend(extras["methods"])
+    # #4342: the generic executeX only for a program no skeleton forge gives an entry to. A CICS program (runTask), a
+    # CALLed one (handleCall) or a batch one (runBatch, run by its JCL step with that step's DDs and PARM) has no
+    # no-argument form: an executeX would be an entry with no COBOL behaviour behind it -- a batch program run with no
+    # DD statements is not the step its COBOL runs.
+    if has_generic_execute(extras):
+        java.append(f"    public void execute{camel_prog}(/* Parameters mapped from Controller */) {{")
+        java.append(f'        log.info("Executing modernized business logic for {prog_id}");')
+        java.append("        // TODO: [AI AGENT] Implement extracted business rules here.")
+        java.append("    }\n" if extras.get("methods") else "    }\n}")
+    if extras.get("methods") or not has_generic_execute(extras):
+        java.extend(extras.get("methods", []))
         java.append("}")
-    else:
-        java.append("    }\n}")
 
     return "\n".join(java)
+
+
+def has_generic_execute(extras: dict | None) -> bool:
+    """#4342: whether the service gets the generic executeX: no skeleton forge gave the program an entry."""
+    return not (extras or {}).get("entry")
 
 
 def main():
@@ -121,7 +129,9 @@ def main():
     parser = argparse.ArgumentParser(description="GitGalaxy Service Scaffolding Generator")
     parser.add_argument("ir_file", help="Path to the GitGalaxy _ir.json state dump")
     parser.add_argument("--pkg", default="com.gitgalaxy.modernized", help="Base Java package name")
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     ir_path = Path(args.ir_file).resolve()
     if not ir_path.exists():

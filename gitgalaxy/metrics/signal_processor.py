@@ -16,13 +16,25 @@ import math
 import re
 import statistics
 from collections.abc import Mapping
-from typing import Any, Optional, TypedDict
+from typing import Any, TypedDict
 
+from gitgalaxy.core.function_population import is_population_function
 from gitgalaxy.core.spatial_correlation import WEIGHTED_SIGNALS, weighted_view
 from gitgalaxy.metrics import archetype_classifier
 from gitgalaxy.standards import analysis_lens
 from gitgalaxy.standards import analysis_lens as config
 from gitgalaxy.standards.fidelity_table import FIDELITY_TABLE
+from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+
+# #3078: languages whose `globals` rule is None. Their encapsulation ratio was never measured: it is
+# None (NULL in the database), not the 1.0 that `1 - 0 / total` would report.
+_NO_GLOBALS_RULE = frozenset(
+    lang for lang, spec in LANGUAGE_DEFINITIONS.items() if spec.get("rules", {}).get("globals") is None
+)
+
+# #12095: languages where leaving the public mark off is what hides a function (zig `pub`, nim `*`). They have
+# no hiding marker, so their `encapsulation` rule is None; `_calc_api_exposure` counts the unmarked functions.
+_HIDDEN_BY_DEFAULT = frozenset(lang for lang, spec in LANGUAGE_DEFINITIONS.items() if spec.get("hidden_by_default"))
 
 
 class DirectoryGroupData(TypedDict):
@@ -122,8 +134,8 @@ class SignalProcessor:
 
     def __init__(
         self,
-        aperture_config: Optional[dict[str, Any]] = None,
-        parent_logger: Optional[logging.Logger] = None,
+        aperture_config: dict[str, Any] | None = None,
+        parent_logger: logging.Logger | None = None,
     ):
         """Initializes the signal processing engine with forensic constants and telemetry."""
         if parent_logger:
@@ -152,8 +164,11 @@ class SignalProcessor:
         arch_key = next((k for k in inference_model if k.startswith("ARCHETYPES_K")), None)
         self.GLOBAL_ARCHETYPES = inference_model.get(arch_key, {}) if arch_key else {}
 
-        # ---> NEW: Fetch Language-Specific Clustering Models <---
-        self.LANGUAGE_INFERENCE_MODELS = getattr(config, "SPECIFIC_FILE_INFERENCE_MODEL", {})
+        # #1157 width guard: how many classifications were refused because the live
+        # vector's width did not match the trained centroids, and whether that has
+        # already been reported once (one WARNING per instance, not one per file).
+        self.archetype_width_mismatches = 0
+        self._width_mismatch_reported = False
 
         # Fetch Structural Constants
         physics = getattr(config, "ENGINE_CONSTANTS", {})
@@ -192,13 +207,6 @@ class SignalProcessor:
             },
         )
 
-        # ---> NEW: Fetch the Archetype Matrix
-        self.CONTEXT_VIOLATION_MATRIX = security_profiles.get("CONTEXT_VIOLATION_MATRIX", {})
-
-        # Dimension-mismatch warnings are deduplicated per (vector len, centroid
-        # len, model) so a stale model doesn't spam one warning per function/file.
-        self._archetype_dim_warned: set[tuple[int, int, str]] = set()
-
         self.logger.info("Signal Processor Online | Context-Aware Risk Schema & ML Archetypes loaded.")
 
     def _classify_archetype(
@@ -215,30 +223,29 @@ class SignalProcessor:
         if not archetypes_dict:
             return best_match, 0.0, fingerprint
 
+        # #1157: a vector of a different width than the model was trained on cannot be
+        # compared meaningfully (a truncated comparison yields a confidently wrong label).
+        # Check every centroid once, before any distance is computed, and refuse to classify.
+        live_width = len(scaled_vector)
+        trained_widths = {len(centroid) for centroid in archetypes_dict.values()}
+        if trained_widths != {live_width}:
+            self.archetype_width_mismatches += 1
+            if not self._width_mismatch_reported:
+                self._width_mismatch_reported = True
+                self.logger.warning(
+                    "Archetype width mismatch (#1157): live feature vector has %d values but the "
+                    "trained centroids have width(s) %s; the vector was not classified (labelled "
+                    "Unclassified). Further refusals are counted silently in "
+                    "SignalProcessor.archetype_width_mismatches.",
+                    live_width,
+                    ", ".join(str(w) for w in sorted(trained_widths)),
+                )
+            return "Unclassified", 0.0, {}
+
         for arch_name, centroid_vector in archetypes_dict.items():
-            if len(scaled_vector) != len(centroid_vector):
-                # #1157/#1158: this mismatch used to be silently truncated
-                # (zip()/min() over the shorter sequence), producing a
-                # confidently-wrong archetype label with no signal that the
-                # classification was untrustworthy. Refuse to classify and say
-                # why instead. Warn once per (vector, centroid) length pair so
-                # a big scan doesn't spam one line per function/file.
-                warn_key = (len(scaled_vector), len(centroid_vector), arch_name)
-                if warn_key not in self._archetype_dim_warned:
-                    self._archetype_dim_warned.add(warn_key)
-                    self.logger.warning(
-                        "Archetype dimension mismatch: live vector has %d dims but centroid '%s' has %d; "
-                        "skipping classification rather than silently truncating",
-                        len(scaled_vector),
-                        arch_name,
-                        len(centroid_vector),
-                    )
-                return "Unclassified", 0.0, {}
-
             dist_sq = 0.0
-
-            for i in range(len(scaled_vector)):
-                dist_sq += (scaled_vector[i] - centroid_vector[i]) ** 2
+            for live_value, centroid_value in zip(scaled_vector, centroid_vector, strict=True):
+                dist_sq += (live_value - centroid_value) ** 2
 
             distance = math.sqrt(dist_sq)
             fingerprint[arch_name] = round(distance, 3)
@@ -347,47 +354,11 @@ class SignalProcessor:
             ext = f".{filename.split('.')[-1]}" if "." in filename else ""
             ghost_meta = meta.get("metadata", {})
 
-            # ==================================================================
-            # EXTENSION SPOOFING DETECTOR
-            # Punishes files claiming to be inert data but evaluated as executable code
-            # ==================================================================
-            if ext:
-                inert_disguises = {
-                    ".txt",
-                    ".md",
-                    ".csv",
-                    ".json",
-                    ".yaml",
-                    ".yml",
-                    ".xml",
-                    ".log",
-                    ".png",
-                    ".jpg",
-                    ".jpeg",
-                    ".gif",
-                    ".mp4",
-                }
-                executable_langs = {
-                    "shell",
-                    "python",
-                    "javascript",
-                    "typescript",
-                    "ruby",
-                    "perl",
-                    "php",
-                    "c",
-                    "cpp",
-                    "rust",
-                    "go",
-                    "java",
-                    "powershell",
-                }
-
-                if ext in inert_disguises and lang_id.lower() in executable_langs:
-                    self.logger.warning(
-                        f"🚨 SPOOFING DETECTED: {rel_path} claims to be {ext} but executed as {lang_id}!"
-                    )
-                    raw_signals["sec_extension_mismatch"] = 1
+            # #4126: the text-spoof check that stood here (an inert extension whose content was
+            # detected as an executable language) could not fire -- language detection never yields
+            # that pair (a script named .txt/.log/.md comes out `.undeterminable`). Disguised
+            # executables are now caught on the denied-extension path in galaxyscope's worker, by
+            # security_lens.detect_disguised_executable(). sec_extension_mismatch keeps its slot.
 
             # ==================================================================
             # CRITICAL SECRETS EXPOSURE OVERRIDE
@@ -437,6 +408,10 @@ class SignalProcessor:
                         ),
                         "control_flow_ratio": 0.0,
                         "ownership_entropy": 0.0,
+                        # temporal-crucible#29: Hassan change entropy (HCM1_LD_30), from the chronometer.
+                        "change_entropy": float(meta.get("temporal_telemetry", {}).get("change_entropy", 0.0)),
+                        **self._history_columns(meta),
+                        **self._unmeasured_encapsulation(lang_id),
                         "author_distribution": 0.0,
                         "ownership": dominant_author,
                         "domain_context": {
@@ -476,6 +451,10 @@ class SignalProcessor:
                         ),
                         "control_flow_ratio": 0.0,
                         "ownership_entropy": 0.0,
+                        # temporal-crucible#29: Hassan change entropy (HCM1_LD_30), from the chronometer.
+                        "change_entropy": float(meta.get("temporal_telemetry", {}).get("change_entropy", 0.0)),
+                        **self._history_columns(meta),
+                        **self._unmeasured_encapsulation(lang_id),
                         "author_distribution": 0.0,
                         "ownership": ghost_meta.get("ownership", "Unknown Architect"),
                         "domain_context": {
@@ -541,6 +520,10 @@ class SignalProcessor:
                         ),
                         "control_flow_ratio": 0.0,
                         "ownership_entropy": 0.0,  # <-- FIX: Documentation has no logic entropy
+                        # temporal-crucible#29: Hassan change entropy (HCM1_LD_30), from the chronometer.
+                        "change_entropy": float(meta.get("temporal_telemetry", {}).get("change_entropy", 0.0)),
+                        **self._history_columns(meta),
+                        **self._unmeasured_encapsulation(lang_id),
                         "author_distribution": 0.0,  # <-- FIX: Plaintext changelogs don't have Authorship Centralization risk
                         "ownership": dominant_author,
                         "indentation_style": self._calc_indentation_style(raw_signals),
@@ -600,7 +583,12 @@ class SignalProcessor:
             total_vars = signals.get("core_var_decl", 0)
             global_vars = signals.get("globals", 0)
 
-            if total_vars == 0 and global_vars == 0:
+            encapsulation_ratio: float | None
+            if global_vars == 0 and lang_id.lower() in _NO_GLOBALS_RULE:
+                # #3078: nothing could have counted a global. An embedded-language block that did
+                # count one keeps a number.
+                encapsulation_ratio = None
+            elif total_vars == 0 and global_vars == 0:
                 encapsulation_ratio = 1.0  # Safe by default if no state exists
             else:
                 # 1.0 = Perfect (0 globals). 0.0 = Terrible (All globals).
@@ -623,6 +611,7 @@ class SignalProcessor:
             f_feature_names = func_ml_brain.get("FEATURE_NAMES", [])
             f_weights = func_ml_brain.get("FEATURE_WEIGHTS", [1.0] * len(f_feature_names))
             f_caps = func_ml_brain.get("CAP_VALUES", {})
+            enc_lang_weight = analysis_lens.FUNCTION_ENCAPSULATION_LANG_WEIGHT.get(lang_id.lower(), 1.0)
             f_dna_sources = func_ml_brain.get("DNA_SOURCES", {})
             f_names = func_ml_brain.get("cluster_names", [])
             f_arch_key = next((k for k in func_ml_brain if k.startswith("ARCHETYPES_K")), None)
@@ -695,6 +684,8 @@ class SignalProcessor:
                             med = f_medians[i] if i < len(f_medians) else 0.0
                             iqr = f_iqrs[i] if i < len(f_iqrs) and f_iqrs[i] > 0 else 1.0
                             w = f_weights[i] if i < len(f_weights) else 1.0
+                            if fname == "log_density_def_encapsulation":
+                                w *= enc_lang_weight
                             scaled_vec.append(((v - med) / iqr) * w)
 
                         best_idx, best_dist = -1, None
@@ -702,7 +693,7 @@ class SignalProcessor:
                             if len(centroid) != len(scaled_vec):
                                 continue  # length guard (stale model) -> leaves Unclassified
                             d = 0.0
-                            for a, b in zip(scaled_vec, centroid):
+                            for a, b in zip(scaled_vec, centroid, strict=True):
                                 diff = a - b
                                 d += diff * diff
                             if best_dist is None or d < best_dist:
@@ -715,7 +706,7 @@ class SignalProcessor:
                     sorted_comps = sorted(float(c) for c in complexities)
                     n = len(sorted_comps)
                     index = range(1, n + 1)
-                    func_gini = (sum((2 * i - n - 1) * c for i, c in zip(index, sorted_comps))) / (
+                    func_gini = (sum((2 * i - n - 1) * c for i, c in zip(index, sorted_comps, strict=True))) / (
                         n * sum(sorted_comps)
                     )
             # ---> END FUNCTION-LEVEL ML CLASSIFICATION <---
@@ -731,24 +722,22 @@ class SignalProcessor:
 
             popularity = meta.get("popularity", 0)
 
-            # #ENGINE-PARITY: the file (global macro-species) and per-language
-            # (local micro-species) archetypes are now classified from the FULLY-
+            # #ENGINE-PARITY: the file archetype is classified from the FULLY-
             # assembled metrics in record_keeper (mirroring offline
-            # apply_file_clusters) and written back into this telemetry dict before
-            # the recorders read it. The old raw_vector built here used a hardcoded
+            # apply_file_clusters), which overwrites these placeholders -- label,
+            # centroid distance and per-centroid fingerprint (#4106) -- before the
+            # recorders read them. The old raw_vector built here used a hardcoded
             # feature set that silently drifted from the trainer -- the v2.8.0
-            # file_cluster "Unclassified"/mismatch bug. These are placeholders that
-            # record_keeper overwrites once every file metric + the function->file
-            # composition rollup are available.
+            # file_cluster "Unclassified"/mismatch bug.
+            #
+            # #4106: the per-language "local micro-species" model
+            # (SPECIFIC_FILE_INFERENCE_MODEL) is retired. Nothing had applied it
+            # since #3061, and it cannot be: its 74 features have no recorded order
+            # and match no feature space the engine computes. Revive it only as a
+            # retrained, self-describing brain (FEATURE_NAMES included).
             global_archetype = "Unclassified"
             global_drift = 0.0
             arch_fingerprint: dict[str, float] = {}
-
-            # B) LOCAL MICRO-SPECIES -- classified in record_keeper from the
-            # per-language self-describing brain (see above); placeholders here.
-            local_archetype = None
-            local_drift = 0.0
-            local_fingerprint: dict[str, float] = {}
 
             # ------------------------------------------------------------------
             # 2. CORE RISK EXPOSURE CALCULATIONS
@@ -804,10 +793,18 @@ class SignalProcessor:
                 "safety_score": saf_score,
                 "tech_debt": debt_score,
                 "verification": test_score,
-                "api_exposure": self._calc_api_exposure(signals, total_loc, popularity),
+                "api_exposure": self._calc_api_exposure(
+                    signals, total_loc, popularity, self._unmarked_hidden(lang_id, real_functions)
+                ),
                 "concurrency": self._calc_concurrency(loc, signals, mp_map.get("async", 1.0)),
                 "state_flux": self._calc_state_flux(loc, signals, mp_map.get("state_mutation", 1.0)),
-                "dead_code": self._calc_graveyard(total_loc, signals, mp_map.get("dead", 1.0)),
+                "dead_code": self._calc_graveyard(
+                    total_loc,
+                    signals,
+                    mp_map.get("dead", 1.0),
+                    unreferenced_count=int(meta.get("unreferenced_functions_count", 0) or 0),
+                    unreferenced_loc=float(meta.get("unreferenced_functions_loc", 0.0) or 0.0),
+                ),
                 "spec_match": spec_score,
                 "stability": stability_score,
                 "churn": 0.0,
@@ -843,7 +840,7 @@ class SignalProcessor:
                     temp_branches = 0
                     temp_args = 0
                 else:
-                    temp_branches = signals.get("branch", 0)
+                    temp_branches = signals.get("branch", 0) + signals.get("short_circuit", 0)
                     temp_args = signals.get("args", 0)
 
                 temp_signals = temp_branches + temp_args
@@ -872,12 +869,9 @@ class SignalProcessor:
 
             telemetry_payload = {
                 "archetype": global_archetype,
-                "encapsulation_ratio": round(encapsulation_ratio, 3),
+                "encapsulation_ratio": None if encapsulation_ratio is None else round(encapsulation_ratio, 3),
                 "global_drift": global_drift,
                 "archetype_fingerprint": arch_fingerprint,
-                "local_archetype": local_archetype,
-                "local_drift": local_drift,
-                "local_fingerprint": local_fingerprint,
                 "function_archetype_mix": function_archetype_mix,
                 "densities": {"cog_raw": round(cog_raw, 3)},
                 # Evidence-mass flag (#2655): consumers can tell a count-regime score
@@ -888,6 +882,9 @@ class SignalProcessor:
                 "raw_churn_freq": raw_churn_freq,
                 "func_complexity_gini": func_gini,
                 "ownership_entropy": ownership_score,
+                # temporal-crucible#29: Hassan change entropy (HCM1_LD_30), from the chronometer.
+                "change_entropy": float(meta.get("temporal_telemetry", {}).get("change_entropy", 0.0)),
+                **self._history_columns(meta),
                 "author_distribution": silo_exposure,
                 "ownership": dominant_author,
                 "indentation_style": self._calc_indentation_style(signals),
@@ -1250,7 +1247,7 @@ class SignalProcessor:
 
                 if btw is not None and btw > 0.05:
                     ai_topology["insights"].append(
-                        "Cognitive Choke Point: The AI sits on the shortest path between major system domains (High Betweenness). It is acting as an intelligent router, filter, or mandatory data transformer."
+                        "Cognitive Choke Point: The AI sits on the shortest path between major system domains (High Betweenness, a structural measure, not a validated fix-risk predictor)."
                     )
 
             ai_topology["signal_mass"] = {
@@ -1295,6 +1292,16 @@ class SignalProcessor:
             "z_score": repo_composition_z,
         }
 
+        total_unreferenced_functions = sum(int(f.get("unreferenced_functions_count", 0) or 0) for f in parsed_files)
+        total_population_functions = sum(
+            sum(1 for fn in (f.get("functions") or []) if is_population_function(fn)) for f in parsed_files
+        )
+        unreferenced_functions_ratio = (
+            round(total_unreferenced_functions / total_population_functions, 4)
+            if total_population_functions > 0
+            else 0.0
+        )
+
         return {
             "summary": {
                 "total_files": total_files,
@@ -1306,6 +1313,8 @@ class SignalProcessor:
                 "repo_composition_archetype": repo_composition_archetype,
                 "repo_composition_z": repo_composition_z,
                 "file_composition_distribution": file_composition_distribution,
+                "unreferenced_functions_count": total_unreferenced_functions,
+                "unreferenced_functions_ratio": unreferenced_functions_ratio,
             },
             "repo_macro_species": repo_macro_data,
             "unparsable_files": {
@@ -1453,10 +1462,23 @@ class SignalProcessor:
     # FORENSIC EQUATIONS (The Structural Models)
     # ==========================================================================
 
+    @staticmethod
+    def _unmeasured_encapsulation(lang_id: str) -> dict[str, None]:
+        """#3078: a bypassed file of a language with no `globals` rule reports no ratio. Without the key the
+        recorder defaults to 1.0."""
+        return {"encapsulation_ratio": None} if lang_id.lower() in _NO_GLOBALS_RULE else {}
+
+    @staticmethod
+    def _history_columns(meta: dict[str, Any]) -> dict[str, Any]:
+        """The chronometer's activity readings in plain units, for the file_data columns; absent keys stay absent (NULL = not measured)."""
+        tel = meta.get("temporal_telemetry", {})
+        keys = ("commits_365d", "commits_90d", "days_since_last_change", "authors_365d", "top_author_share_365d")
+        return {k: tel[k] for k in keys if k in tel}
+
     def _calc_raw_temporal_signals(self, temp: dict[str, Any]) -> tuple[float, float]:
         """Calculates Stability (Age) and Raw Churn (Seismic Frequency)."""
-        if not temp or not temp.get("is_git_tracked", False):
-            return 50.0, 0.0
+        if not temp or not temp.get("is_git_tracked", False) or temp.get("history_unreliable", False):
+            return 50.0, 0.0  # #4548: no usable history (non-git, shallow clone): neutral, not a score
 
         mtime = temp.get("mtime", 0.0)
         repo_min = temp.get("repo_min_time", mtime)
@@ -1586,7 +1608,7 @@ class SignalProcessor:
         # and files under 15 were forced to a flat 5.0), which put a cliff at 15 and
         # a discontinuity at 50/51 for the same branchless file (#2655). The old
         # "provably empty tiny file scores a true zero" carve-out is a special case.
-        branches = raw_signals.get("branch", 0)
+        branches = raw_signals.get("branch", 0) + raw_signals.get("short_circuit", 0)
         if branches == 0:
             return 0.0, 0.0
 
@@ -1666,7 +1688,7 @@ class SignalProcessor:
         net_exposure = attack - defense
 
         try:
-            score = 100.0 / (1.0 + math.exp(-t.get("sigmoid_slope", 12.0) * net_exposure))
+            score = 100.0 / (1.0 + math.exp(-t.get("sigmoid_slope", 4.0) * net_exposure))
         except OverflowError:
             score = 100.0 if net_exposure > 0 else 0.0
 
@@ -1718,7 +1740,7 @@ class SignalProcessor:
 
     def _calc_documentation(
         self,
-        functions: Optional[list[dict[str, Any]]] = None,
+        functions: list[dict[str, Any]] | None = None,
         doc_umbrella: float = 0.0,
     ) -> float:
         """The #2908 score contract (docs/risk_documentation_contract.md §1): of the
@@ -1874,16 +1896,44 @@ class SignalProcessor:
 
         return min(base_score, 100.0)
 
-    def _calc_graveyard(self, total_loc: float, raw_signals: dict[str, int], mp: float) -> float:
-        hits = raw_signals.get("dead_code", 0)
-        if hits == 0:
+    def update_dead_code_risk(self, parsed_files: list[dict[str, Any]]) -> None:
+        """Recompute ``risk_vector[dead_code]`` from repo-wide unreferenced functions (#3266)."""
+        if "dead_code" not in self.RISK_SCHEMA:
+            return
+        dead_idx = self.RISK_SCHEMA.index("dead_code")
+        for file_data in parsed_files:
+            rv = file_data.get("risk_vector")
+            if not isinstance(rv, list) or len(rv) <= dead_idx:
+                continue
+            if "dead_code" in (file_data.get("mitigations") or ()):
+                rv[dead_idx] = 0.0
+                continue
+            total_loc = float(file_data.get("total_loc") or file_data.get("coding_loc") or 0.0)
+            mp_map = (file_data.get("telemetry") or {}).get("multipliers") or {}
+            mp = float(mp_map.get("dead", 1.0))
+            unref_count = int(file_data.get("unreferenced_functions_count", 0) or 0)
+            unref_loc = float(file_data.get("unreferenced_functions_loc", 0.0) or 0.0)
+            rv[dead_idx] = round(
+                self._calc_graveyard(total_loc, {}, mp, unreferenced_count=unref_count, unreferenced_loc=unref_loc),
+                4,
+            )
+
+    def _calc_graveyard(
+        self,
+        total_loc: float,
+        _raw_signals: dict[str, int],
+        mp: float,
+        unreferenced_count: int = 0,
+        unreferenced_loc: float = 0.0,
+    ) -> float:
+        if unreferenced_count <= 0:
             return 0.0
 
         t = self.risk_tuning.get("dead_code", {})
-        deprecated_lines = hits * t.get("hit_mult", 3.0)
+        dead_lines = max(float(unreferenced_loc), unreferenced_count * t.get("hit_mult", 3.0))
         # Graveyard had its own mass floor before #2655 generalised the idea; the
         # tuning key still wins if set, otherwise the shared floor applies.
-        density = (deprecated_lines / max(total_loc, t.get("safe_mass_floor", self.EVIDENCE_MASS_FLOOR))) * 100.0
+        density = (dead_lines / max(total_loc, t.get("safe_mass_floor", self.EVIDENCE_MASS_FLOOR))) * 100.0
 
         threshold = t.get("threshold_base", 10.0) / max(mp, 0.1)
         try:
@@ -1893,13 +1943,26 @@ class SignalProcessor:
 
         return min(score, 100.0)
 
-    def _calc_api_exposure(self, raw_signals: dict, total_loc: int, popularity: int = 0) -> float:
+    @staticmethod
+    def _unmarked_hidden(lang_id: str, functions: list) -> int:
+        """#12095: the functions a hidden-by-default language keeps private by leaving the public mark off.
+
+        `is_public` already includes an imported file's uncalled functions, which are credited to `api`, so no
+        function counts on both sides of the ratio.
+        """
+        if lang_id.lower() not in _HIDDEN_BY_DEFAULT:
+            return 0
+        return sum(1 for f in functions if not f.get("is_public"))
+
+    def _calc_api_exposure(
+        self, raw_signals: dict, total_loc: int, popularity: int = 0, unmarked_hidden: int = 0
+    ) -> float:
         """
         RISK: Publicly exposed surfaces (api).
-        MITIGATION: Internal/Private boundaries (encapsulation).
+        MITIGATION: Internal/Private boundaries (encapsulation markers, or functions hidden by default).
         """
         api_hits = float(raw_signals.get("api", 0))
-        encapsulation = float(raw_signals.get("encapsulation", 0))
+        encapsulation = float(raw_signals.get("encapsulation", 0)) + unmarked_hidden
 
         if api_hits == 0:
             return 0.0
@@ -1910,7 +1973,6 @@ class SignalProcessor:
         # ---> ISOLATED NODE ADJUSTMENT <---
         # If a file exposes 50 APIs but has 0 inbound network edges, it is an isolated node.
         # We dampen the risk. If it has massive popularity, we amplify it.
-        network_multiplier = 1.0
         if popularity == 0:  # noqa: SIM108 -- block form keeps the inline 80%-reduction rationale readable
             network_multiplier = 0.2  # 80% reduction for orphaned APIs
         else:
@@ -2262,17 +2324,18 @@ class SignalProcessor:
         }
 
     def _generate_function_rankings(self, parsed_files: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-        all_funcs = [
-            {
-                "name": func.get("name", "anon"),
-                "file": f.get("name", "unknown"),
-                "impact": func.get("impact", 0),
-                "loc": func.get("loc", 0),
-            }
-            for f in parsed_files
-            for func in f.get("functions", [])
-            if isinstance(func, dict) and not func.get("calls_only")
-        ]
+        all_funcs = []
+        for f in parsed_files:
+            for func in f.get("functions", []):
+                if is_population_function(func):  # #4110
+                    all_funcs.append(
+                        {
+                            "name": func.get("name", "anon"),
+                            "file": f.get("name", "unknown"),
+                            "impact": func.get("impact", 0),
+                            "loc": func.get("loc", 0),
+                        }
+                    )
         all_funcs.sort(key=lambda x: x["impact"], reverse=True)
         return {
             "highest": all_funcs[:3],

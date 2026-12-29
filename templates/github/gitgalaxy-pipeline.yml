@@ -5,13 +5,24 @@ on:
     branches:
       - main
 
+# NOTE (#4918): the three `uses: squid-protocol/gitgalaxy@<sha>` steps run the action at the main commit the
+# lockfile markers below name (f674bfffe, #6530). Its action.yml installs GitGalaxy from templates/requirements/
+# with --require-hashes (v2.11.0 from PyPI), so no step installs unpinned. No release tag ships the lockfiles yet
+# (v2.11.0 predates them); move to that tag when one exists. Re-stamp with tests/tools/stamp_template_pins.py
+# run on main after the lockfiles change, never on a PR branch (a squash merge leaves that commit off main).
+# An explicit `version:` input of a release older than the `full` extra drops the optional engines (pip warns "does
+# not provide the extra 'full'" and the scan runs in Zero-Dependency Mode).
+#
+# WARNING, the import gate checks nothing at this pin: v2.11.0 names the command `supply-chain-firewall` (the
+# `import-policy-gate` name is unreleased) and its standalone CLI always passes, even on a blacklisted import
+# (#8428, fixed after v2.11.0). Do not rely on that job to block anything until the pin moves to a fixed release.
 jobs:
   vault-sentinel:
     name: Vault Sentinel
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: squid-protocol/gitgalaxy@v2.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: squid-protocol/gitgalaxy@f674bfffe73180187bc5a3f18b5fd3f2652b1557 # main 2026-10-24, hash-pinned v2.11.0
         with:
           tool: 'vault-sentinel'
           target: '.'
@@ -20,24 +31,25 @@ jobs:
     name: X-Ray Inspector
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: squid-protocol/gitgalaxy@v2.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: squid-protocol/gitgalaxy@f674bfffe73180187bc5a3f18b5fd3f2652b1557 # main 2026-10-24, hash-pinned v2.11.0
         with:
           tool: 'xray-inspector'
           target: '.'
 
-  supply-chain-firewall:
-    name: Supply Chain Firewall
+  import-policy-gate:
+    name: Import Policy Gate (checks nothing at this pin)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: squid-protocol/gitgalaxy@v2.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: squid-protocol/gitgalaxy@f674bfffe73180187bc5a3f18b5fd3f2652b1557 # main 2026-10-24, hash-pinned v2.11.0
         with:
-          tool: 'supply-chain-firewall'
+          tool: 'supply-chain-firewall'  # v2.11.0's name for import-policy-gate
           target: '.'
+      - run: echo "::warning::The v2.11.0 import gate never blocks (#8428). A green job is not a passed check."
 
   galaxyscope-report:
-    name: GalaxyScope Reporting (SARIF + ML Malware Gate)
+    name: GalaxyScope Reporting (SARIF Reporting)
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -45,25 +57,29 @@ jobs:
     env:
       GITGALAXY_LICENSE_KEY: 'COMMUNITY_FREE_TIER'
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
           cache: 'pip'
 
       - name: Install GitGalaxy & Full Precision Engines
         run: |
-          python -m pip install --upgrade pip
-          pip install "gitgalaxy[yaml]" tiktoken xgboost pandas numpy
+          GG_REF=f674bfffe73180187bc5a3f18b5fd3f2652b1557 GG_SHA256=afe6988fe90e47659a963be73e1c30a28128f0beb4d46977ec7185b4a8e80c7d # gg-pin:full
+          python -c "import sys,urllib.request as u; u.urlretrieve(sys.argv[1], sys.argv[2])" "https://raw.githubusercontent.com/squid-protocol/gitgalaxy/${GG_REF}/templates/requirements/full.txt" /tmp/gg-requirements.txt
+          echo "${GG_SHA256}  /tmp/gg-requirements.txt" | sha256sum -c -
+          pip install --require-hashes -r /tmp/gg-requirements.txt
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
 
       - name: Execute Zero-Trust Spectral Audit
         run: |
-          galaxyscope . --config .galaxyscope.yaml --fail-on-malware --sarif-only --output gitgalaxy-results.json
+          # --config is fatal on a missing file: pass it only when the repository has one
+          CONFIG_ARG=""; if [ -f .galaxyscope.yaml ]; then CONFIG_ARG="--config .galaxyscope.yaml"; fi
+          galaxyscope . $CONFIG_ARG --sarif-only --output gitgalaxy-results.json
 
       - name: Upload SARIF to GitHub Security Tab
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4
         with:
           sarif_file: gitgalaxy-results_sarif.json

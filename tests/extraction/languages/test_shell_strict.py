@@ -116,13 +116,11 @@ _SHELL_SIMPLE_CASES = [
     ("spec_exposure", "# [SPEC-123] audit tag", "# just a note"),
     ("ssr_boundaries", 'echo "Content-type: text/html"', "echo hello"),
     ("events", "mkfifo /tmp/pipe", "echo pipe"),
-    ("dependency_injection", "command -v git", "echo git"),
     ("macros", "alias ll='ls -la'", "ll='ls -la'"),
-    ("pointers", "declare -n ref=x", "declare x=1"),
     # --- PHASE 5 ---
     ("telemetry", "logger 'message'", "true"),
     ("debug_prints", "echo 'debug info'", "true"),
-    ("panics_and_aborts", "abort", "echo done"),
+    ("panics_and_aborts", "exit 1", "return 1"),
     ("thread_sleeps", "sleep 5", "date"),
     ("sync_locks", "flock /tmp/lock", "echo lock"),
     ("immutability_locks", "readonly CONST=1", "local CONST=1"),
@@ -152,7 +150,7 @@ def test_shell_signature_positive_and_negative(signature, positive, negative):
 def test_shell_dependency_capture_extracts_sourced_path():
     """
     `_dependency_capture` is the capture-group sibling of `import`, used by
-    the Network Graph / Supply Chain Firewall to extract the exact sourced
+    the Network Graph / Import Policy Gate to extract the exact sourced
     path rather than just detecting presence.
     """
     pattern = SHELL_RULES["_dependency_capture"]
@@ -162,6 +160,82 @@ def test_shell_dependency_capture_extracts_sourced_path():
     assert m2 and m2.group(1) == "./lib/helpers.sh"
     m3 = pattern.search("if [ -f .env ]; then source .env; fi")
     assert m3 and m3.group(1) == ".env"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "builtin source lib.sh",
+        "builtin -- . lib.sh",
+        "command -p source lib.sh",
+        "time -p . lib.sh",
+        "if ! source lib.sh; then :; fi",
+        "eval source lib.sh",
+        "FOO=1 BAR='a b' source lib.sh",
+        "\\. lib.sh",
+        "f() { . lib.sh; }",
+        'case "$os" in "linux") source lib.sh ;; esac',
+        " *) . lib.sh",
+    ],
+)
+def test_shell_source_behind_words_that_still_run_it(line):
+    """#10715: a prefix word, a group or a case pattern before `source` does not hide it, in either rule."""
+    assert SHELL_RULES["_dependency_capture"].findall(line) == ["lib.sh"]
+    assert SHELL_RULES["import"].search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "command -v source lib.sh",
+        "type source lib.sh",
+        "echo builtin source lib.sh",
+        "jq '{ . }' f.json",
+        "sed -n 's/^\\([a-z]*\\) . x$/y/p' f",
+        "see getrandom(2). Then stop",
+        'echo "press 1) to source"',
+    ],
+)
+def test_shell_source_lookalikes_are_not_the_builtin(line):
+    assert not SHELL_RULES["_dependency_capture"].search(line)
+    assert not SHELL_RULES["import"].search(line)
+
+
+def test_shell_dependency_capture_keeps_literal_tail_after_a_closed_variable_quote():
+    """#3798: `source "$OSH"/tools/x.sh` closes the quote before the literal tail; the
+    capture keeps the tail so the variable-path resolver can match it. Every spelling
+    of a variable prefix, and the shapes that must not change."""
+    pattern = SHELL_RULES["_dependency_capture"]
+    for line, want in [
+        ('source "$OSH"/tools/upgrade.sh', '$OSH"/tools/upgrade.sh'),
+        ('. "${OSH}"/tools/upgrade.sh', '${OSH}"/tools/upgrade.sh'),
+        ("source '$OSH'/tools/upgrade.sh", "$OSH'/tools/upgrade.sh"),
+        ('source "$OSH/tools/upgrade.sh"', "$OSH/tools/upgrade.sh"),
+        ("source $OSH/tools/upgrade.sh", "$OSH/tools/upgrade.sh"),
+        ('if [ -f x ]; then source "$OSH"/a.sh; fi', '$OSH"/a.sh'),
+        ('source "$f"', "$f"),
+        ('source "lib/a.sh"', "lib/a.sh"),
+        ('source "lib/a.sh" "b"', "lib/a.sh"),
+    ]:
+        m = pattern.search(line)
+        assert m and m.group(1) == want, line
+
+
+def test_shell_dependency_capture_reads_a_command_substitution_path_whole():
+    """#3641: `$(dirname "$0")/x.sh` holds spaces and quotes; the capture keeps the whole
+    word. A substitution with no literal path after it stays as before."""
+    pattern = SHELL_RULES["_dependency_capture"]
+    for line, want in [
+        ('. "$(dirname "$0")/x.sh"', '$(dirname "$0")/x.sh'),
+        ('. "$(cd "$(dirname "$0")" && pwd)/x.sh"', '$(cd "$(dirname "$0")" && pwd)/x.sh'),
+        (". `dirname $0`/x.sh", "`dirname $0`/x.sh"),
+        ('. "$(dirname "$0")"/x.sh', '$(dirname "$0")"/x.sh'),
+        (". $(which foo)", "$(which"),
+    ]:
+        m = pattern.search(line)
+        assert m and m.group(1) == want, line
+    for payload in (". $(" * 20000, ". $(" + "(" * 50000, ". $(" + "a()" * 30000, ". `" * 20000):
+        assert_redos_immune(pattern, payload)
 
 
 def test_shell_dead_code_single_comment_style_confirmed_no_second_style():
@@ -176,7 +250,7 @@ def test_shell_dead_code_single_comment_style_confirmed_no_second_style():
     """
     pattern = SHELL_RULES["dead_code"]
     assert pattern.search("# rm -rf /tmp/cache")
-    assert pattern.search("    # echo debug")
+    assert pattern.search('    # echo "debug"')
 
 
 def test_shell_lexical_family_no_block_terminator_state_to_confuse():
@@ -432,7 +506,7 @@ def test_shell_test_skip_comment_marker_leading_boundary_regression():
     pattern = SHELL_RULES["test_skip"]
     assert pattern.search("# SKIP: flaky test"), "'# SKIP' comment marker still didn't match"
     assert pattern.search("  # SKIP due to CI flakiness")
-    assert pattern.search("mock service_response"), "mock keyword form regressed"
+    assert not pattern.search("mock service_response"), "a mock is not a skipped test (#12170)"
     assert not pattern.search("# SKIPPED already handled elsewhere"), (
         "trailing boundary should still exclude 'SKIPPED' as a longer word"
     )
@@ -452,7 +526,8 @@ def test_shell_time_date_logic_flag_and_format_trailing_boundary_regression():
     pattern = SHELL_RULES["time_date_logic"]
     assert pattern.search("date +%Y-%m-%d"), "'date +FORMAT' form still didn't match"
     assert pattern.search("date -u"), "'date -u' flag form still didn't match"
-    assert pattern.search("sleep 5"), "bare sleep form regressed"
+    # #9338: a sleep is not a clock value (thread_sleeps owns it), so the old `sleep` alternative is gone.
+    assert not pattern.search("sleep 5"), "sleep is thread_sleeps', not time_date_logic"
     assert not pattern.search("updated_at=1"), "'update'-shaped word incorrectly matched"
 
 
@@ -524,9 +599,9 @@ def test_shell_ambiguity_sweep_shared_literals_are_not_bugs():
     - `safety` <-> `cleanup` on `trap '...' EXIT`: an EXIT trap is
       simultaneously defensive programming (guaranteed cleanup on exit) AND
       a resource-cleanup/teardown construct -- both are correct.
-    - `high_risk_execution` <-> `panics_and_aborts` on `kill`: sending a
-      signal is genuinely both a high-risk system call AND a
-      forceful-execution-interrupt construct.
+    - `high_risk_execution` <-> `panics_and_aborts` on `kill` was retired by
+      #9338: `kill` signals another process, it does not end this shell, so
+      only `exit` is an abort (a high-risk call stays high_risk_execution's).
     """
     structural_boundaries = SHELL_RULES["structural_boundaries"]
     encapsulation = SHELL_RULES["encapsulation"]
@@ -558,7 +633,7 @@ def test_shell_ambiguity_sweep_shared_literals_are_not_bugs():
 
     kill_call = "kill -HUP $pid"
     assert high_risk_execution.search(kill_call)
-    assert panics_and_aborts.search(kill_call)
+    assert not panics_and_aborts.search(kill_call)
 
 
 def test_shell_api_contract_2730():
@@ -586,3 +661,25 @@ def test_shell_api_contract_2730():
 
     # ReDoS detonation on an unterminated flag run.
     assert_redos_immune(api, "export " + "-f " * 40000, timeout_sec=3.0)
+
+
+def test_shell_nameref_in_any_flag_cluster_is_reflection():
+    """#9475: a nameref or indirect expansion names a variable at run time, whatever flags sit beside `n`."""
+    reflection = SHELL_RULES["reflection_metaprogramming"]
+    for src in ("local -n ref=x", "declare -nx ref=x", "declare -rn ref=x", "typeset -n ref=x", "echo ${!ref}"):
+        assert reflection.search(src), src
+    for src in ("declare -a arr", "local -i n=1", "declare -x ref=x", "echo -n hi", "my_declare -n ref=x"):
+        assert not reflection.search(src), src
+    assert_redos_immune(reflection, "declare -" + "n" * 100000 + "_", timeout_sec=3.0)
+
+
+def test_shell_recall_gaps_errexit_positional_default():
+    """#9475 recall gaps: `set -o errexit|nounset`, a non-\\w positional default."""
+    safety = SHELL_RULES["safety"]
+    for src in ("set -o errexit", "set -o nounset", "set -o pipefail", "set -e"):
+        assert safety.search(src), src
+    for src in ("set +o errexit", "set -o noclobber"):
+        assert not safety.search(src), src
+    # a positional default is a fallback form, `safety`'s; it is no injection marker (#12132)
+    for src in ("${1:-us-east-1}", "${1:-/tmp}", "${2:-a.b}", "${1:-production}"):
+        assert safety.search(src), src

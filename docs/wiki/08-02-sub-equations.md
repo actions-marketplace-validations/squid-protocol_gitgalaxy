@@ -1,3 +1,6 @@
+---
+description: "This static analysis extraction subsystem defines the raw regular expression inputs used by the metrics engine."
+---
 # Sub-Equations & Scanner Variables
 
 > **File Reference:** [`gitgalaxy/core/detector.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/core/detector.py)

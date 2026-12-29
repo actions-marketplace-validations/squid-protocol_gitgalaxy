@@ -18,9 +18,17 @@ Usage:
     python tests/tools/rosetta_audit.py                             # sibling ../keyword-rosetta, current galaxyscope
     python tests/tools/rosetta_audit.py --corpus <path> --baseline-bin <galaxyscope-of-engine-main>
     python tests/tools/rosetta_audit.py --allow-regressions         # report regressions as warnings, exit 0
+    python tests/tools/rosetta_audit.py --recheck-moved-corpus      # CI on main: see below
+
+An engine change and its companion corpus re-plant merge minutes apart, and a run on main can check the corpus out
+between the two (#9981: 23 seconds before the companion merged). With --recheck-moved-corpus, a run about to exit 1
+fetches the corpus's origin/main; if it is no longer the checked-out commit, it checks that out (the checkout MOVES:
+meant for CI's throwaway clone) and audits once more, and that verdict stands. An unmoved corpus or a failed git
+command keeps the first verdict.
+--advance-corpus only does that move (exit 0 if it moved, else 1), for the workflow's other corpus gate.
 
 Environment:
-    GALAXYSCOPE_BIN   the CURRENT build's galaxyscope (default: `galaxyscope` on PATH)
+    GALAXYSCOPE_BIN   the CURRENT build's `gitgalaxy` (default: the one on PATH); the corpus's verifier adds `scan`
     GITHUB_STEP_SUMMARY / GITHUB_ACTIONS   honoured when present (summary table + annotations)
 
 Exit codes:
@@ -74,7 +82,7 @@ def _corpus_languages(corpus: Path) -> list[str]:
     return sorted(p.parent.name for p in data.glob("*/expected_signals.json"))
 
 
-def _run_verifier(corpus: Path, language: str, galaxyscope_bin: str) -> tuple[str, str]:
+def _run_verifier(corpus: Path, language: str, galaxyscope_bin: str, jobs: int = 1) -> tuple[str, str]:
     """Runs keyword-rosetta's verify_language.py once. Returns (status, output tail).
 
     PASS/FAIL come from the verifier's own final line, not from its exit code alone: a crash
@@ -82,6 +90,8 @@ def _run_verifier(corpus: Path, language: str, galaxyscope_bin: str) -> tuple[st
     that as "FAIL" would report an infrastructure problem as corpus drift.
     """
     env = {**os.environ, "GALAXYSCOPE_BIN": galaxyscope_bin, "GITGALAXY_PATH": str(REPO_ROOT)}
+    # `jobs` verifiers at once: each gets an equal share of the cores for its scan pool (#4902)
+    env["GG_JOB_CORES"] = str(max(1, int(os.environ.get("GG_JOB_CORES") or os.cpu_count() or 1) // jobs))
     try:
         result = subprocess.run(
             [sys.executable, str(corpus / "tools" / "verify_language.py"), language],
@@ -173,12 +183,36 @@ def _write_summary(outcomes: list[Outcome], baseline_used: bool, allow_regressio
     Path(path).open("a", encoding="utf-8").write("\n".join(lines) + "\n")
 
 
+def advance_corpus(corpus: Path) -> bool:
+    """Check out origin's main in `corpus` when it differs from HEAD. False when it does not, or git failed."""
+    if not (corpus / ".git").exists():  # `git -C` would otherwise act on an enclosing repository
+        return False
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(corpus), *args], capture_output=True, text=True, check=True, timeout=120
+        ).stdout.strip()
+
+    try:
+        head = git("rev-parse", "HEAD")
+        git("fetch", "--quiet", "origin", "main")
+        tip = git("rev-parse", "FETCH_HEAD")
+        if tip == head:
+            return False
+        git("checkout", "--quiet", "--detach", tip)
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"rosetta_audit: could not re-check the corpus: {exc}")
+        return False
+    print(f"rosetta_audit: the corpus moved during this run ({head[:12]} -> {tip[:12]})")
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--corpus", type=Path, default=DEFAULT_CORPUS, help="keyword-rosetta checkout")
     parser.add_argument(
         "--baseline-bin",
-        help="galaxyscope of the baseline build (engine main); failing languages are re-run against it",
+        help="`gitgalaxy` (or, before #12084, `galaxyscope`) of the baseline build (engine main); failing languages are re-run against it",
     )
     parser.add_argument(
         "--allow-regressions",
@@ -186,7 +220,28 @@ def main(argv: list[str] | None = None) -> int:
         help="report regressions as warnings and exit 0 (the PR carries the rosetta:rebless-owed label)",
     )
     parser.add_argument("--jobs", type=int, default=max(1, min(4, os.cpu_count() or 1)))
+    parser.add_argument(
+        "--recheck-moved-corpus",
+        action="store_true",
+        help="before failing, fetch the corpus's origin/main and audit once more if it moved (moves the checkout)",
+    )
+    parser.add_argument(
+        "--advance-corpus",
+        action="store_true",
+        help="no audit: move the corpus to origin/main; exit 0 if it moved, 1 if not",
+    )
     args = parser.parse_args(argv)
+    if args.advance_corpus:
+        return 0 if advance_corpus(args.corpus.resolve()) else 1
+    code = _audit(args)
+    if code == 1 and args.recheck_moved_corpus and advance_corpus(args.corpus.resolve()):
+        print("rosetta_audit: auditing once more against the newer corpus; this verdict stands")
+        code = _audit(args)
+    return code
+
+
+def _audit(args: argparse.Namespace) -> int:
+    """One audit of the corpus as it is checked out now; returns the exit code."""
 
     corpus: Path = args.corpus.resolve()
     if not (corpus / "tools" / "verify_language.py").is_file():
@@ -197,9 +252,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"rosetta_audit: zero language folders with expected_signals.json under {corpus / 'data'}")
         return 2
 
-    current_bin = os.environ.get("GALAXYSCOPE_BIN") or shutil.which("galaxyscope") or ""
+    current_bin = os.environ.get("GALAXYSCOPE_BIN") or shutil.which("gitgalaxy") or ""
     if not current_bin or not Path(current_bin).exists():
-        print("rosetta_audit: galaxyscope not found -- set GALAXYSCOPE_BIN or activate the venv (pip install -e .)")
+        print("rosetta_audit: gitgalaxy not found -- set GALAXYSCOPE_BIN or activate the venv (pip install -e .)")
         return 2
     baseline_bin: str | None = args.baseline_bin
     if baseline_bin and not Path(baseline_bin).exists():
@@ -208,8 +263,10 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"rosetta_audit: {len(languages)} languages, corpus {corpus}, engine {current_bin}")
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = list(pool.map(lambda lang: _run_verifier(corpus, lang, current_bin), languages))
-    outcomes = [Outcome(lang, status, tail) for lang, (status, tail) in zip(languages, results)]
+        results = list(pool.map(lambda lang: _run_verifier(corpus, lang, current_bin, args.jobs), languages))
+    outcomes = [
+        Outcome(lang, status, tail) for lang, (status, tail) in zip(languages, results, strict=False)
+    ]  # reason: length may differ
     current = {o.language: o.status for o in outcomes}
 
     failed = [o for o in outcomes if o.status == FAIL]
@@ -217,9 +274,9 @@ def main(argv: list[str] | None = None) -> int:
     if baseline_bin and failed:
         print(f"rosetta_audit: {len(failed)} failed here; re-running those against the baseline build {baseline_bin}")
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            base_results = list(pool.map(lambda o: _run_verifier(corpus, o.language, baseline_bin), failed))
+            base_results = list(pool.map(lambda o: _run_verifier(corpus, o.language, baseline_bin, args.jobs), failed))
         baseline = {}
-        for o, (status, _tail) in zip(failed, base_results):
+        for o, (status, _tail) in zip(failed, base_results, strict=False):  # reason: length may differ
             o.baseline_status = status
             baseline[o.language] = status
 

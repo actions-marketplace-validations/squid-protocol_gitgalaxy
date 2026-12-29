@@ -1,3 +1,6 @@
+---
+description: "Phase 3 of the contract roadmap (`docs/contract_roadmap.md`, epic #2812): the sheet's last"
+---
 # The domain-sensor contracts, declared in one batch (#2897)
 
 Phase 3 of the contract roadmap (`docs/contract_roadmap.md`, epic #2812): the sheet's last
@@ -63,7 +66,8 @@ Two things the table cannot show and the reader should know:
   languages because the crucible carries no skipped tests. None of those is a defect.
 - **Kind was corrected where the rule's anchor said so.** The six import-anchored pack rules
   (`llm_orchestrator`, `llm_vector_store`, `ml_traditional`, `dl_frameworks`, `hardware_bridge`,
-  `cryptography` -- all `_IMPORT_WRAPPER` regexes) fire on the import statement and never on a
+  `cryptography` -- all import-anchored regexes; each matches only the library's
+  top-level package since #4150 and #4238) fire on the import statement and never on a
   use, so their kind is `declaration` (the import contract's unit, #2875), not `site`.
 
 ## The rows
@@ -89,7 +93,7 @@ rule fires on a bare word or string content.
 | `hardcoded_secrets` | subsystems | `site` | 3 / 0 | 0 | 0 | -- | honest zero: the three rules (ada, solidity, yaml) demand a credential-length literal; every other language is the security lens's `sec_hardcoded_secrets`, not a registry rule |
 | `inline_asm` | subsystems | `site` | 43 / 34 | 4 (3f) | 1 | `solidity`: `assembly {` | honest: 34 languages record the absence, the crucible has four embedded-assembly sites |
 | `macros` | subsystems | `declaration` | 43 / 15 | 4470 (130f) | 1 | `scheme` 96/file: `syntax-rules` | c/fortran `#if`/`#endif`, scheme `define-syntax`, m4 `define` read the sentence |
-| `memory_alloc` | subsystems | `site` | 43 / 10 | 3840 (207f) | 15 | `scheme` 150/file: `cons` | java/kotlin/scala/dart count unmanaged forms only (`Arena`, `memScoped`, `ffi.Allocator`) and read 0; javascript/typescript count every `new Error(`/`new Promise(` and scheme every `cons` -- the wrong side of a decision the registry already made (#2898); c `"malloc failed"` in a string (#2899). Feeds the `mitigated_memory_allocs` proximity tally. |
+| `memory_alloc` | subsystems | `site` | 43 / 10 | 3840 (207f) | 15 | `scheme` 150/file: `cons` | java/kotlin/scala/dart count unmanaged forms only (`Arena`, `memScoped`, `ffi.Allocator`) and read 0; javascript/typescript count every `new Error(`/`new Promise(` and scheme every `cons` -- the wrong side of a decision the registry already made (#2898); c `"malloc failed"` in a string (#2899); c deallocators (`free`, `kfree`, `vfree`, `devm_kfree`, `kmem_cache_free`) are requests-only excluded, counted by `cleanup` (#10763); likewise swift `free` / `.deallocate()` and lua `ffi.C.free`, haskell `free`, kotlin `nativeHeap.free`, fortran `DEALLOCATE` / `FREE` (#10892). Feeds the `mitigated_memory_allocs` proximity tally. |
 | `pointers` | subsystems | `site` | 43 / 13 | 41806 (306f) | 18 | `c` 520/file: `*tstate` | c/cpp/zig read the sentence; perl counts `->{key}`/`$$ref` managed references (#2898) |
 | `ssr_boundaries` | subsystems | `site` | 43 / 14 | 456 (57f) | 0 | `swift` 8/file: `Request` | 21 languages read 0 honestly (no SSR framework in the corpus); swift `Request` and perl `template` are bare words (#2899) |
 | `bitwise_ops` | resources | `site` | 43 / 7 | 31924 (413f) | 0 | `php` 432/file: `&` | php: 12316 of 15137 are `&` inside HTML-entity strings, perl `\|` inside regex strings (#2899); zig `&` address-of and `\|err\|` captures (#2898) |
@@ -176,7 +180,17 @@ batch's measurement record — these are the deltas against it:
   zig `bitwise_ops` requires zig-fmt operator spacing; python `vectorized_math`'s `@`
   gap no longer crosses newlines; python `cryptography` gains `hashlib`/`hmac`.
 - **Contract-level absences declared** (`None`): fortran `regex_execution`,
-  agc_assembly `explicit_casts`, scheme `memory_alloc`, perl `pointers`.
+  agc_assembly `explicit_casts`, scheme `memory_alloc`, perl `pointers`. #12095 added css and
+  html `closures`; c, html, perl, ruby, sqlite and yacc `generics`; db2_sql, ruby and sqlite
+  `decorators`; dart, hcl, kotlin, php, ruby and sqlite `macros`; erlang, livecode, shell and
+  solidity `pointers`; cobol, solidity and zig `regex_execution`; haskell `inline_asm`. The
+  reason is beside each key, and `test_stated_absence_cells_12095.py` pins them.
+  #12132 added r `inline_asm` (Rcpp compiles C++, a foreign-function bridge) and nim and shell `dependency_injection` (a
+  `concept` constrains a type; `command -v` looks up PATH and `${1:-x}` defaults an argument).
+- **Forms settled by #12131 / #12132** (`test_family_wrong_forms_12132.py`): a foreign-function *declaration* counts for
+  `ipc_rpc_bridges` where its calls read as ordinary application (haskell `foreign import`, Rcpp, Perl `Inline::C`); html
+  `decorators` counts a framework's directive, not an ordinary attribute;
+  Perl `tr///` is no regex and `split` is one.
 - **String/bare-word anchors** (#2899): fortran/scheme `scientific` call/head anchors,
   c `memory_alloc` call anchor, cpp `signal(`/`on(`/`callback(`, typescript `.emit(`,
   swift/perl `ssr_boundaries` type/call anchors, dart `ui_framework` exact case,
@@ -185,6 +199,17 @@ batch's measurement record — these are the deltas against it:
   (`detector.comment_analysis`), not a regex anchor — still open on #2898's margin;
   typescript `.emit(` is best-effort, the compiler's own `emit` calls remain
   by-name indistinguishable.
+- **Owner ruling, 2026-12-26 (#12132)**: Java's diamond `new ArrayList<>()` is not a `generics` site. The sentence counts
+  "the bracketed parameters", and an empty list names none. `List<String> xs = new ArrayList<>();` is one hit, the
+  declared type; `new ArrayList<String>()` still counts.
+- **Owner rulings, 2026-12-26 (#12170)**, applied in python, embedded_python, javascript, typescript, java, kotlin, go, rust,
+  csharp, cpp, c, ruby, php and swift:
+  - `listeners`: a shutdown or crash hook (`addShutdownHook`, `panic::set_hook`) is a site, like a signal handler. Waiting for a
+    file descriptor or socket to be ready (`epoll_ctl`, `kevent`, `selectors.register`, NIO `register`) is `events`'. Assigning a
+    handler property (`el.onclick = fn`) is a site, as C#'s `+=` is; assigning `null` is not.
+  - `test_skip`: a skip decided while the test runs (`pytest.skip()`, `t.Skip()`, `assumeTrue`) is a site. A
+    mock, stub, fake or spy is not: the test it serves still runs. Removed from the 19 languages that counted one.
+  - C++ `listeners` no longer reads a bare `handler`, `callback(` or `connect(a, b)`: a name, a call of the handler, a socket.
 
 ## Addendum: `auth_middleware` joins the family (#3004)
 
@@ -209,6 +234,11 @@ registry language that carries the other four sensors.
   (`SEND-SIGNON-SCREEN`) and comments, not one real `EXEC CICS SIGNON`; every rule in the
   rollout anchors to the invoking form (`EXEC CICS`/`EXEC SQL`, a call, an annotation), the
   same #2899 discipline as the batch.
+- **Golden coverage (#4108 slice 15)**: `cryptography` (`arch_crypto`) is import-anchored with a live rule in four languages
+  (python, embedded_python, javascript, typescript). `tests/extraction/languages/test_cryptography_live_rules.py` scans one
+  planted file per import shape (12 fire, 8 look-alikes stay 0, embedded_python's boot.py) and finds the detection sound.
+  The finding is a name-list gap: pycryptodome (`Crypto`), `nacl`, `jwt`, `passlib`, `paramiko`, `gnupg`, and npm `bcryptjs`,
+  `jose`, `tweetnacl`, `node-forge` do not count (strict xfails there; adding them moves golden).
 - **Vector parity**: the slot already existed, so activating producers changes no feature
   width and no `feature_contract_sha` — but the dimension goes from constant-zero to live,
   so the archetype brains were retrained with the activation (see
@@ -243,9 +273,50 @@ family addition that widens the archetype vector, unlike #3004's dormant-slot ac
   4/256 and 2/124 files respectively, with string-literal false-positive shapes (#2899) in
   both — not worth owning until it is. Unplanted in keyword-rosetta; `declared`, not
   `stated`.
+- **Golden coverage (#4108 slice 13)**: seven languages now carry a live rule (jcl, csd, postgresql, crystal, fsharp,
+  acs, zscript). The golden fixture fires only csd (6 files) and jcl (6 files); language-crucible has no crystal / fsharp /
+  acs / zscript directory and its sql files hold no `ALTER SYSTEM`-shaped statement, so the other five are a corpus gap, not
+  broken detection. `tests/extraction/languages/test_system_config_mutation_live_rules.py` scans a planted file per
+  language and pins a count, plus a look-alike that must stay 0. Known limit: crystal's rule matches inside a string
+  literal (the #2899 shape; strict xfail in that test).
+- **Golden coverage (#4108 slice 14)**: `auth_middleware` has a live rule in 27 languages but the golden fixture fires
+  in only six (c, java, php, ruby, solidity: one file each; powershell: six), 11 of 3,364 files. The other 21 live rules
+  (cpp, crystal, csharp, dart, fsharp, go, haskell, javascript, kotlin, objective-c, perl, pli, cobol, python,
+  rust, scala, shell, swift, typescript, zig, postgresql) are a corpus gap, not broken detection.
+  `tests/extraction/languages/test_auth_middleware_live_rules.py` scans a planted file per language and pins a count in
+  `def_auth`, plus a look-alike that must stay 0. Known limit: python's `check_password(` alternative lacks the
+  `(?<!def )` guard its `authenticate(` sibling has, so `def check_password(` counts (strict xfail in that test).
+  db2_sql, hlasm and sql-extension dispatch are not planted here.
 - **Vector parity**: appending the key grows `SIGNAL_SCHEMA` 97→98; the candidate archetype
   feature set grows 83→84 but stays unread until retrained — the v2.8.1 self-describing
   brains classify from their own recorded feature names, so shipped brains simply ignore
   the new key and archetypes are unchanged at scan time (this is the "non-breaking"
   property #3084's filing noted). The retrain owed at merge (batched with #3157's) makes
   the dimension live; `feature_contract_sha` re-pins in the retrain PR, not the signal PR.
+
+## Addendum: `serialization_parsing` scope (#12209)
+
+- **Sentence** (unchanged): *A call that encodes to or decodes from a structured interchange format -- JSON, XML, YAML,
+  CSV, protocol buffers, a marshal or unmarshal -- at its invocation.*
+- **Owner ruling, 2026-12-27**: count only real calls that read or write a structured format. OUT: base64/hex/URL
+  encoding, fixed binary packing, building a parser without calling it. IN: HTML parsing.
+- **Applied so far**: go and rust. So `json.NewDecoder(r)`, `csv.NewWriter(f)` or `gob.NewEncoder(w)` alone is no site;
+  the `Decode` / `Read` / `Write` call on the value is. Go reads those calls from the value's declared type or
+  constructor (`core/go_bound_calls.py`). The other
+  languages follow the #12293 rules, which this ruling has not been checked against.
+
+## Addendum: `telemetry` rulings (2026-12-27, #12194)
+
+- **Sentence** (unchanged, `docs/planted_family_contracts.md`): *A call that records a log line, a metric or a trace
+  through a logging or observability framework, as opposed to a bare print to standard output.*
+- **Owner rulings, 2026-12-27**:
+  1. Logger setup and logger annotations do not count: `getLogger`, `openlog`, `@Slf4j`, `[LoggerMessage]`.
+  2. Creating a metric instrument does not count; only recording to it does.
+  3. An "is debug on?" check does not count: `isDebugEnabled`, `log_enabled!`, `tracing::enabled!`.
+  4. A standard-library log writer counts: go `log.Printf` is not a bare print.
+- **Applied so far**: java, kotlin, c, cpp, go, rust, csharp, scala, groovy, yacc, php and swift. The other languages
+  have not been checked against these four.
+- **Reading used**: a tracing attribute that opens a span (rust `#[instrument]`) records a trace and still counts;
+  ruling 1 is about logger setup.
+- **Known limit**: an instrument held in a variable is known by its name (`requestCounter.increment()`), so one named
+  otherwise is missed, and a plain adder named like an instrument counts.

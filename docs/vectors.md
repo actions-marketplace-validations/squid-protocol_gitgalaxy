@@ -1,3 +1,6 @@
+---
+description: "**Status: current.** [gitgalaxy#2991](https://github.com/squid-protocol/gitgalaxy/issues/2991)"
+---
 # The 13 per-file vectors: names, meaning, and the validation record
 
 **Status: current.** [gitgalaxy#2991](https://github.com/squid-protocol/gitgalaxy/issues/2991)
@@ -35,10 +38,15 @@ keyword counts, danger vocabulary, complexity, per-file totals, pooled, density-
 length-matched, or banded — reduced to file size; the nulls are equivalence-confirmed, not
 just non-significant, on two independent repositories
 (temporal-crucible `docs/HYPOTHESES.md`, "the plain-language summary" and point 2). What
-*did* validate is that the vectors reliably characterize **what a change did**: the fix-shaped
-composite tracks a security-fix → ordinary-fix → control → revert gradient cleanly, and
-per-vector deltas correspond to real code events (guard code added, threading introduced,
-debt markers diluted). That is a real, useful, differentiated capability. It measures activity
+*did* validate is that the vectors characterize **what a change did**: per-vector deltas
+correspond to real code events (guard code added, threading introduced, debt markers diluted),
+and the fix-shaped composite separates fixes from non-fixes. It does not separate security fixes
+from ordinary bug fixes: the security-fix → ordinary-fix → control → revert gradient seen at file
+grain collapsed when only the patch's own lines were scored (curl, exploratory: fix classes about
+49–57% fix-shaped, controls 39%, reverts 10%; the file-grain security spread reads as a
+bystander-file artifact; temporal-crucible `docs/HYPOTHESES.md`, "Hunk-grain grammar", tc#34).
+The registered replication on openssl (X-H2) has not been scored yet. That is a real, useful,
+differentiated capability, narrower than a security-fix detector. It measures activity
 and surface, not defect probability — hence the rename below.
 
 ## The name table
@@ -80,10 +88,14 @@ epistemic status:
 - **The predictive layer** (2 of the 13 vectors, `hist_stability` and `hist_churn` — plus
   recidivism and change-entropy features not yet exposed as scored vectors at all): the
   **history** family. This is the layer the record actually validated as carrying defect-lift
-  beyond size. It is presently inert: every scan runs with `GITGALAXY_DISABLE_GIT_HISTORY`
-  set, so `hist_stability` and `hist_churn` are ablated to zero in every recorded scan today
-  ([temporal-crucible#29](https://github.com/squid-protocol/temporal-crucible/issues/29),
-  "Engine gap: process features are ablated to zero in every scan"). The `hist_` prefix
+  beyond size. It is inert only where history is off: the pinned-corpus scans (golden masters, crucible
+  runs) set `GITGALAXY_DISABLE_GIT_HISTORY` by design, so there `hist_stability` and `hist_churn` read the neutral
+  values. Ordinary scans of a git checkout measure them; in the v2.12.0 population database they are non-neutral for a
+  large share of sampled files (churn above zero in about a fifth, stability varying in about a third; 243 and 488 of 580
+  repositories). The two gauges are one axis (rank correlation about -0.86 within a repository) and are superseded by the
+  plain readings of wiki 08-27, now persisted as `commits_365d`, `commits_90d`, `days_since_last_change`, `authors_365d`
+  and `top_author_share_365d`
+  ([temporal-crucible#29](https://github.com/squid-protocol/temporal-crucible/issues/29)). The `hist_` prefix
   marks this family as **promoted pending** temporal-crucible#29's history-enabled mode
   shipping, and then passing the defect-lift gate defined in
   [gitgalaxy#2987](https://github.com/squid-protocol/gitgalaxy/issues/2987) ("a signal earns
@@ -120,7 +132,7 @@ chance (`class_signals.md`, "Collapsed binary: fix-like vs control").
 **(3) Explicit non-claims.** This value is not a defect-probability estimate. Per-file
 standing levels of the structural family this vector belongs to were shown to track file
 size, with the corresponding nulls equivalence-confirmed on a second, independent repository
-(nDPI Stage-2 TOST: effect 0.000, CI ⊂ ±0.10 — `docs/HYPOTHESES.md`, "Stage-2 … equivalence
+(nDPI Stage-2 TOST: effect 0.000, CI ⊂ ±0.10 — temporal-crucible `docs/HYPOTHESES.md`, "Stage-2 … equivalence
 CIs"). A rise in `complexity_load` after a change does not indicate the change made the file
 more dangerous.
 
@@ -142,10 +154,10 @@ its pre-registered direction after a security fix on curl (H3: p=0.0072) — a g
 event-grounded positive, and the strongest single piece of evidence that the engine's
 vocabulary carries real security semantics at the delta level. It did **not** replicate on
 the second repository: in the nDPI cross-repo battery, every structural signature including
-`guard_balance` failed to replicate (`docs/HYPOTHESES.md`, "Scope of validation to date"). The
+`guard_balance` failed to replicate (temporal-crucible `docs/HYPOTHESES.md`, "Scope of validation to date"). The
 mechanism is documented as being about formula *shape*: `guard_balance` is a net over
 unlike-signed inputs, which is why it moved at all, while every density-shaped vector stayed
-flat or produced an artifact (`docs/HYPOTHESES.md`, "What one repo taught us", point 2).
+flat or produced an artifact (temporal-crucible `docs/HYPOTHESES.md`, "What one repo taught us", point 2).
 
 **(3) Explicit non-claims.** This value is not a defect-probability estimate. It is a
 single-repository positive that did not survive cross-repo replication; it should not be read
@@ -257,14 +269,18 @@ still-open predictive candidate. With proper statistical power (28/42 positives,
 expansion), small-file centrality is dead — PageRank in ≤22-line files is actually *inverted*
 (AUC 0.259) — but the shape is a genuine inverted U: centrality carries real lift specifically
 in **mid-size files** (49–108 LOC: PageRank lift +0.145, lower bound +0.020; popularity lift
-+0.132, lower bound +0.025 — `docs/bh_eval.md`, B-H1/B-H2 results, cited in
-`docs/HYPOTHESES.md` point 4). This candidate is **registered for repo #3 (openssl), not yet
++0.132, lower bound +0.025 — temporal-crucible `docs/bh_eval.md`, B-H1/B-H2 results, cited in
+temporal-crucible `docs/HYPOTHESES.md` point 4). This candidate is **registered for repo #3 (openssl), not yet
 validated or claimed** as a general result.
 
 **(3) Explicit non-claims.** This value is not currently a validated defect-probability
 estimate. The mid-band centrality candidate is a pre-registered hypothesis awaiting a third,
 independent repository — it has not cleared that bar yet. Do not treat current
 `connectivity` values as validated risk indicators ahead of that result.
+A separate exploratory study (temporal-crucible `docs/fix_radius_orchestrators.md`, 30 repositories in C, Go and Java) found that
+file-level PageRank and betweenness add nothing to fix counts once LOC is controlled (partial Spearman
+-0.06 to +0.10, only openssl significant). It did not analyse size bands, so it neither confirms nor
+contradicts the mid-size candidate above, and its fix label was not audited for precision: read it as descriptive.
 
 **(4) Appropriate vs inappropriate uses.** Appropriate today: surfacing structurally central
 or heavily-depended-upon files for change-impact assessment and blast-radius annotation;
@@ -285,7 +301,7 @@ the dataset (+47.1 per-event mean). The audit traced it: the CVE fix itself
 (`lib/ws.c`) moved only +0.78; the rest of the swing was a companion test file
 (`tests/http/test_20_websockets.py`) where `concurrency_surface` went from 0 to 87.26 because
 the test added a new `threading` harness (`exposure_history_report.md`, footnote on the largest
-rise; `docs/instrument_controls_forensics.md`). The meter worked exactly as built — threading
+rise; temporal-crucible `docs/instrument_controls_forensics.md`). The meter worked exactly as built — threading
 appeared in the file, the meter moved. The only miscalibration was the name: "risk" implied a
 vulnerability signal; what actually happened was ordinary test infrastructure being added.
 
@@ -348,7 +364,7 @@ top-10 entries, crowding out the vectors that actually differed between those fi
 therefore **not computed unless you ask for it**:
 
 ```
-galaxyscope <target> --spec-alignment
+gitgalaxy scan <target> --spec-alignment
 ```
 
 When disabled it is absent from every display surface rather than shown as `0.0`, which would
@@ -369,7 +385,7 @@ commit-size-shaped signal.
 co-movement cluster identified in the keyword-pool exploration: its summed delta correlates
 with net-LOC at ρ=+0.66, above the program's own |ρ|≥0.5 threshold for flagging a signal as a
 size proxy rather than something moving independently of size
-(`docs/keyword_pools_explore.md`, "cluster 1 {state_flux, struct_snake_case, struct_var_decl}
+(temporal-crucible `docs/keyword_pools_explore.md`, "cluster 1 {state_flux, struct_snake_case, struct_var_decl}
 … SIZE PROXY"). The disposition table's verdict is KEEP with an explicit size caveat, or
 demote.
 
@@ -398,15 +414,18 @@ tooling — on curl, 6 of 392 CVE/control-implicated files (`exposure_history_re
 nDPI, 0 of 197 (`ndpi_exposure_report.md`). "CVEs live in protocol code, credentials in test
 fixtures," as the record puts it. Disposition: **REWORK** to a plain count-based "credential
 material present" flag — which is also why this vector's new name is `credential_material`
-rather than a surface/density-implying name.
+rather than a surface/density-implying name. The rework is planned, not implemented: the shipped
+vector is still the density formula (`SignalProcessor._calc_secrets_risk`), and the name
+describes the intended flag, not the current computation.
 
 **(3) Explicit non-claims.** This value is not a defect-probability estimate, and — beyond the
 general caveat — it is not currently a useful security-risk indicator at all: it is strongly
 size-correlated as formulated, and it has been shown twice, on two repositories, to fire on
 files that are not where vulnerabilities actually live.
 
-**(4) Appropriate vs inappropriate uses.** Appropriate: as a raw presence flag for "does this
-file contain credential-shaped strings" (secrets-scanning triage, pending the rework).
+**(4) Appropriate vs inappropriate uses.** Appropriate: as a rough signal for "does this
+file contain credential-shaped strings" (secrets-scanning triage); until the rework lands it is a
+density score, not a presence flag, so read the underlying Hard-Coded Secrets count instead.
 Inappropriate: using the current score as a vulnerability or risk indicator of any kind.
 
 ---
@@ -424,19 +443,20 @@ history-enabled mode, not already a shipped predictive layer.
 
 - **Churn** (change frequency) is the strongest single structural-adjacent feature measured
   anywhere in the program pooled (AUC 0.859), on par with a raw line count
-  (`docs/incremental_value.md`, `docs/centrality_bands.md`).
+  (temporal-crucible `docs/incremental_value.md`, temporal-crucible `docs/centrality_bands.md`).
 - **Recidivism** (prior-fix count — closely related to this family, though not itself one of
   the 13 scored vectors today) is the single most replicated result of the whole program:
-  decisive on both repositories, p<1e-4 (`docs/HYPOTHESES.md`, RW-H2).
+  decisive on both repositories, p<1e-4 (temporal-crucible `docs/HYPOTHESES.md`, RW-H2).
 - **Change entropy / Hassan HCM** (`HCM1_LD_30`) is the only *feature* in the entire program
   to beat a line count out-of-selection: selected on CVE labels, then validated frozen on
   fresh bug labels at AUC 0.868 vs LOC's 0.830 (lift +0.038, lower bound +0.021 —
-  `docs/bh_eval.md`, B-H3).
+  temporal-crucible `docs/bh_eval.md`, B-H3).
 
 **What this means for the current columns.** As shipped today, `hist_stability` and
-`hist_churn` (persisted as `risk_stability`/`risk_churn`) are computed with
-`GITGALAXY_DISABLE_GIT_HISTORY` set in every scan, so both are **ablated to zero on every
-recorded row** — they currently carry no signal at all, predictive or descriptive
+`hist_churn` (persisted as `risk_stability`/`risk_churn`) are neutral wherever
+`GITGALAXY_DISABLE_GIT_HISTORY` is set (the pinned-corpus scans); in ordinary scans of a git checkout they carry
+the history signal, as one redundant axis (they are the 365-day commit count and the days since the last change in two
+forms). The plain-unit columns that replace them are described in wiki 08-27
 ([temporal-crucible#29](https://github.com/squid-protocol/temporal-crucible/issues/29)). Do
 not read a currently-recorded `hist_stability` or `hist_churn` value as meaningful, in either
 direction, until history-enabled mode ships and the resulting metric clears
@@ -480,8 +500,8 @@ It was not repairable in place, for two reasons:
 
 - **~31% of the sum was constant or dead.** `spec_alignment` and `doc_surface` are
   ceiling-defaulted where the convention is absent (#3111, #3114); `hist_stability` and
-  `hist_churn` are ablated to zero in every scan today (`GITGALAXY_DISABLE_GIT_HISTORY`;
-  temporal-crucible#29, promotion pending #2987).
+  `hist_churn` were neutral wherever `GITGALAXY_DISABLE_GIT_HISTORY` is set (the pinned-corpus scans;
+  temporal-crucible#29, promotion pending #2987) and measured otherwise.
 - **It contradicted this document.** The vectors were renamed to activity/content *surface
   meters* precisely because the per-file standing-risk claim did not survive the
   temporal-crucible validation (#2982, #2991). Summing them re-created exactly the composite
@@ -492,13 +512,18 @@ in the LLM brief's ranked-artifacts section, now ordered by **structural magnitu
 annotated with **blast radius** (#3113). Both are unit-honest: magnitude is explicitly not a
 risk score, and blast radius is a normalized PageRank over resolved imports.
 
+Blast radius is a structural measure, not a validated predictor of fix-proneness beyond size. In an exploratory
+study (temporal-crucible `docs/fix_radius_orchestrators.md`) PageRank added nothing over LOC and complexity in 8 C repositories (partial Spearman +0.03
+to +0.06, not significant), and the file-level producer ratio had no consistent direction.
+
 **Breaking change to `--max-systemic-threat`.** That CI gate multiplied blast radius by this
 composite. It now multiplies blast radius by structural magnitude. The flag's intent is
 unchanged — *fail when something structurally heavy is also widely depended upon* — but
 **thresholds do not carry over**, because the scales differ (the old basis summed up to 13
 percentages; ~556 was an observed real value). Any existing threshold must be re-tuned. It
 was deliberately not silently rescaled: a fabricated conversion factor would fail more
-quietly and more confusingly than an obvious re-tune.
+quietly and more confusingly than an obvious re-tune. No threshold of this gate has been tested against
+fix history: it says what is structurally heavy and widely depended upon, not what is likely to break.
 
 **Historical documents are left as they stand.** `cumulative_risk` is quoted in ~115 files
 under `docs/wiki/` (the museum-of-code teardowns and per-repo agent briefs) and in
@@ -523,7 +548,7 @@ instead of trying to re-tune it.
 
 **The bargain is identical to the rename's:** every `risk_*` column above keeps emitting
 byte-identical values from the frozen legacy formulas — golden masters, bless baselines,
-temporal-crucible's longitudinal DBs, and `supply_chain_firewall`'s 50.0-cutoff are all
+temporal-crucible's longitudinal DBs, and `import_policy_gate`'s 50.0-cutoff are all
 unaffected (see [Deprecation](#deprecation) and the firewall note below). The tiers below are
 new columns, new telemetry keys, and a new LLM-brief section — nothing is removed or
 recalculated in place.
@@ -544,13 +569,13 @@ retired from measurement entirely in the tier model; no new tier is density-shap
 ### Tier 1 — `SURFACE_FAMILIES`
 
 `SURFACE_FAMILIES` (in [`gitgalaxy/standards/analysis_lens.py`](../gitgalaxy/standards/analysis_lens.py),
-next to `SIGNAL_SCHEMA`) groups 63 of `SIGNAL_SCHEMA`'s 97 raw-signal names into 22 families:
+next to `SIGNAL_SCHEMA`) groups 62 of `SIGNAL_SCHEMA`'s 97 raw-signal names into 22 families:
 `memory`, `cleanup`, `guards`, `danger`, `concurrency`, `connectivity`, `io`, `crypto`, `ipc`,
 `time`, `serialization`, `regex`, `events`, `tests`, `docs`, `debt`, `mutation`, `dead_code`,
 `credential`, `threat`, `ml_ai`, `ui`. A file's per-family value is a plain **integer sum** of
 its member signals' raw counts — no formula, no constant, no sigmoid.
 
-The remaining 34 names are declared exempt in `SURFACE_FAMILY_EXEMPT` (same file), each with a
+The remaining 35 names are declared exempt in `SURFACE_FAMILY_EXEMPT` (same file), each with a
 one-line reason, in five groups: structural-shape signals that are substrate for complexity
 rather than a measurement surface in their own right (11: `branch`, `structural_boundaries`,
 `args`, `func_start`, `class_start`, `globals`, `decorators`, `import`,
@@ -558,7 +583,10 @@ rather than a measurement surface in their own right (11: `branch`, `structural_
 `design_*_case`/`design_*_vars` family plus `indent_tabs`/`indent_spaces`); the single
 `ownership` signal (its own concern, not a surface); paradigm markers (3: `closures`,
 `generics`, `comprehensions`); `sec_*` lens duplicates of a signal already summed under its
-non-`sec_` counterpart's family, which would double-count if also included (7); the two
+non-`sec_` counterpart's family, which would double-count if also included (6); the language-level `reflection_metaprogramming`
+marker (C/C++ function-like macros and `goto`, not a threat; the `threat` family sums the security
+lens's `sec_reflection_metaprogramming` instead, #4548); `pointers` (a dereference count, 92-98% of
+the old `memory` family on C/C++; `memory` now sums `memory_alloc` + `explicit_casts`, #4548); the two
 injection-surface sensors added by #2985 (`sec_db_hooks`, a raw DB sink the `io` family's
 rules already match, and `sec_amplified_sql_injection`, a derived spatial confirmation over
 `api` + that sink rather than a raw count of its own); and two
@@ -603,7 +631,7 @@ pct, ...}}` on every parsed file — never on the `summarize_galaxy_metrics` ret
 feeds the golden-mastered audit JSON (see [Golden-master constraint](#golden-master-constraint)
 below).
 
-**Firewall migration note.** `gitgalaxy/security/supply_chain_firewall.py` hardcodes a
+**Firewall migration note.** `gitgalaxy/tools/supply_chain_security/import_policy_gate.py` hardcodes a
 50.0-cutoff against the legacy 0–100 sigmoid scores (`risk_*`). That cutoff is unaffected by
 this reform — the firewall keeps reading frozen legacy values, unconditionally. A future
 migration of the firewall's threshold semantics from "sigmoid ≥ 50.0" to "percentile ≥ some

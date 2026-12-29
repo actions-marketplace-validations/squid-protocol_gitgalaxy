@@ -1,0 +1,1358 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "cruc-hc-abend-link",
+ "survivors": [
+  {
+   "id": "14a40324d9",
+   "op": "LIT",
+   "line": 44,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"IBM037\", CobolProfile.ZonedataMode.PFD);",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"XBM037\", CobolProfile.ZonedataMode.PFD);",
+   "verdict": "equivalent",
+   "reason": "PROFILE is declared and never read (constant-unused): the runtime takes its modes from the swaps in runTask, so the changed literal reaches nothing",
+   "tried": [
+    "abend-queue-exists",
+    "constant-unused",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "b21fd77b97",
+   "op": "LIT",
+   "line": 53,
+   "before": "\"ICAgIA==\"));",
+   "after": "\"XCAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "WS-ABCODE is set whole by ASSIGN ABCODE before MOVE WS-ABCODE TO CA-RESULT, its only read, so the initial image never shows",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "087c3b5346",
+   "op": "LIT",
+   "line": 55,
+   "before": "\"ICAgICAgICAgICAgICAAACAgICAAAAAAAAAAAAAA\"));",
+   "after": "\"XCAgICAgICAgICAgICAAACAgICAAAAAAAAAAAAAA\"));",
+   "verdict": "equivalent",
+   "reason": "the initial DFHCOMMAREA image of HCSUB is overwritten whole: HCMAIN LINKs with COMMAREA(WS-CA) LENGTH(20), bind() loads those 20 bytes over all of it, so no byte of the image is read",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "51a1a22be0",
+   "op": "LIT",
+   "line": 57,
+   "before": "\"AAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "after": "\"XAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "verdict": "equivalent",
+   "reason": "the changed literal is the initial image of HCSUB's DFHCOMMAREA (first byte of CA-MODE's neighbour); HCMAIN LINKs with COMMAREA(WS-CA) LENGTH(20) and bind() loads those 20 bytes over the whole image before any statement reads it, so no byte of the image is seen",
+   "tried": [
+    "abend-queue-exists",
+    "inert-image",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "294b198200",
+   "op": "LIT",
+   "line": 65,
+   "before": "\"AAA=\"));",
+   "after": "\"XAA=\"));",
+   "verdict": "equivalent",
+   "reason": "RETURN-CODE is read only by runProgram, the batch entry (the program run on its own); every case of this kind enters through handleTransaction / handleLink and runTask, which never read it, so the initial image or width is never seen",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "0b5173b18c",
+   "op": "CON",
+   "line": 82,
+   "before": "private final Field f43_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f43_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 1, 4, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "RETURN-CODE is read only by runProgram, the batch entry (the program run on its own); every case of this kind enters through handleTransaction / handleLink and runTask, which never read it, so the initial image or width is never seen",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "03e50d6a6e",
+   "op": "CON",
+   "line": 84,
+   "before": "private final Field f8_WS_CA = Field.group(s_WS_CA, 0, 20);",
+   "after": "private final Field f8_WS_CA = Field.group(s_WS_CA, 0, 21);",
+   "verdict": "equivalent",
+   "reason": "the 21-byte group length of WS-CA is never consulted: Cobol.commarea(f8_WS_CA, 20) and Cobol.commareaBack size the copy from the 20-byte storage (min of the length given and the storage past the offset), and INITIALIZE WS-CA addresses each item by its own offset and width",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "f5b8f7f0fd",
+   "op": "CON",
+   "line": 85,
+   "before": "private final Field f44_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 0, true, false);",
+   "after": "private final Field f44_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "f44_EIBRESP2 is only stored into: bytes 80..83 of s_DFHEIBLK are in no read EIB item (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "967efd1ae7",
+   "op": "CON",
+   "line": 96,
+   "before": "private final Field f46_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f46_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 5, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "RETURN-CODE is read only by runProgram, the batch entry (the program run on its own); every case of this kind enters through handleTransaction / handleLink and runTask, which never read it, so the initial image or width is never seen",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "02ba40c6e6",
+   "op": "DEL",
+   "line": 104,
+   "before": "Cobol.putText(Field.alphanumeric(s_WS_MODE, 0, 1, false), f3_WS_MODE, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_WS_MODE, 0, 1, false), f3_WS_MODE, CS); */",
+   "verdict": "equivalent",
+   "reason": "f3_WS_MODE always equals the text of s_WS_MODE when it is packed: both start as one space and the field is otherwise set only by unpacking those same bytes, so the deleted write changes no byte",
+   "tried": [
+    "atk-empty-mode-junk",
+    "atk-long-mode",
+    "atk-n-long-junk",
+    "atk-o-long-junk",
+    "atk-o-short-junk",
+    "atk-p-empty-junk",
+    "atk-p-full-junk",
+    "atk-p-long-junk",
+    "atk-p-short-junk"
+   ]
+  },
+  {
+   "id": "2bf88a3893",
+   "op": "CON",
+   "line": 105,
+   "before": "return Field.alphanumeric(s_WS_MODE, 0, 1, false);",
+   "after": "return Field.alphanumeric(s_WS_MODE, 0, 2, false);",
+   "verdict": "equivalent",
+   "reason": "the widened view is used only as the INTO target of DetCics.put, which copies data.length bytes at most; the single HCMODE read asks for WS-MLEN = 1, so READQ never returns a second byte",
+   "tried": [
+    "atk-empty-mode-junk",
+    "atk-long-mode",
+    "atk-n-long-junk",
+    "atk-o-long-junk",
+    "atk-o-short-junk",
+    "atk-p-empty-junk",
+    "atk-p-full-junk",
+    "atk-p-long-junk",
+    "atk-p-short-junk"
+   ]
+  },
+  {
+   "id": "97110e93f7",
+   "op": "AOR",
+   "line": 116,
+   "before": "Cobol.move(d.getCaMode() == null ? \"\" : d.getCaMode(), Field.alphanumeric(s, base + 0, 1, false), CS);",
+   "after": "Cobol.move(d.getCaMode() == null ? \"\" : d.getCaMode(), Field.alphanumeric(s, base - 0, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "base - 0 and base + 0 are the same offset: an arithmetic identity on the DTO CA-MODE slice, so every input gives the same bytes",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "c531dd76fb",
+   "op": "LIT",
+   "line": 117,
+   "before": "java.util.Map.entry(\"MAIN-PARA\", 0)",
+   "after": "java.util.Map.entry(\"XAIN-PARA\", 0)",
+   "verdict": "equivalent",
+   "reason": "the PARAGRAPHS key MAIN-PARA is never looked up: paragraph() is called only with the HANDLE ABEND label (MAIN-ABEND) and the HANDLE CONDITION label is the literal index 1; MAIN-PARA is the entry paragraph and no label names it",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "0a054758e8",
+   "op": "CON",
+   "line": 120,
+   "before": "Cobol.putText(Field.alphanumeric(s_WS_TRAIL, 0, 40, false), f1_WS_TRAIL, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_WS_TRAIL, 0, 41, false), f1_WS_TRAIL, CS);",
+   "verdict": "equivalent",
+   "reason": "The 41st byte is past the 40-byte item: pack_ returns the 40-byte view and every user of WS-TRAIL reads only that.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "1da4da225c",
+   "op": "CON",
+   "line": 120,
+   "before": "Cobol.move(d.getCaSpare() == null ? \"\" : d.getCaSpare(), Field.alphanumeric(s, base + 16, 4, false), CS);",
+   "after": "Cobol.move(d.getCaSpare() == null ? \"\" : d.getCaSpare(), Field.alphanumeric(s, base + 16, 5, false), CS);",
+   "verdict": "unreachable",
+   "reason": "the width sits in in_HcsubDfhcommarea, which runs only when the LINK area was not taken (`!task.linkAreaBack()`); HCMAIN always passes the 20 COMMAREA bytes, so linkAreaBack() is true and no input reaches it",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "c66730dacb",
+   "op": "AOR",
+   "line": 124,
+   "before": "d.setCaMode(Cobol.text(Field.alphanumeric(s, base + 0, 1, false), CS));",
+   "after": "d.setCaMode(Cobol.text(Field.alphanumeric(s, base - 0, 1, false), CS));",
+   "verdict": "equivalent",
+   "reason": "base - 0 and base + 0 are the same offset: an arithmetic identity on the DTO CA-MODE slice, so every input gives the same bytes",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "24bc49355b",
+   "op": "CON",
+   "line": 126,
+   "before": "Cobol.putText(Field.alphanumeric(s_WS_JUNK, 0, 8, false), f5_WS_JUNK, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_WS_JUNK, 0, 9, false), f5_WS_JUNK, CS);",
+   "verdict": "equivalent",
+   "reason": "putText copies no more bytes than the string has, and f5_WS_JUNK is always 8 characters (its initial value, or the 8 bytes unpacked), so a 9-byte field receives the same 8 bytes",
+   "tried": [
+    "atk-empty-mode-junk",
+    "atk-long-mode",
+    "atk-n-long-junk",
+    "atk-o-long-junk",
+    "atk-o-short-junk",
+    "atk-p-empty-junk",
+    "atk-p-full-junk",
+    "atk-p-long-junk",
+    "atk-p-short-junk"
+   ]
+  },
+  {
+   "id": "07286c323c",
+   "op": "CON",
+   "line": 127,
+   "before": "return Field.alphanumeric(s_WS_JUNK, 0, 8, false);",
+   "after": "return Field.alphanumeric(s_WS_JUNK, 0, 9, false);",
+   "verdict": "equivalent",
+   "reason": "the widened view is used only as the INTO target of DetCics.put, which copies data.length bytes at most; READQ cuts the data to WS-JLEN, which is 8 at the first HCNONE read and can exceed 8 before the second only after a LENGERR that abends under PUSH HANDLE",
+   "tried": [
+    "atk-empty-mode-junk",
+    "atk-long-mode",
+    "atk-n-long-junk",
+    "atk-o-long-junk",
+    "atk-o-short-junk",
+    "atk-p-empty-junk",
+    "atk-p-full-junk",
+    "atk-p-long-junk",
+    "atk-p-short-junk"
+   ]
+  },
+  {
+   "id": "1f9c4bec34",
+   "op": "ROR",
+   "line": 130,
+   "before": "if (d == null) {",
+   "after": "if (d != null) {",
+   "verdict": "unreachable",
+   "reason": "in_HcsubDfhcommarea (the DTO written back over WS-CA) runs only when the LINKed program did not take the COMMAREA bytes (`!task.linkAreaBack()`); HCSUB binds through CommareaBinding.bind(), which calls task.linkArea() on every LINK that passes bytes, and HCMAIN always passes WS-CA's 20 bytes, so linkAreaBack() is true and no input reaches the helper (a direct DTO call, as the sibling case cruc-hc-abend-link-sub makes, kills the same lines in HCSUB)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "04909782eb",
+   "op": "DEL",
+   "line": 132,
+   "before": "f5_WS_JUNK = Cobol.text(Field.alphanumeric(s_WS_JUNK, 0, 8, false), CS);",
+   "after": "/* f5_WS_JUNK = Cobol.text(Field.alphanumeric(s_WS_JUNK, 0, 8, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "f5_WS_JUNK is read only by pack_f5_WS_JUNK, and s_WS_JUNK only by the unpack; WS-JUNK is never referenced by HCMAIN outside the two READQ INTO, so the value left in it cannot reach any output",
+   "tried": [
+    "atk-empty-mode-junk",
+    "atk-long-mode",
+    "atk-n-long-junk",
+    "atk-o-long-junk",
+    "atk-o-short-junk",
+    "atk-p-empty-junk",
+    "atk-p-full-junk",
+    "atk-p-long-junk",
+    "atk-p-short-junk"
+   ]
+  },
+  {
+   "id": "ae7c847cf0",
+   "op": "ROR",
+   "line": 133,
+   "before": "Cobol.move(d.getCaMode() == null ? \"\" : d.getCaMode(), Field.alphanumeric(s, base + 0, 1, false), CS);",
+   "after": "Cobol.move(d.getCaMode() != null ? \"\" : d.getCaMode(), Field.alphanumeric(s, base + 0, 1, false), CS);",
+   "verdict": "unreachable",
+   "reason": "in_HcsubDfhcommarea (the DTO written back over WS-CA) runs only when the LINKed program did not take the COMMAREA bytes (`!task.linkAreaBack()`); HCSUB binds through CommareaBinding.bind(), which calls task.linkArea() on every LINK that passes bytes, and HCMAIN always passes WS-CA's 20 bytes, so linkAreaBack() is true and no input reaches the helper (a direct DTO call, as the sibling case cruc-hc-abend-link-sub makes, kills the same lines in HCSUB)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "792b28787d",
+   "op": "AOR",
+   "line": 134,
+   "before": "Cobol.move(d.getCaTrail() == null ? \"\" : d.getCaTrail(), Field.alphanumeric(s, base + 1, 9, false), CS);",
+   "after": "Cobol.move(d.getCaTrail() == null ? \"\" : d.getCaTrail(), Field.alphanumeric(s, base - 1, 9, false), CS);",
+   "verdict": "unreachable",
+   "reason": "in_HcsubDfhcommarea (the DTO written back over WS-CA) runs only when the LINKed program did not take the COMMAREA bytes (`!task.linkAreaBack()`); HCSUB binds through CommareaBinding.bind(), which calls task.linkArea() on every LINK that passes bytes, and HCMAIN always passes WS-CA's 20 bytes, so linkAreaBack() is true and no input reaches the helper (a direct DTO call, as the sibling case cruc-hc-abend-link-sub makes, kills the same lines in HCSUB)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "51f2100ab3",
+   "op": "AOR",
+   "line": 135,
+   "before": "Cobol.move(d.getCaResult() == null ? \"\" : d.getCaResult(), Field.alphanumeric(s, base + 10, 4, false), CS);",
+   "after": "Cobol.move(d.getCaResult() == null ? \"\" : d.getCaResult(), Field.alphanumeric(s, base - 10, 4, false), CS);",
+   "verdict": "unreachable",
+   "reason": "in_HcsubDfhcommarea (the DTO written back over WS-CA) runs only when the LINKed program did not take the COMMAREA bytes (`!task.linkAreaBack()`); HCSUB binds through CommareaBinding.bind(), which calls task.linkArea() on every LINK that passes bytes, and HCMAIN always passes WS-CA's 20 bytes, so linkAreaBack() is true and no input reaches the helper (a direct DTO call, as the sibling case cruc-hc-abend-link-sub makes, kills the same lines in HCSUB)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "2f80827b71",
+   "op": "AOR",
+   "line": 136,
+   "before": "Cobol.move(d.getCaCount() == null ? BigDecimal.ZERO : new BigDecimal(d.getCaCount().toString()), Field.binary(s, base + 14, 4, 0, true, false), CS);",
+   "after": "Cobol.move(d.getCaCount() == null ? BigDecimal.ZERO : new BigDecimal(d.getCaCount().toString()), Field.binary(s, base - 14, 4, 0, true, false), CS);",
+   "verdict": "unreachable",
+   "reason": "in_HcsubDfhcommarea (the DTO written back over WS-CA) runs only when the LINKed program did not take the COMMAREA bytes (`!task.linkAreaBack()`); HCSUB binds through CommareaBinding.bind(), which calls task.linkArea() on every LINK that passes bytes, and HCMAIN always passes WS-CA's 20 bytes, so linkAreaBack() is true and no input reaches the helper (a direct DTO call, as the sibling case cruc-hc-abend-link-sub makes, kills the same lines in HCSUB)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "e5350c9155",
+   "op": "DEL",
+   "line": 136,
+   "before": "Cobol.move(d.getCaCount() == null ? BigDecimal.ZERO : new BigDecimal(d.getCaCount().toString()), Field.binary(s, base + 14, 4, 0, true, false), CS);",
+   "after": "/* Cobol.move(d.getCaCount() == null ? BigDecimal.ZERO : new BigDecimal(d.getCaCount().toString()), Field.binary(s, base + 14, 4, 0, true, false), CS); */",
+   "verdict": "unreachable",
+   "reason": "in_HcsubDfhcommarea (the DTO written back over WS-CA) runs only when the LINKed program did not take the COMMAREA bytes (`!task.linkAreaBack()`); HCSUB binds through CommareaBinding.bind(), which calls task.linkArea() on every LINK that passes bytes, and HCMAIN always passes WS-CA's 20 bytes, so linkAreaBack() is true and no input reaches the helper (a direct DTO call, as the sibling case cruc-hc-abend-link-sub makes, kills the same lines in HCSUB)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "3611607606",
+   "op": "AOR",
+   "line": 137,
+   "before": "Cobol.move(d.getCaSpare() == null ? \"\" : d.getCaSpare(), Field.alphanumeric(s, base + 16, 4, false), CS);",
+   "after": "Cobol.move(d.getCaSpare() == null ? \"\" : d.getCaSpare(), Field.alphanumeric(s, base - 16, 4, false), CS);",
+   "verdict": "unreachable",
+   "reason": "in_HcsubDfhcommarea (the DTO written back over WS-CA) runs only when the LINKed program did not take the COMMAREA bytes (`!task.linkAreaBack()`); HCSUB binds through CommareaBinding.bind(), which calls task.linkArea() on every LINK that passes bytes, and HCMAIN always passes WS-CA's 20 bytes, so linkAreaBack() is true and no input reaches the helper (a direct DTO call, as the sibling case cruc-hc-abend-link-sub makes, kills the same lines in HCSUB)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "89791e44e3",
+   "op": "CON",
+   "line": 142,
+   "before": "d.setCaTrail(Cobol.text(Field.alphanumeric(s, base + 1, 9, false), CS));",
+   "after": "d.setCaTrail(Cobol.text(Field.alphanumeric(s, base + 2, 9, false), CS));",
+   "verdict": "equivalent",
+   "reason": "out_HcsubDfhcommarea builds the DTO passed beside the COMMAREA bytes; bind() then loads the caller's 20 bytes over everything the DTO set (loadCommarea), so a changed DTO slice is overwritten before HCSUB runs. Where the slice differs it also reads only bytes INITIALIZE WS-CA left at spaces or zero, and HCMAIN never reads CA-COUNT or CA-SPARE back",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "adf2aaea99",
+   "op": "DEL",
+   "line": 144,
+   "before": "System.arraycopy(IMAGE_s_WS_JUNK, 0, s_WS_JUNK.bytes, 0, IMAGE_s_WS_JUNK.length);",
+   "after": "/* System.arraycopy(IMAGE_s_WS_JUNK, 0, s_WS_JUNK.bytes, 0, IMAGE_s_WS_JUNK.length); */",
+   "verdict": "equivalent",
+   "reason": "WS-JUNK is only the INTO target of READQ TS and no statement reads it: the initial image (spaces) or the zero bytes of a fresh Storage never reach the COMMAREA, an event or an abend",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "d4a1e39207",
+   "op": "CON",
+   "line": 144,
+   "before": "d.setCaCount(Cobol.num(Field.binary(s, base + 14, 4, 0, true, false), CS).intValue());",
+   "after": "d.setCaCount(Cobol.num(Field.binary(s, base + 15, 4, 0, true, false), CS).intValue());",
+   "verdict": "equivalent",
+   "reason": "out_HcsubDfhcommarea builds the DTO passed beside the COMMAREA bytes; bind() then loads the caller's 20 bytes over everything the DTO set (loadCommarea), so a changed DTO slice is overwritten before HCSUB runs. Where the slice differs it also reads only bytes INITIALIZE WS-CA left at spaces or zero, and HCMAIN never reads CA-COUNT or CA-SPARE back",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "16705b8a35",
+   "op": "DEL",
+   "line": 145,
+   "before": "d.setCaSpare(Cobol.text(Field.alphanumeric(s, base + 16, 4, false), CS));",
+   "after": "/* d.setCaSpare(Cobol.text(Field.alphanumeric(s, base + 16, 4, false), CS)); */",
+   "verdict": "equivalent",
+   "reason": "out_HcsubDfhcommarea builds the DTO passed beside the COMMAREA bytes; bind() then loads the caller's 20 bytes over everything the DTO set (loadCommarea), so a changed DTO slice is overwritten before HCSUB runs. Where the slice differs it also reads only bytes INITIALIZE WS-CA left at spaces or zero, and HCMAIN never reads CA-COUNT or CA-SPARE back",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "41eca9a047",
+   "op": "DEL",
+   "line": 172,
+   "before": "caBack = () -> { };",
+   "after": "/* caBack = () -> { }; */",
+   "verdict": "equivalent",
+   "reason": "caBack is assigned `ca::toCaller` after bind() on every task and abended() is first reached after that; the deleted line resets it to the field's own no-op initializer on a fresh service instance (one task per scenario), so no value of it is ever used before its assignment",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "db04afd5d9",
+   "op": "DEL",
+   "line": 183,
+   "before": "System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length);",
+   "after": "/* System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length); */",
+   "verdict": "equivalent",
+   "reason": "every read of s_DFHEIBLK's items follows a top-level Cobol.store in its own method; initial image is never read (inert-image)",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "2c9b6a5c84",
+   "op": "CON",
+   "line": 186,
+   "before": ".typed(HcsubDfhcommarea.class, 20, (dto, area) -> in_HcsubDfhcommarea(dto, area, 0), (dto, area) -> fill_HcsubDfhcommarea(dto, area, 0))",
+   "after": ".typed(HcsubDfhcommarea.class, 21, (dto, area) -> in_HcsubDfhcommarea(dto, area, 0), (dto, area) -> fill_HcsubDfhcommarea(dto, area, 0))",
+   "verdict": "equivalent",
+   "reason": "the typed size only sets EIBCALEN when the task states none, EIBCALEN is never read and both sizes are positive: the other size is never seen (eib-calen-unread)",
+   "tried": [
+    "abend-queue-exists",
+    "eib-calen-unread",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "924cb49dc5",
+   "op": "DEL",
+   "line": 192,
+   "before": "caBack = () -> { };",
+   "after": "/* caBack = () -> { }; */",
+   "verdict": "equivalent",
+   "reason": "HCMAIN binds no COMMAREA, so caBack is never assigned anywhere but its field initializer, which is the same no-op as the deleted reset: the deletion changes nothing on a task, fresh or not",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "104d95d586",
+   "op": "DEL",
+   "line": 198,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "unreachable",
+   "reason": "the fallback RETURN after perform runs only if the task has not ended; SUB-MAIN and SUB-ABEND both end in RETURN, GOTO SUB-ABEND or an abend, so task.ended() is always true there and no input reaches caBack.run()",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "ef836df680",
+   "op": "DEL",
+   "line": 198,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "s_GG_RETURN_CODE is all X'00' and its items are only read: restoring it changes nothing (inert-image)",
+   "tried": [
+    "inert-image"
+   ]
+  },
+  {
+   "id": "c672321b9a",
+   "op": "NEG",
+   "line": 209,
+   "before": "if (ca instanceof CaaddrWsArea) {",
+   "after": "if (!(ca instanceof CaaddrWsArea)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "dbd71c52ff",
+   "op": "NEG",
+   "line": 213,
+   "before": "} else if (ca instanceof CaboffWsOut) {",
+   "after": "} else if (!(ca instanceof CaboffWsOut)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "31bb731fb3",
+   "op": "AOR",
+   "line": 215,
+   "before": "Cobol.store(f13_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f13_EIBDATE, BigDecimal.valueOf((now.getYear() + 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f13_EIBDATE is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "b62f62c372",
+   "op": "AOR",
+   "line": 215,
+   "before": "Cobol.store(f13_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f13_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L - now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f13_EIBDATE is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "3a3ed1cea1",
+   "op": "AOR",
+   "line": 216,
+   "before": "Cobol.store(f12_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f12_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() / 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f12_EIBTIME is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "b03ad0b6b7",
+   "op": "AOR",
+   "line": 216,
+   "before": "Cobol.store(f12_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f12_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L - now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f12_EIBTIME is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "db563f72d8",
+   "op": "NEG",
+   "line": 221,
+   "before": "} else if (ca instanceof CaccsidWsAsc) {",
+   "after": "} else if (!(ca instanceof CaccsidWsAsc)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "29222be35b",
+   "op": "CON",
+   "line": 224,
+   "before": "calen = DetCics.eibCalen(task, 2);",
+   "after": "calen = DetCics.eibCalen(task, 3);",
+   "verdict": "equivalent",
+   "reason": "calen only feeds a store into EIBCALEN, which nothing reads: another constant in the chain is never seen (eib-calen-unread)",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "18eb444d96",
+   "op": "CON",
+   "line": 228,
+   "before": "calen = DetCics.eibCalen(task, 8);",
+   "after": "calen = DetCics.eibCalen(task, 9);",
+   "verdict": "equivalent",
+   "reason": "calen only feeds a store into EIBCALEN, which nothing reads: another constant in the chain is never seen (eib-calen-unread)",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "3830cf704d",
+   "op": "AOR",
+   "line": 231,
+   "before": "Cobol.store(f15_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f15_EIBTIME, BigDecimal.valueOf(now.getHour() / 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f15_EIBTIME is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "6cc56702f2",
+   "op": "AOR",
+   "line": 231,
+   "before": "Cobol.store(f15_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f15_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() / 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f15_EIBTIME is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "ac74906f24",
+   "op": "AOR",
+   "line": 231,
+   "before": "Cobol.store(f15_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f15_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L - now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f15_EIBTIME is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "07f655dd8d",
+   "op": "NEG",
+   "line": 235,
+   "before": "} else if (ca instanceof CagcstWsPtr) {",
+   "after": "} else if (!(ca instanceof CagcstWsPtr)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "0a5f0b14a5",
+   "op": "NEG",
+   "line": 241,
+   "before": "} else if (ca instanceof HcrparWsV1) {",
+   "after": "} else if (!(ca instanceof HcrparWsV1)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "29a503307b",
+   "op": "NEG",
+   "line": 243,
+   "before": "} else if (ca instanceof HcrparWsV2) {",
+   "after": "} else if (!(ca instanceof HcrparWsV2)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "22f9de92f2",
+   "op": "NEG",
+   "line": 245,
+   "before": "} else if (ca instanceof PcconfWsState) {",
+   "after": "} else if (!(ca instanceof PcconfWsState)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "1f53388ad8",
+   "op": "DEL",
+   "line": 246,
+   "before": "calen = DetCics.eibCalen(task, 8);",
+   "after": "/* calen = DetCics.eibCalen(task, 8); */",
+   "verdict": "equivalent",
+   "reason": "calen only feeds a store into EIBCALEN, which nothing reads: the deleted assignment is never seen (eib-calen-unread)",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "09fa68d838",
+   "op": "NEG",
+   "line": 251,
+   "before": "} else if (ca instanceof PcrcbWsExtra) {",
+   "after": "} else if (!(ca instanceof PcrcbWsExtra)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "e227b16bae",
+   "op": "NEG",
+   "line": 253,
+   "before": "} else if (ca instanceof PcrcbWsNew1) {",
+   "after": "} else if (!(ca instanceof PcrcbWsNew1)) {",
+   "verdict": "equivalent",
+   "reason": "a flipped instanceof test in the calen chain only picks which constant is assigned to calen (no branch dereferences ca); calen feeds one store into EIBCALEN, which nothing reads (eib-calen-unread), and then `calen == 0 && task.linkArea() != null` overrides a zero the same way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "0ca3f51fe4",
+   "op": "ROR",
+   "line": 255,
+   "before": "if (ts3.length() >= 0) Cobol.store(f2_WS_JLEN, BigDecimal.valueOf(ts3.length()), false, CS);",
+   "after": "if (ts3.length() < 0) Cobol.store(f2_WS_JLEN, BigDecimal.valueOf(ts3.length()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "WS-JLEN of HCSUB is read only as the LENGTH input of the one READQ TS of each path; the store after it is never read, so skipping it for any length changes nothing",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "037c6d5fb2",
+   "op": "DEL",
+   "line": 258,
+   "before": "calen = DetCics.eibCalen(task, 8);",
+   "after": "/* calen = DetCics.eibCalen(task, 8); */",
+   "verdict": "equivalent",
+   "reason": "calen only feeds a store into EIBCALEN, which nothing reads: the deleted assignment is never seen (eib-calen-unread)",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "2a9e53dc0d",
+   "op": "DEL",
+   "line": 260,
+   "before": "calen = DetCics.eibCalen(task, 5);",
+   "after": "/* calen = DetCics.eibCalen(task, 5); */",
+   "verdict": "equivalent",
+   "reason": "calen only feeds a store into EIBCALEN, which nothing reads: the deleted assignment is never seen (eib-calen-unread)",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "893ea2ccfc",
+   "op": "NEG",
+   "line": 260,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "the comparison runs only when READQ TS in mode Q (no RESP, no HANDLE CONDITION in HCSUB: sub-unhandled) gets a non-zero response; resolveCondition then abends the task (nothing returns to the test) or returns a handler index >= 0, so a negative `to` never reaches it",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "258d141e8a",
+   "op": "DEL",
+   "line": 262,
+   "before": "calen = DetCics.eibCalen(task, 8);",
+   "after": "/* calen = DetCics.eibCalen(task, 8); */",
+   "verdict": "equivalent",
+   "reason": "calen only feeds a store into EIBCALEN, which nothing reads: the deleted assignment is never seen (eib-calen-unread)",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "19481c80c7",
+   "op": "CON",
+   "line": 266,
+   "before": "calen = DetCics.eibCalen(task, 8);",
+   "after": "calen = DetCics.eibCalen(task, 9);",
+   "verdict": "equivalent",
+   "reason": "calen only feeds a store into EIBCALEN, which nothing reads: another constant in the chain is never seen (eib-calen-unread)",
+   "tried": [
+    "eib-calen-unread"
+   ]
+  },
+  {
+   "id": "903529ca20",
+   "op": "DEL",
+   "line": 289,
+   "before": "lastAnswerBytes = task.returnedBytes();",
+   "after": "/* lastAnswerBytes = task.returnedBytes(); */",
+   "verdict": "equivalent",
+   "reason": "lastAnswerBytes is read only through the facade helper lastAnswerBytes() after the byte-carrying handleTransaction, which a case with a COMMAREA uses; this case declares none, and HCMAIN's RETURN names no COMMAREA, so returnedBytes() is null either way",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "8e6270c917",
+   "op": "DEL",
+   "line": 308,
+   "before": "task.returnTransid(null, null);",
+   "after": "/* task.returnTransid(null, null); */",
+   "verdict": "equivalent",
+   "reason": "after SUB-ABEND's RETURN the Goback leaves runTask, whose fallback (!task.ended(): caBack.run() and returnTransid) performs the same two actions, so deleting the returnTransid inside SUB-ABEND gives the same events and the same COMMAREA return",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "0bdf027ce0",
+   "op": "LIT",
+   "line": 310,
+   "before": "default: throw new IllegalStateException(\"paragraph \" + i);",
+   "after": "default: throw new IllegalStateException(\"Xaragraph \" + i);",
+   "verdict": "unreachable",
+   "reason": "the exception message sits in the default arm of run(i), reached only for a paragraph index of 4 or more; the program has paragraphs 0 to 3 (MAIN-PARA, MAIN-QIDERR, MAIN-ABEND, SEND-TRAIL), so no input reaches it",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "19b8095f16",
+   "op": "ROR",
+   "line": 310,
+   "before": "if (ts3.length() >= 0) f2_WS_JLEN = Cobol.binary(BigDecimal.valueOf(ts3.length()), 4, true, false, CS);",
+   "after": "if (ts3.length() > 0) f2_WS_JLEN = Cobol.binary(BigDecimal.valueOf(ts3.length()), 4, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "`>= 0` and `> 0` differ only for an empty string, where the only effect is WS-JLEN, read solely at lines 308 and 334 in other EVALUATE branches.",
+   "tried": [
+    "m81-empty-none-item",
+    "sub-empty-none-item"
+   ]
+  },
+  {
+   "id": "458dc986c8",
+   "op": "ROR",
+   "line": 323,
+   "before": "if (ts1.length() >= 0) Cobol.store(f4_WS_MLEN, BigDecimal.valueOf(ts1.length()), false, CS);",
+   "after": "if (ts1.length() > 0) Cobol.store(f4_WS_MLEN, BigDecimal.valueOf(ts1.length()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "WS-MLEN is read only as the LENGTH input of the one READQ TS HCMODE, before this store, and the paragraph runs once per task: skipping the store for a zero-length item (mode-item-empty) leaves a value no statement reads",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "8096d0ff1e",
+   "op": "CON",
+   "line": 328,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to >= 1) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "`to` is the index of a handler label: -1 (go on), 1 (QIDERR handler MAIN-QIDERR) or 2 (the HANDLE ABEND exit); no label names paragraph 0 (MAIN-PARA is the entry), and an unhandled condition abends the task before the test, so `to > 0` and `to >= 1` take the same branch as `to >= 0` on every value `to` can have",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "a22dbaad16",
+   "op": "ROR",
+   "line": 328,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "`to` is the index of a handler label: -1 (go on), 1 (QIDERR handler MAIN-QIDERR) or 2 (the HANDLE ABEND exit); no label names paragraph 0 (MAIN-PARA is the entry), and an unhandled condition abends the task before the test, so `to > 0` and `to >= 1` take the same branch as `to >= 0` on every value `to` can have",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "b428aa0d9a",
+   "op": "CON",
+   "line": 357,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to >= 1) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "`to` is the index of a handler label: -1 (go on), 1 (QIDERR handler MAIN-QIDERR) or 2 (the HANDLE ABEND exit); no label names paragraph 0 (MAIN-PARA is the entry), and an unhandled condition abends the task before the test, so `to > 0` and `to >= 1` take the same branch as `to >= 0` on every value `to` can have",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "470e7dfb3e",
+   "op": "NEG",
+   "line": 369,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "the comparison sits in `resp4 != 0` after POP HANDLE; the POP follows the PUSH HANDLE of the same branch on every path that reaches it (a PUSH always answers NORMAL, an abend between them goes to MAIN-ABEND), and popHandle answers INVREQ only for an empty stack, so resp4 is never non-zero (pushed-queue-exists, abend-queue-exists, pushed-abend all show NORMAL)",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "14808d4167",
+   "op": "AOR",
+   "line": 375,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f8_WS_CA.storage(), f8_WS_CA.offset() + 0, 1, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f8_WS_CA.storage(), f8_WS_CA.offset() - 0, 1, false), CS);",
+   "verdict": "equivalent",
+   "reason": "offset() - 0 and offset() + 0 are the same offset: an arithmetic identity, so the INITIALIZE of CA-MODE writes the same byte on every input",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "3531d850d7",
+   "op": "DEL",
+   "line": 379,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f8_WS_CA.storage(), f8_WS_CA.offset() + 16, 4, false), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f8_WS_CA.storage(), f8_WS_CA.offset() + 16, 4, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "INITIALIZE WS-CA runs once, before any statement writes WS-CA, and moves SPACES into CA-SPARE; WS-CA already holds its VALUE image there (14 spaces, a zero CA-COUNT, 4 spaces), so deleting the move for CA-SPARE leaves the same bytes",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "31a9530835",
+   "op": "DEL",
+   "line": 390,
+   "before": "Cobol.store(f41_EIBRESP2, BigDecimal.valueOf(0), false, CS);",
+   "after": "/* Cobol.store(f41_EIBRESP2, BigDecimal.valueOf(0), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "f41_EIBRESP2 is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "c48814e5b7",
+   "op": "ROR",
+   "line": 397,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "equivalent",
+   "reason": "`to` is the index of a handler label: -1 (go on), 1 (QIDERR handler MAIN-QIDERR) or 2 (the HANDLE ABEND exit); no label names paragraph 0 (MAIN-PARA is the entry), and an unhandled condition abends the task before the test, so `to > 0` and `to >= 1` take the same branch as `to >= 0` on every value `to` can have",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "4fd7426abe",
+   "op": "NEG",
+   "line": 406,
+   "before": "if (ts9.length() >= 0) Cobol.store(f6_WS_JLEN, BigDecimal.valueOf(ts9.length()), false, CS);",
+   "after": "if (!(ts9.length() >= 0)) Cobol.store(f6_WS_JLEN, BigDecimal.valueOf(ts9.length()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "WS-JLEN is read only as the LENGTH input of the READQ TS HCNONE commands; this is the last one (the SEND-TRAIL path never reads it), so the value stored after it is never seen, whatever the condition",
+   "tried": [
+    "abend-queue-exists",
+    "link-pgmiderr",
+    "lu2-eoc",
+    "mode-item-empty",
+    "mode-other",
+    "none-item-empty",
+    "pushed-queue-exists",
+    "send-text-invreq"
+   ]
+  },
+  {
+   "id": "ce112693b9",
+   "op": "DEL",
+   "line": 491,
+   "before": "Cobol.store(f43_EIBRESP, BigDecimal.valueOf(DetCics.resp(ts9.resp())), false, CS);",
+   "after": "/* Cobol.store(f43_EIBRESP, BigDecimal.valueOf(DetCics.resp(ts9.resp())), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "f43_EIBRESP at line 491 is unconditionally overwritten by f43_EIBRESP at line 495 before any read (store-dominates-read)",
+   "tried": [
+    "store-dominates-read"
+   ]
+  },
+  {
+   "id": "a53a4bd109",
+   "op": "DEL",
+   "line": 492,
+   "before": "Cobol.store(f44_EIBRESP2, BigDecimal.valueOf(0), false, CS);",
+   "after": "/* Cobol.store(f44_EIBRESP2, BigDecimal.valueOf(0), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "f44_EIBRESP2 is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "3bd4445df7",
+   "op": "DEL",
+   "line": 528,
+   "before": "Cobol.store(f43_EIBRESP, BigDecimal.valueOf(planned11[0]), false, CS);",
+   "after": "/* Cobol.store(f43_EIBRESP, BigDecimal.valueOf(planned11[0]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "f43_EIBRESP is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  },
+  {
+   "id": "c3b6b5c61a",
+   "op": "CON",
+   "line": 528,
+   "before": "Cobol.store(f43_EIBRESP, BigDecimal.valueOf(planned11[0]), false, CS);",
+   "after": "Cobol.store(f43_EIBRESP, BigDecimal.valueOf(planned11[1]), false, CS);",
+   "verdict": "equivalent",
+   "reason": "f43_EIBRESP is only stored into and no read EIB item shares its bytes: the stored value is never seen (eib-resp-unread)",
+   "tried": [
+    "eib-resp-unread"
+   ]
+  }
+ ]
+}

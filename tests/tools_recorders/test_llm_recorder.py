@@ -41,9 +41,8 @@ def mock_pipeline_state():
                 "ownership": "BackendTeam",
                 "popularity": 5,
                 "archetype": "API Controller",
-                "domain_context": {"purpose": "Routes external traffic", "AI Threat Score": "95.5%"},
+                "domain_context": {"purpose": "Routes external traffic"},
             },
-            "is_ml_threat": True,
             "risk_vector": [80.0, 60.0, 10.0],  # debt, cog_load, flux
             "hit_vector": [2, 5, 1],  # danger, io, tainted_injection
             "functions": [
@@ -68,7 +67,6 @@ def mock_pipeline_state():
             "file_impact": 10.0,
             "raw_imports": [],
             "telemetry": {"popularity": 1},
-            "is_ml_threat": False,
             "risk_vector": [10.0, 10.0, 5.0],
             "hit_vector": [0, 0, 0],
             "functions": [],
@@ -121,20 +119,6 @@ def mock_pipeline_state():
 
 
 # ==============================================================================
-# TEST 1: THREAT SCORE PARSING
-# ==============================================================================
-def test_parse_threat_score(recorder):
-    """Proves the string-to-float conversion for ML Threat Scores is fault-tolerant."""
-    valid_artifact = {"telemetry": {"domain_context": {"AI Threat Score": "85.5%"}}}
-    empty_artifact = {}
-    corrupted_artifact = {"telemetry": {"domain_context": {"AI Threat Score": "NotANumber%"}}}
-
-    assert recorder._parse_threat_score(valid_artifact) == (85.5, "85.5%")
-    assert recorder._parse_threat_score(empty_artifact) == (0.0, "0.0%")
-    assert recorder._parse_threat_score(corrupted_artifact) == (0.0, "NotANumber%")
-
-
-# ==============================================================================
 # TEST 2: MARKDOWN GENERATION & FORMATTING
 # ==============================================================================
 def test_build_markdown_generates_context(recorder, mock_pipeline_state):
@@ -147,9 +131,9 @@ def test_build_markdown_generates_context(recorder, mock_pipeline_state):
     # 1. Verify Zero-Dependency Warning Injection
     assert "ZERO-DEPENDENCY MODE ACTIVE" in md_text
 
-    # 2. Verify ML Threat Billboard
-    assert "ML_CONFIRMED_THREAT_DETECTED" in md_text
-    assert "XGBoost Structural Signatures model identified 1 malicious artifacts" in md_text
+    # 2. #8430: no classifier billboard
+    assert "ML_CONFIRMED_THREAT_DETECTED" not in md_text
+    assert "XGBoost" not in md_text
 
     # 3. Verify Risk Distributions
     assert "Tech Debt Exposure" in md_text
@@ -217,7 +201,7 @@ def test_house_of_cards_section_reads_fragile_dependency_chain(recorder, mock_pi
 
     md_text = recorder._build_markdown(parsed, unparsable, summary, session, forensic_report)
 
-    assert "House of Cards" in md_text
+    assert "Close-Reach Files" in md_text
     assert "src/core/config_loader.py" in md_text
     assert "Severity: 12.5" in md_text
 
@@ -291,7 +275,7 @@ def test_llm_recorder_empty_state(recorder, tmp_path):
     # Verify Markdown handled empty lists gracefully
     with open(output_md, encoding="utf-8") as f:
         content = f.read()
-        assert "SECURE_NO_THREATS_DETECTED" in content
+        assert "XGBoost" not in content
         assert "*No complex functions detected.*" in content
 
 
@@ -491,3 +475,43 @@ def test_mainframe_facts_section_absent_for_a_non_mainframe_repo(recorder):
     point of an optional, presence-keyed section)."""
     parsed = [{"path": "src/app.py", "lang_id": "python", "total_loc": 10}]
     assert recorder._mainframe_facts_lines(parsed) == []
+
+
+def test_fact_lines_table_drives_the_section(recorder):
+    """FACT_LINES / FACT_SUMMARIES (#3383) drive section 13: unique keys, volume orders the carriers,
+    a `volume=False` key renders without making a file a carrier, and bullets follow table order."""
+    from gitgalaxy.recorders.llm_recorder import FACT_LINES, FACT_SUMMARIES
+
+    assert len({c.key for c in FACT_LINES}) == len(FACT_LINES)
+    assert len({c.key for c in FACT_SUMMARIES}) == len(FACT_SUMMARIES)
+    assert {c.key for c in FACT_LINES if not c.volume} == {
+        "special_names",
+        "compiler_options",
+        "scarcity_bounds",
+        "temporal_verbs",
+        "dispatch_role_sites",
+    }
+
+    only_special = {"path": "a.cbl", "lang_id": "cobol", "special_names": [{"clause": "X", "value": "Y"}]}
+    assert recorder._mainframe_facts_lines([only_special]) == []
+
+    small = {"path": "small.cbl", "lang_id": "cobol", "call_sites": [{"verb": "CALL", "target": "P"}]}
+    big = {
+        "path": "big.cbl",
+        "lang_id": "cobol",
+        "call_sites": [{"verb": "CALL", "target": "P"}, {"verb": "CALL", "target": "Q"}],
+        "special_names": [{"clause": "X", "value": "Y"}],
+        "mq_calls": [{"direction": "put", "queue": "Q1"}, {"direction": "none", "queue": "Q2"}],
+        "sql_tables": [{"table": "T"}],
+    }
+    md = recorder._mainframe_facts_lines([small, big])
+    assert md.index("### `big.cbl` (COBOL)") < md.index("### `small.cbl` (COBOL)")
+    text = "\n".join(md)
+    assert "- **DB2 schemas:** `1` columns" in text
+    bullets = [
+        x.split(":**")[0]
+        for x in md[md.index("### `big.cbl` (COBOL)") : md.index("### `small.cbl` (COBOL)")]
+        if x.startswith("- **")
+    ]
+    assert bullets == ["- **Calls", "- **DB2 tables declared", "- **MQ queues", "- **Special names"]
+    assert "`Q1 (put)`" in text and "Q2" not in text

@@ -1,6 +1,9 @@
+---
+description: "engine's `<repo>_galaxy_master.db` as its IR instead of its own COBOL parsers. The issue"
+---
 # Refraction pipeline vs. engine DB: the #3120 differential
 
-#3120 asked the COBOL refraction pipeline (`cobol-refractor` → `cobol-to-java`) to use the
+#3120 asked the COBOL refraction pipeline (`gitgalaxy cobol refractor` → `gitgalaxy cobol to-java`) to use the
 engine's `<repo>_galaxy_master.db` as its IR instead of its own COBOL parsers. The issue
 required a differential run on a real corpus first, with every delta explained rather than
 assumed to be an improvement. This page records that run and what it decided.
@@ -25,7 +28,7 @@ python tests/tools/refraction_differential.py "$(python tests/tools/mainframe_co
 ```
 
 For a repository outside the manifest, scan it yourself first:
-`GITGALAXY_DISABLE_GIT_HISTORY=1 galaxyscope <repo> --db-only --output <dir>`.
+`GITGALAXY_DISABLE_GIT_HISTORY=1 gitgalaxy scan <repo> --db-only --output <dir>`.
 
 ## Corpora (run 2026-09-19, engine at `44ffeb1e`)
 
@@ -453,6 +456,7 @@ a cause is never a fourth parser's opinion:
 | `system_copybook` | a `DFH`/`CEE`/`SQLCA`/`SQLDA` member, unresolvable by construction | D3 |
 | `bms_symbolic_map` | a member generated from a `.bms` map at build time | D3 |
 | `forge_flat_schema` | a DATA DIVISION field the engine carries that the forge's flat single-line `cobol_schema_forge` reader drops (group item, continuation-line PIC, copybook layout) | #3246 |
+| `forge_first_program` | a schema delta of a multi-program source that the engine's schema over the FIRST program alone does not show: the forge renders only the first program's DATA DIVISION, the engine reads every program's | #4245 |
 | `stated_absence` | every `forge_only` datum (since #3348: the DD files requested and the orphaned-variable count) and the CICS/SQL flags — the DB carries no equivalent (`galaxy_ir.py` SCOPE) | D4 |
 
 **A verdict from the key.** Where the corpus has a *validated* answer key (#3210), a delta on an
@@ -524,8 +528,8 @@ what lets `transaction` adjudicate a verdict (an INDEPENDENT key field):
   the key keeps, `PROGRAM`/`TRANSID`, are bare names, so it needs no paren-balanced attribute scan).
 
 All three read a repo's `.csd` decks (standalone files and DFHCSDUP SYSIN carried inline in JCL),
-the `DEFINE TRANSACTION(T) ... PROGRAM(P)` records plus the `DEFINE PROGRAM(P) ... TRANSID(T)`
-autoinstall pairing, excluding `DEFINE DB2TRAN`'s TRANSID. On the pinned corpora the three agree
+the `DEFINE TRANSACTION(T) ... PROGRAM(P)` records, excluding `DEFINE DB2TRAN`'s TRANSID and (#4503)
+`DEFINE PROGRAM(P) ... TRANSID(T)`, the remote-DPL mirror attribute that routes nothing. On the pinned corpora the three agree
 exactly — CBSA 14/14 (14 of its 17 transactions route to in-repo COBOL programs; 3 are external),
 carddemo 33/33, zopeneditor none — so the datum adds **0** unexplained deltas and the `--corpus`
 gate holds at its prior counts. The CBSA and zopeneditor answer keys carry the `transactions` field

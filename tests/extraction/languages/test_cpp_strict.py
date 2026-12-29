@@ -84,7 +84,7 @@ _CPP_SIMPLE_CASES = [
     ("generics", "template<typename T> void foo();", "void foo();"),
     ("comprehensions", "std::ranges::sort(v);", "x = 1;"),
     ("scientific", "Eigen::MatrixXd m;", "int x;"),
-    ("reflection_metaprogramming", "if constexpr (x) {}", "if (x) {}"),
+    ("reflection_metaprogramming", "auto n = typeid(x).name();", "if constexpr (x) {}"),
     ("import", "#include <vector>", "#define FOO 1"),
     ("ownership", "// Author: Jane Doe", "// just a note"),
     ("planned_debt", "// TODO: fix this", "// done"),
@@ -103,12 +103,12 @@ _CPP_SIMPLE_CASES = [
     ("panics_and_aborts", 'throw std::runtime_error("x");', "return 0;"),
     ("thread_sleeps", "std::this_thread::sleep_for(1s);", "x = 1;"),
     ("bitwise_ops", "x ^= y;", "x = a + 2;"),
-    ("sync_locks", "std::mutex m;", "x = 1;"),
+    ("sync_locks", "std::lock_guard<std::mutex> lk(m);", "std::mutex m;"),
     ("immutability_locks", "const int x = 1;", "int x = 1;"),
     ("cleanup", "delete p;\nfclose(f);", "new Foo();"),
     ("encapsulation", "private:\n    int x;", "public:\n    int x;"),
-    ("listeners", "connect(a, b);", "x = 1;"),
-    ("test_skip", "mock();", "test_run();"),
+    ("listeners", "connect(a, &Button::clicked, b, &View::save);", "connect(fd, addr, len);"),
+    ("test_skip", "GTEST_SKIP();", "mock();"),
     ("serialization_parsing", "nlohmann::json j;", "x = 1;"),
     ("regex_execution", "std::regex_match(s, r);", "x = 1;"),
     ("time_date_logic", "std::chrono::system_clock::now();", "x = 1;"),
@@ -181,22 +181,6 @@ def test_cpp_safety_bypasses_void_pointer_boundary_regression():
     assert safety_bypasses.search("std::any x;"), "the already-working std::any form must still work"
 
 
-def test_cpp_test_skip_empty_call_boundary_regression():
-    """
-    Real bug found and fixed (Rule 10): `mock\\(`/`fake\\(` end in a literal
-    `(` but shared a trailing `\\b` with word-ending siblings -- broke on
-    the truly-empty-argument call form (`mock()`), same shape already found
-    and fixed in C (#773).
-    """
-    old_pattern = re.compile(r"\b(GTEST_SKIP|test\.skip|it\.skip|mock\(|fake\()\b")
-    assert not old_pattern.search("mock();"), "sanity check: bug must reproduce"
-
-    test_skip = CPP_RULES["test_skip"]
-    assert test_skip.search("mock();")
-    assert test_skip.search("fake();")
-    assert test_skip.search("GTEST_SKIP();"), "the already-working GTEST_SKIP form must still work"
-
-
 def test_cpp_encapsulation_total_breakage_regression():
     """
     Real bug found and fixed (Rule 9): ALL THREE alternatives
@@ -238,23 +222,12 @@ def test_cpp_ui_framework_qt_boundary_regression():
     assert ui_framework.search("Q_OBJECT"), "the already-working bare-keyword form must still work"
 
 
-def test_cpp_reflection_metaprogramming_sizeof_ellipsis_boundary_regression():
-    """
-    Real bug found and fixed (Rule 9): `sizeof...` ends in `.` (non-word)
-    but shared a trailing `\\b` with word-ending siblings -- the realistic
-    form (`sizeof...(Args)`) is immediately followed by `(`, also non-word,
-    so no boundary transition ever occurs and this alternative could never
-    fire (unlike most Rule 9 findings, there is no realistic form where it
-    would self-heal).
-    """
-    old_pattern = re.compile(
-        r"\b(if\s+constexpr|if\s+consteval|std::enable_if|std::is_same|std::any_cast|std::bit_cast|decltype|sizeof\.\.\.)\b|#define\s+[a-zA-Z_]"
-    )
-    assert not old_pattern.search("sizeof...(Args)"), "sanity check: bug must reproduce"
-
+def test_cpp_compile_time_features_are_not_reflection_12170():
+    """Owner ruling 2026-12-26: a compile-time feature inspects nothing at run time, and `#define` is `macros`' alone."""
     reflection = CPP_RULES["reflection_metaprogramming"]
-    assert reflection.search("sizeof...(Args)")
-    assert reflection.search("decltype(x)"), "the already-working decltype form must still work"
+    for text in ("sizeof...(Args)", "decltype(x)", "if constexpr (x) {}", "std::is_same<A, B>::value", "#define FOO 1"):
+        assert not reflection.search(text), text
+    assert reflection.search("typeid(x)")
 
 
 def test_cpp_dead_code_block_comment_completeness_regression():
@@ -442,15 +415,13 @@ def test_cpp_intentional_double_classification_sweep():
       both rules' own lists)
     - `template<typename T> void foo();` -> generics + structural_boundaries
       (`template`/`typename`/`void` are literal keywords in both)
-    - `if constexpr (x) {}` -> reflection_metaprogramming + branch (`if`) +
-      immutability_locks (`constexpr`) -- both explicitly list these
-      keywords independently
-    - `#define FOO 1` -> macros + reflection_metaprogramming (both
-      explicitly define `#define` as their own signal)
+    - `if constexpr (x) {}` -> branch (`if`) + immutability_locks (`constexpr`);
+      not reflection_metaprogramming since #12170
+    - `#define FOO 1` -> macros only since #12170
     - `x ^= y;` -> bitwise_ops + state_mutation (both explicitly list `^=`
       in their own compound-assignment alternatives)
-    - `std::mutex m;` -> sync_locks + concurrency (both explicitly list
-      `std::mutex` in their own keyword lists)
+    - `std::mutex m;` -> neither since #12170: creating a lock is not a site,
+      and a lock is not `concurrency`
     - `delete p; fclose(f);` -> cleanup only: since #2841 releasing a
       resource is cleanup's hit alone (io counts acquisition and transfer)
     - `int *p = &x;` -> pointers only: since #2765 a declaration with an
@@ -483,21 +454,21 @@ def test_cpp_intentional_double_classification_sweep():
     assert CPP_RULES["structural_boundaries"].search(tpl)
 
     if_constexpr = "if constexpr (x) {}"
-    assert CPP_RULES["reflection_metaprogramming"].search(if_constexpr)
+    assert not CPP_RULES["reflection_metaprogramming"].search(if_constexpr)
     assert CPP_RULES["branch"].search(if_constexpr)
     assert CPP_RULES["immutability_locks"].search(if_constexpr)
 
     define_line = "#define FOO 1"
     assert CPP_RULES["macros"].search(define_line)
-    assert CPP_RULES["reflection_metaprogramming"].search(define_line)
+    assert not CPP_RULES["reflection_metaprogramming"].search(define_line)
 
     xor_assign = "x ^= y;"
     assert CPP_RULES["bitwise_ops"].search(xor_assign)
     assert CPP_RULES["state_mutation"].search(xor_assign)
 
     mutex_decl = "std::mutex m;"
-    assert CPP_RULES["sync_locks"].search(mutex_decl)
-    assert CPP_RULES["concurrency"].search(mutex_decl)
+    assert not CPP_RULES["sync_locks"].search(mutex_decl)  # #12170: a mutex being created is not a site
+    assert not CPP_RULES["concurrency"].search(mutex_decl)
 
     cleanup_call = "delete p;\nfclose(f);"
     assert CPP_RULES["cleanup"].search(cleanup_call)
@@ -562,6 +533,9 @@ def test_cpp_redos_immunity_sweep():
     assert_redos_immune(CPP_RULES["func_start"], "MyClass() :" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["class_start"], "struct " + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["class_start"], "template<" + "a," * 16000, timeout_sec=3.0)
+    assert_redos_immune(CPP_RULES["class_start"], "class " + "a" * 100000 + ";", timeout_sec=3.0)
+    assert_redos_immune(CPP_RULES["class_start"], "class A :" + " b" * 60000, timeout_sec=3.0)
+    assert_redos_immune(CPP_RULES["class_start"], "class X;\n" * 100000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["closures"], "[" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["decorators"], "[[" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["generics"], "template<" + "a" * 100000, timeout_sec=3.0)
@@ -569,6 +543,9 @@ def test_cpp_redos_immunity_sweep():
     assert_redos_immune(CPP_RULES["explicit_casts"], "(int " + "* " * 16000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["_dependency_capture"], "#include <" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["import"], "#include <" + "a" * 100000, timeout_sec=3.0)
+    assert_redos_immune(CPP_RULES["explicit_casts"], "(unsigned" + " int" * 30000, timeout_sec=3.0)
+    assert_redos_immune(CPP_RULES["explicit_casts"], "(unsigned" + " " * 100000, timeout_sec=3.0)
+    assert_redos_immune(CPP_RULES["import"], "#" + " " * 100000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["pointers"], "&" + "a" * 100000, timeout_sec=3.0)
 
     # sanity: all still match their real positive cases after the sweep
@@ -585,7 +562,8 @@ def test_cpp_branch_deep_cases():
     assert p.search("co_await my_task();")
     assert p.search("if constexpr (sizeof(T) > 4)")
     assert p.search("for (auto&& x : v)")
-    assert p.search("x && y")
+    assert not p.search("x && y")  # short_circuit now (#8862)
+    assert CPP_RULES["short_circuit"].search("x && y")
     assert p.search("a ? b : c")
     assert p.search("while(true)")
     assert p.search("do { } while(0);")
@@ -653,8 +631,29 @@ def test_cpp_class_start_deep_cases():
     assert p.search("class [[nodiscard]] MyClass {")
     assert p.search('class __attribute__((visibility("default"))) MyClass {')
     assert p.search("template <typename T = std::vector<int>>\nclass Bar {")
+    # #11122: a plain enum with a name and a body is a named type; a C-style use or an unnamed enum is not
+    assert p.search("enum Color {").group(1) == "Color"
+    assert p.search("enum TranslationStatus { kTrSuccess, kTrFailure };").group(1) == "TranslationStatus"
+    assert p.search("enum Level : int {").group(1) == "Level"
+    assert p.search("enum Color\n{").group(1) == "Color"
+    assert p.search("class A : public B, public C {")
+    assert p.search("class A final : public B\n{")
     # Negative
-    assert not p.search("enum Color {")
+    # #11125: bodiless declarations are not named types
+    assert not p.search("class X;")
+    assert not p.search("struct X;")
+    assert not p.search("union X;")
+    assert not p.search("template<class T> class X;")
+    assert not p.search("class EXPORT X;")
+    assert not p.search("class ns::X;")
+    assert not p.search("enum class X : int;")
+    assert not p.search("enum X : int;")
+    assert not p.search("struct stat st;")
+    assert not p.search("struct Foo *p,\n    *q;")
+    assert not p.search("struct T x = {0};")
+    assert not p.search("enum Color c;")
+    assert not p.search("enum Color f(int x) {")
+    assert not p.search("  enum { kA, kB };")
     assert not p.search("class_name = 5;")
     assert not p.search("int x_class = 1;")
 
@@ -711,3 +710,66 @@ def test_cpp_doc_block_redos_immune_regression():
     """#2672 ReDoS probes: unterminated `/**` and a very long unterminated `///` line must fail closed quickly."""
     assert_redos_immune(CPP_RULES["doc"], "/**" + "x" * 200000, timeout_sec=3.0)
     assert_redos_immune(CPP_RULES["doc"], "///" + "x" * 200000, timeout_sec=3.0)
+
+
+def test_cpp_doc_excludes_ascii_star_banners():
+    """ASCII star-banner box borders (`/*****...*****/`, `/*** section ***/`)
+    and `////` rule dividers must not match C++'s `doc` rule as if they were
+    Doxygen `/** ... */` or `///` documentation blocks."""
+    doc = CPP_RULES["doc"]
+
+    assert doc.search("/** @brief Valid Doxygen block */")
+    assert doc.search("/// @tparam T Valid single-line Doxygen comment")
+    assert not doc.search("/******************************************************************************/")
+    assert not doc.search("/*** section ***/")
+    assert not doc.search("////////////////////////////////////////////////////////////////////////////////")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "fgets(buf, n, fp);",
+        "fputs(s, fp);",
+        "c = fgetc(fp);",
+        "fputc(c, fp);",
+        "p = mmap(0, n, PROT_READ, MAP_SHARED, fd, 0);",
+        "pread(fd, buf, n, off);",
+        "pwrite(fd, buf, n, off);",
+        "recvfrom(s, buf, n, 0, a, &l);",
+        "sendto(s, buf, n, 0, a, l);",
+        "recvmsg(s, &m, 0);",
+        "sendmsg(s, &m, 0);",
+    ],
+)
+def test_cpp_io_counts_libc_transfer_calls_8868(call):
+    assert CPP_RULES["io"].search(call), call
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x.fgets(a);",
+        "p->mmap(a);",
+        "myfgets(buf);",
+        "fgetsx(buf);",
+        "int mmap_size = 4;",
+        "// fgets is not called here",
+        "#include <sys/mman.h>",
+        "close(fd);",
+        "fclose(fp);",
+    ],
+)
+def test_cpp_io_ignores_look_alikes_and_cleanup_8868(text):
+    assert not CPP_RULES["io"].search(text), text
+
+
+def test_cpp_cast_recall_include_next_and_declarator_guard_9470():
+    """#9470: multi-word / typedef / digit / paren-operand casts count; a declarator does not; `#include_next` imports."""
+    cast = CPP_RULES["explicit_casts"]
+    for src in ("(unsigned char)c", "(std::size_t)c", "(uint8_t)c", "(int)3", "(int)(x)"):
+        assert cast.search(f"y = {src};"), src
+    for src in ("void f(int) const;", "[x](int) mutable {}", "int g(long long);"):
+        assert not cast.search(src), src
+    assert CPP_RULES["import"].search("# include <vector>")
+    assert CPP_RULES["_dependency_capture"].search("#include_next <a/b.h>").group(1) == "a/b.h"
+    assert CPP_RULES["telemetry"].search('spdlog::info("x");')

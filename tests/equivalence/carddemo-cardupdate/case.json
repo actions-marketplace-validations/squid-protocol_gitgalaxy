@@ -1,0 +1,1883 @@
+{
+ "kind": "cics",
+ "corpus": "aws-mainframe-modernization-carddemo",
+ "program": "COCRDUPC",
+ "program_source": "app/cbl/COCRDUPC.cbl",
+ "copy_dirs": [
+  "app/cpy",
+  "app/cpy-bms"
+ ],
+ "transid": "CCUP",
+ "clock": "2022/07/18 10:30:15.00",
+ "datasets": {
+  "AWS.M2.CARDDEMO.CARDDATA.VSAM.KSDS": {
+   "input": "app/data/ASCII/carddata.txt",
+   "entity": "CardRecord",
+   "copybook": "app/cpy/CVACT02Y.cpy",
+   "record": "CARD-RECORD"
+  }
+ },
+ "commarea": {
+  "segments": [
+   {
+    "copybook": "app/cpy/COCOM01Y.cpy",
+    "record": "CARDDEMO-COMMAREA"
+   },
+   {
+    "copybook": "app/cbl/COCRDUPC.cbl",
+    "record": "WS-THIS-PROGCOMMAREA"
+   }
+  ]
+ },
+ "screens": {
+  "CCRDUPA": {
+   "copybook": "app/cpy-bms/COCRDUP.CPY",
+   "input": "CCRDUPAI",
+   "output": "CCRDUPAO"
+  }
+ },
+ "scenarios": [
+  {
+   "name": "enter-from-menu",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 0
+   }
+  },
+  {
+   "name": "no-commarea",
+   "aid": "DFHENTER",
+   "commarea": null
+  },
+  {
+   "name": "from-card-list",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCLI",
+    "CDEMO-FROM-PROGRAM": "COCRDLIC",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 0,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAPSET": "COCRDLI"
+   }
+  },
+  {
+   "name": "search-card",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740"
+    }
+   }
+  },
+  {
+   "name": "search-card-not-on-file",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "9999999999999999"
+    }
+   }
+  },
+  {
+   "name": "search-both-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "",
+     "CARDSIDI": ""
+    }
+   }
+  },
+  {
+   "name": "search-account-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "",
+     "CARDSIDI": "0500024453765740"
+    }
+   }
+  },
+  {
+   "name": "search-card-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": ""
+    }
+   }
+  },
+  {
+   "name": "search-account-not-numeric",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "ABC",
+     "CARDSIDI": "0500024453765740"
+    }
+   }
+  },
+  {
+   "name": "search-card-not-numeric",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "05000244537657AB"
+    }
+   }
+  },
+  {
+   "name": "search-card-file-io-error",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CARDDAT",
+     "resp": "IOERR",
+     "why": "17 on the READ -> WHEN OTHER: the file error message"
+    }
+   ]
+  },
+  {
+   "name": "edit-valid-changes",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-no-changes",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-only-case-differs",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "aniya von",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   },
+   "why": "UPPER-CASE on both sides: no change detected"
+  },
+  {
+   "name": "edit-name-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "",
+     "CRDSTCDI": "N",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-name-not-alphabetic",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA V0N",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-status-not-yes-no",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "X",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-status-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-month-out-of-range",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "13",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-month-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-year-out-of-range",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "1900",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "edit-year-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "pf5-confirms-and-rewrites",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "pf5-record-changed-meanwhile",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "SOMEONE ELSE",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   },
+   "why": "9300-CHECK-CHANGE-IN-REC: the file no longer holds what was shown -- no REWRITE, the details again"
+  },
+  {
+   "name": "pf5-could-not-lock",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CARDDAT",
+     "resp": "NOTOPEN",
+     "why": "19 on the READ UPDATE -> COULD-NOT-LOCK-FOR-UPDATE, no REWRITE"
+    }
+   ]
+  },
+  {
+   "name": "pf5-rewrite-fails",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "REWRITE",
+     "file": "CARDDAT",
+     "resp": "IOERR",
+     "why": "17 on the REWRITE -> LOCKED-BUT-UPDATE-FAILED; the file is unchanged"
+    }
+   ]
+  },
+  {
+   "name": "pf5-before-changes-acts-as-enter",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "done-returns-to-card-list",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCLI",
+    "CDEMO-FROM-PROGRAM": "COCRDLIC",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "C",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CDEMO-LAST-MAPSET": "COCRDLI"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   },
+   "why": "changes done and the user came from the card list: SYNCPOINT, then XCTL back to it"
+  },
+  {
+   "name": "done-starts-over",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "C",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "failed-starts-over",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "F",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "pf3-back-to-menu",
+   "aid": "DFHPF3",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "pf3-back-to-caller",
+   "aid": "DFHPF3",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCLI",
+    "CDEMO-FROM-PROGRAM": "COCRDLIC",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "pf12-from-card-list-rereads",
+   "aid": "DFHPF12",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCLI",
+    "CDEMO-FROM-PROGRAM": "COCRDLIC",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   }
+  },
+  {
+   "name": "pf3-no-commarea",
+   "aid": "DFHPF3",
+   "commarea": null,
+   "why": "EIBCALEN 0: the COMMAREA is INITIALIZEd, so CDEMO-FROM-TRANID and CDEMO-FROM-PROGRAM are SPACES on PF3 -- XCTL to the menu (CM00 / COMEN01C)"
+  },
+  {
+   "name": "search-both-not-numeric",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "ABC",
+     "CARDSIDI": "05000244537657AB"
+    }
+   },
+   "why": "both keys not numeric: the account's message is kept, the card edit finds WS-RETURN-MSG already set"
+  },
+  {
+   "name": "search-keys-zeros",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000000",
+     "CARDSIDI": "0000000000000000"
+    }
+   },
+   "why": "all-zero keys count as blank; on the re-entered screen CC-ACCT-ID-N and CC-CARD-NUM-N are 0, so both key fields go out as LOW-VALUES"
+  },
+  {
+   "name": "edit-all-blank",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "",
+     "CRDSTCDI": "",
+     "EXPMONI": "",
+     "EXPYEARI": "",
+     "EXPDAYI": "09"
+    }
+   },
+   "why": "every edit field blank: the name's prompt is kept, the status, month and year edits find WS-RETURN-MSG already set"
+  },
+  {
+   "name": "edit-all-invalid",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA V0N",
+     "CRDSTCDI": "X",
+     "EXPMONI": "13",
+     "EXPYEARI": "1900",
+     "EXPDAYI": "09"
+    }
+   },
+   "why": "every edit field invalid: the name's message is kept, the status, month and year edits find WS-RETURN-MSG already set"
+  },
+  {
+   "name": "unexpected-change-action",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "X",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   },
+   "why": "CCUP-CHANGE-ACTION 'X' (none of its 88s) with no change on the screen: 2000-DECIDE-ACTION WHEN OTHER, 'UNEXPECTED DATA SCENARIO' through ABEND-ROUTINE, ABEND 9999"
+  },
+  {
+   "name": "pf12-reread-card-not-on-file",
+   "aid": "DFHPF12",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "9999999999999999",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   },
+   "why": "PF12 from the menu path with no change: NO-CHANGES-DETECTED is already the message when the re-read gets NOTFND"
+  },
+  {
+   "name": "pf12-reread-file-error",
+   "aid": "DFHPF12",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CARDDAT",
+     "resp": "IOERR",
+     "why": "17 on the re-read -> WHEN OTHER with NO-CHANGES-DETECTED already the message"
+    }
+   ],
+   "why": "PF12 from the menu path with no change, the re-read fails"
+  },
+  {
+   "name": "pf5-no-change-could-not-lock",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CARDDAT",
+     "resp": "NOTOPEN",
+     "why": "19 on the READ UPDATE: WS-RETURN-MSG already holds NO-CHANGES-DETECTED, so COULD-NOT-LOCK-FOR-UPDATE is not set and 2000-DECIDE-ACTION's EVALUATE ends in WHEN OTHER (CCUP-CHANGES-OKAYED-AND-DONE), no REWRITE"
+    }
+   ],
+   "why": "PF5 confirming with the screen as fetched: 1200 sets NO-CHANGES-DETECTED before 9200's READ UPDATE fails"
+  },
+  {
+   "name": "search-card-read-rls-abend-afcr",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "READ",
+     "file": "CARDDAT",
+     "nth": 1,
+     "resp": "ABEND",
+     "abcode": "AFCR"
+    }
+   ],
+   "why": "#6271 (X70): the card READ abends AFCR (a VSAM RLS file control abend, IBM CICS TS abend codes): CICS abends the task, so the active HANDLE ABEND passes control to ABEND-ROUTINE, which no file condition reaches"
+  },
+  {
+   "name": "pf5-rewrite-rls-abend-afct",
+   "aid": "DFHPF5",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "REWRITE",
+     "file": "CARDDAT",
+     "nth": 1,
+     "resp": "ABEND",
+     "abcode": "AFCT"
+    }
+   ],
+   "why": "#6271 (X70): the REWRITE abends AFCT after the READ UPDATE locked the record: the abend routine takes it and the task backs out, so the file is unchanged"
+  },
+  {
+   "name": "pf3-xctl-fails-abend-routine",
+   "aid": "DFHPF3",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCLI",
+    "CDEMO-FROM-PROGRAM": "COCRDLIC",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VON",
+     "CRDSTCDI": "Y",
+     "EXPMONI": "03",
+     "EXPYEARI": "2023",
+     "EXPDAYI": "09"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "XCTL",
+     "program": "COCRDLIC",
+     "nth": 1,
+     "resp": "PGMIDERR",
+     "resp2": 3
+    }
+   ],
+   "why": "PGMIDERR RESP2 3, the program could not be loaded (IBM CICS TS, XCTL conditions): the XCTL back to the caller fails with no RESP, so CICS abends the task and the active HANDLE ABEND passes control to ABEND-ROUTINE"
+  },
+  {
+   "name": "pf17-confirms-and-rewrites",
+   "aid": "DFHPF17",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCUP",
+    "CDEMO-FROM-PROGRAM": "COCRDUPC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N"
+   },
+   "why": "PF17 is PF5: confirms the save",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   }
+  },
+  {
+   "name": "pf24-rereads-like-pf12",
+   "aid": "DFHPF24",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCLI",
+    "CDEMO-FROM-PROGRAM": "COCRDLIC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N"
+   },
+   "why": "PF24 is PF12: rereads the card",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   }
+  },
+  {
+   "name": "receive-map-fails",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCUP",
+    "CDEMO-FROM-PROGRAM": "COCRDUPC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N"
+   },
+   "why": "RECEIVE MAP raises INVREQ",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "RECEIVE-MAP",
+     "map": "CCRDUPA",
+     "resp": "INVREQ",
+     "resp2": 0
+    }
+   ]
+  },
+  {
+   "name": "send-map-fails",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCUP",
+    "CDEMO-FROM-PROGRAM": "COCRDUPC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N"
+   },
+   "why": "SEND MAP raises INVREQ",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "SEND-MAP",
+     "map": "CCRDUPA",
+     "resp": "INVREQ",
+     "resp2": 0
+    }
+   ]
+  },
+  {
+   "name": "syncpoint-fails-on-exit",
+   "aid": "DFHPF3",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCUP",
+    "CDEMO-FROM-PROGRAM": "COCRDUPC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N"
+   },
+   "why": "SYNCPOINT raises INVREQ before XCTL",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "SYNCPOINT",
+     "resp": "INVREQ",
+     "resp2": 0
+    }
+   ]
+  },
+  {
+   "name": "done-state-blank-caller",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "",
+    "CDEMO-FROM-PROGRAM": "COCRDUPC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "C",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N"
+   },
+   "why": "done state with no caller named",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   }
+  },
+  {
+   "name": "search-entry-dirty-commarea",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 0,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y"
+   },
+   "why": "entry from the menu with a dirty COMMAREA is initialised",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   }
+  },
+  {
+   "name": "done-state-clears-update-record",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCUP",
+    "CDEMO-FROM-PROGRAM": "COCRDUPC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "C",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N",
+    "CARD-UPDATE-NUM": "4111111111111111",
+    "CARD-UPDATE-ACCT-ID": 50,
+    "CARD-UPDATE-CVV-CD": 747,
+    "CARD-UPDATE-EMBOSSED-NAME": "STALE NAME",
+    "CARD-UPDATE-EXPIRAION-DATE": "2030-12-31",
+    "CARD-UPDATE-ACTIVE-STATUS": "Y"
+   },
+   "why": "the done state is initialised, update record included",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   }
+  },
+  {
+   "name": "send-map-tsioerr",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CCUP",
+    "CDEMO-FROM-PROGRAM": "COCRDUPC",
+    "CDEMO-TO-TRANID": "CC00",
+    "CDEMO-TO-PROGRAM": "COADM01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-CUST-ID": 123456789,
+    "CDEMO-CUST-FNAME": "ANIYA",
+    "CDEMO-CUST-MNAME": "Q",
+    "CDEMO-CUST-LNAME": "VONTEXT",
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-ACCT-STATUS": "Y",
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CCUP-NEW-ACCTID": "00000000050",
+    "CCUP-NEW-CARDID": "0500024453765740",
+    "CCUP-NEW-CVV-CD": "747",
+    "CCUP-NEW-CRDNAME": "ANIYA VONNE",
+    "CCUP-NEW-EXPYEAR": "2024",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "21",
+    "CCUP-NEW-CRDSTCD": "N"
+   },
+   "why": "SEND MAP raises TSIOERR, which IBM gives no RESP2",
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONNE",
+     "CRDSTCDI": "N",
+     "EXPMONI": "11",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "21"
+    }
+   },
+   "faults": [
+    {
+     "cmd": "SEND-MAP",
+     "map": "CCRDUPA",
+     "resp": "TSIOERR"
+    }
+   ]
+  },
+  {
+   "name": "dto-only-edit-valid-changes",
+   "aid": "DFHENTER",
+   "commarea": {
+    "CDEMO-FROM-TRANID": "CM00",
+    "CDEMO-FROM-PROGRAM": "COMEN01C",
+    "CDEMO-USER-ID": "USER0001",
+    "CDEMO-USER-TYPE": "U",
+    "CDEMO-PGM-CONTEXT": 1,
+    "CDEMO-ACCT-ID": 50,
+    "CDEMO-CARD-NUM": "0500024453765740",
+    "CCUP-CHANGE-ACTION": "S",
+    "CCUP-OLD-ACCTID": "00000000050",
+    "CCUP-OLD-CARDID": "0500024453765740",
+    "CCUP-OLD-CVV-CD": "747",
+    "CCUP-OLD-CRDNAME": "ANIYA VON",
+    "CCUP-OLD-EXPYEAR": "2023",
+    "CCUP-OLD-EXPMON": "03",
+    "CCUP-OLD-EXPDAY": "09",
+    "CCUP-OLD-CRDSTCD": "Y",
+    "CDEMO-LAST-MAPSET": "COCRDUP",
+    "CDEMO-LAST-MAP": "CCRDUPA",
+    "CCUP-NEW-ACCTID": "12345678901",
+    "CCUP-NEW-CARDID": "9876543210987654",
+    "CCUP-NEW-CVV-CD": "321",
+    "CCUP-NEW-CRDNAME": "OLD NEW NAME",
+    "CCUP-NEW-EXPYEAR": "2031",
+    "CCUP-NEW-EXPMON": "11",
+    "CCUP-NEW-EXPDAY": "27",
+    "CCUP-NEW-CRDSTCD": "Y",
+    "CARD-UPDATE-NUM": "1111222233334444",
+    "CARD-UPDATE-ACCT-ID": 12345678901,
+    "CARD-UPDATE-CVV-CD": 456,
+    "CARD-UPDATE-EMBOSSED-NAME": "STALE EMBOSSED NAME",
+    "CARD-UPDATE-EXPIRAION-DATE": "2029-08-17",
+    "CARD-UPDATE-ACTIVE-STATUS": "N"
+   },
+   "receive": {
+    "CCRDUPA": {
+     "ACCTSIDI": "00000000050",
+     "CARDSIDI": "0500024453765740",
+     "CRDNAMEI": "ANIYA VONN",
+     "CRDSTCDI": "N",
+     "EXPMONI": "04",
+     "EXPYEARI": "2024",
+     "EXPDAYI": "09"
+    }
+   },
+   "dto_entry": true,
+   "plain_entry": true,
+   "why": "#11415: changes entered with only the typed request object, every part of both COMMAREA records filled; what the program leaves alone must come back to the caller's object byte for byte"
+  }
+ ],
+ "notes": "CardDemo's card update (transaction CCUP, program COCRDUPC), a conversation over several tasks whose state travels in the COMMAREA (CCUP-CHANGE-ACTION and the details last shown): a search reads the card; an edit validates the name (alphabetic), status (Y/N), expiry month (1-12) and year (1950-2099) and asks for PF5; PF5 reads the card FOR UPDATE, refuses if it changed since it was shown, and REWRITEs it; PF3 SYNCPOINTs and returns. Each scenario's card file is compared after the task. The scenarios that start mid-conversation set that state as the program itself leaves it. Every file is the corpus's own data. Derived from CardDemo (Apache-2.0; Copyright Amazon.com, Inc. or its affiliates): LICENSE and NOTICE here are the source's own. A defect of the original the proof shows: the REWRITE record takes its CVV from CCUP-NEW-CVV-CD, which no input sets, so a confirmed update replaces the card's CVV (747) with blanks -- in a PIC 9(3) field, invalid numeric data whose bytes are GnuCOBOL's (IBM's MOVE may repair the sign nibble)."
+}

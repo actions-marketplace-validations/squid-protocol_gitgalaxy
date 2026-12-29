@@ -1,3 +1,6 @@
+---
+description: "> **One hit is a statement or directive that binds an external unit — a"
+---
 # The `import` rule contract (#2875)
 
 > **One hit is a statement or directive that binds an external unit — a
@@ -39,7 +42,8 @@ re-export counts (`export { b } from './b.js'`, `pub use`, dart `export`,
 `part`/`part of`): it binds the unit in order to re-publish it. Where the
 language's load form is a call, the call is the statement: `require(`,
 `import(`, `__import__(`, `importlib.import_module(`, `Type.forName(`,
-`dofile(`, `load_extension(`, `@import(`. csharp's alias directive
+`dofile(`, `loadfile(`, `load_extension(`, `@import(`, and groovy's `loadScript(` /
+`runScript(`. In JavaScript / TypeScript a comment between the `(` and the specifier (`import(/* webpackChunkName: "x" */ './m')`) does not hide the load, and the host's own loader (`module?.require(`, `require.main.require(`, `process.mainModule.require(`) is one; the test framework's loaders (`jest.requireActual(`, `jest.requireMock(`, `vi.importActual(`, `vi.importMock(`, `vi.requireActual(`) read a file at run time and are loads; `require.resolve(`, `import.meta.resolve(`, `jest.mock(` and AMD `define([...])` name a path without loading it and draw no edge (#10124). A TypeScript type argument on one of those loaders or on `require` (`jest.requireActual<Mod>('./m')`) does not hide the load. A `#` specifier is looked up in the `imports` map of the nearest `package.json` (exact key, then the longest `*` pattern); an alias the map points only at other packages draws no edge (#10124). A loader word after a dot with blank space around it (`loader . require(`, `loader.` at the end of a line) is a member of that object and draws no edge, while the host receivers above are read however they are wrapped (#10124). A `package.json` target that names build output (`./dist/x.js`) which was not scanned is read as the source under `rootDir`, when that package's `tsconfig.json` declares both `outDir` and `rootDir`; neither is inferred (#10124). `import.meta.glob(` and `require.context(` name a set of files, not one, and stay outside the contract. A TypeScript `/// <reference path="x.d.ts" />` in the leading comment block (before any code) is a file load and draws an edge to the file (`./` assumed); `types=` / `lib=` name packages and draw none (#10124). csharp's alias directive
 `using Alias = Target.Namespace;` binds a unit and was already captured for
 the graph; it joins the count (crucible 95 → 96). go's single-line aliased
 form `import _ "embed"` / `import f "fmt"` joins for the same reason.
@@ -92,7 +96,7 @@ lone `.` after a plain space (`find -s . -mindepth`, `--init-path . name`,
 embedded_python anchor to `(?:^|;)` with the loader calls unanchored —
 twin parity with the already-anchored twin; on the code stream this moves
 one crucible hit (1541 → 1540), because Prism strips docstrings before rules
-run, so the 279 doctest lines in numpy's docstrings were never counted. shell's
+run, so the 279 doctest lines in numpy's docstrings were never counted. The same holds for the seven rules built by `_py_package_import` (llm_api, the four AI/ML rules, hardware_bridge, cryptography): a `>>>` / `...` prefixed import does not count, decided in #4250 and pinned by `test_doctest_import_policy_4250.py`. shell's
 anchor closed the two "known limitation" pins in `test_shell.py` (a
 commented-out `# source .env` and a spaced string lookalike no longer
 capture) — by the boundary set, not by string-awareness (#2535 still holds:
@@ -114,9 +118,26 @@ one (a Scala `package object`, the resolver's #3595 rule) and otherwise there is
 one edge per file of the package, which would hand a 40-file package 40 edges per importer and
 tilt PageRank and blast radius toward big packages. A wildcard over an object's members
 (`a.b.C._`) is an edge to C's file, as any named import is. The graph comparison
-(`import_graph_accuracy.py`) scores Scala and Kotlin by this rule; Java and Go, where the
+(`import_graph_accuracy.py`) scores Scala and Kotlin by this rule, and C# by it too (#3798: `using A.B;` imports a
+namespace, which has no file of its own, so only `using static` and an alias of a type are scored; the engine's
+edge from a `using` to a file named like the namespace's last segment is an open FP shape in the graph comparison
+ledger, not yet ruled on) and Groovy (#3798: `import a.b.*` names a package, so no edge; `import a.b.C`, `as`, `static` forms
+are scored against the files declaring C in a.b, read by pattern on masked text) and Swift (#3798: `import Mod` names a SwiftPM target, so no edge; only `import struct|class|...
+Mod.Name` is scored, against the files of Mod declaring Name; the engine no longer draws an edge from `import Foundation` to a file named
+`Foundation.swift`, ruled in the same PR; the engine resolves `Mod.Name` through the declarations indexed per file
+(`_declaration_capture`) under a directory named `Mod`, else the file named `Name.swift` there, and a name declared in several files of the target draws an edge to each); Java and Go, where the
 engine's edge already lands inside the package and nothing disagrees, keep the "any file of the
 package" scoring.
+
+**Exception, R and HCL only** (#3799, owner decision 2026-12-04; principle: capture every real call and
+dependency, never at the cost of false edges). In R and HCL a package or module *is* its folder, so every
+file in that folder is a correct import target: a Terraform `source = "../.."` and an R `library(pkg)` of a
+package held in the repository depend on those files, and there is no one package file to point at. No other
+language gets this exception. The graph comparison scores both that way. The engine draws that edge (#10126): an HCL module `source` of `./m`, `../m`, `.` or `..` is one edge to each `.tf`
+file directly in the folder, and an R `library(pkg)` (or `require`, `requireNamespace`, `loadNamespace`) of a package
+whose `DESCRIPTION` is in the repo is one edge to each `R/*.R` file of it (`core/r_packages.py`), the importer
+excluded. A package name several `DESCRIPTION` files declare resolves to the one holding the importer, else to none.
+A registry address, a git URL or a package outside the repo draws no edge, and no name search runs for either.
 
 **C8 · A build variant resolves to the importer's own variant** (#3641, decided by Joe
 2026-09-25). When the same file exists in parallel source trees for different builds
@@ -133,6 +154,48 @@ pick one candidate:
 - Sibling modules (`service_a/` vs `service_b/`) are not variants and stay ambiguous (#261).
 - An importer in a shared tree (`src/main/scala/`) compiles against every variant, so no single
   copy is its own and it draws no edge.
+- C-family includes (`include_names_file_literally`): when the token's path context picks none of several
+  same-named headers (a bare `"Utilities.h"`, or a framework prefix no directory has, `<AsyncDisplayKit/X.h>`),
+  the header in the importer's own tree is the one its include path reaches (the #6266 rule, #10128). It needs a
+  shared directory and no tie; a header only a sibling module holds (`<SDWebImage/X.h>` for a file under
+  `SDWebImageMapKit/`) stays unmatched.
+
+**C9 · A file glob is an edge to each file it names** (#10123). Crystal's `require "./d/*"` is every
+`.cr` file directly in `d`, and `require "./d/**"` every one in the tree under it; the compiler itself
+expands the pattern, so each file is owed, the importer excluded. This is not C7's whole-package
+wildcard, and not a further exception to it: C7 is about a package or namespace, where the names the
+importer uses pick the files, while a file glob names files by path and loads all of them. Only a glob
+relative to the importer expands. One that names a search path (the stdlib, a shard) draws no edge and
+never falls back to a name search. A language opts in with `imports_expand_globs`.
+
+## Edge kinds: every import edge has a kind and a confidence (#8161)
+
+Owner-approved 2026-11-09 with epic #8161, the same principle as `docs/calls_out_rule_contract.md` ("Edge
+kinds"). It applies to the graph `_dependency_capture` builds, not to this count.
+
+- **Kind.** `edge_data.kind` says what a file edge is: `import` (this contract), `fcall` (a confident cross-file
+  call, #3333), `call` / `exec` (a program invocation, #3200).
+- **Confidence.** An import resolves to one file, to a set the language itself names (a Go package; C8's
+  variant choice), or to several files with nothing to pick between them. Today that last case draws no edge
+  (#261's sibling modules).
+- **Metrics are per kind.** `tests/tools/import_graph_accuracy.py` scores `import` edges per language, against
+  each language's own resolution rule. A kind the scorer cannot judge is reported as its own line, never
+  folded into another kind's rate.
+- **An open question becomes a labelled kind, never no-link and never a single guess.** If a statement has
+  more than one defensible target, the candidates are recorded under a kind of their own (for example a C
+  header defined per platform, the import-side twin of the call graph's `variant`). They are not dropped, and
+  one is not picked by a heuristic, so a consumer can read the confident graph, the union, or one reading.
+  The no-edge cases above are the backlog this rule names; none is converted yet.
+- **The scorer follows the language, so a wrong edge shows.** An angle-bracket C include searches only the
+  include path the repo shows (#8161, `import_graph_accuracy.py`'s C rule). libuv's `<errno.h>` is libc's, so
+  the engine's edge from it to `include/uv/errno.h` counts as a false positive. It is not credited.
+- **The engine follows it too (#8161).** A C/C++ include naming a system header (`system_headers.is_system_header`:
+  `<errno.h>`, `<poll.h>`, `<sys/time.h>`, `<mach/task.h>`) resolves only to a file beside the includer, or to
+  the one repo file at `<root>/<spelled path>` where the root is on the include path the repo shows (its root,
+  an `include/` or `inc/` directory, or a directory one of its multi-segment includes resolves through), never
+  by bare name. The token keeps no quote/angle distinction, so the rule keys on the header's name: a repo
+  header that shadows a system header is reached only through its directory (`"uv/errno.h"`). libuv + hiredis:
+  C import precision 92.8% -> 100.0% (63 false positives -> 0), recall 100.0%.
 
 ## Deliberate duals and deferred residue
 
@@ -164,6 +227,13 @@ pick one candidate:
   command position; two crucible edges lost, recorded in the bless scope.
 - **go `import (…)` groups** count 1 (C2) — the same shape as rust's
   `use a::{b, c}`; the graph counts the specs.
+- **ruby computed paths** (#10123) — `require path`, `File.join(root, "x")`,
+  an interpolated (`"#{root}/x"`) or concatenated (`"x/" + name`) literal and a
+  single-quoted `'#{__dir__}/x'` record no module: the path exists only at run
+  time, and the written text would draw a guessed edge. `__dir__` and
+  `File.dirname(__FILE__)` around literals stay read. `$LOAD_PATH` changes do
+  not steer resolution (a literal `require` still resolves by name). The
+  `import` count is unchanged, and counts `Object.autoload` with a literal path.
 
 ## The 46-language audit
 
@@ -191,7 +261,7 @@ json, mlir, nix, pbtxt, plaintext, proto, td, xml).
 | embedded_python | 65 | 7 | **C4/C5**: classifier floor (ledgered inherency); loader calls join |
 | fortran | 309 → 269 | 3 | **C5/C3**: statement position; `IMPORT` out; `#include` in |
 | go | 14 | 3 | **C1**: aliased single-line form `import _ "embed"` joins (no crucible instance; groups count 1) |
-| groovy | 693 | 3 | conforms |
+| groovy | 693 | 3 | conforms (`import`/`as`/`static`; package wildcard is C7, no edge) |
 | haskell | 138 | 3 | conforms (`import qualified … as`) |
 | html | 36 | 3 | conforms; inline module/importmap left (residue) |
 | java | 336 | 3 | conforms (`import static`) |

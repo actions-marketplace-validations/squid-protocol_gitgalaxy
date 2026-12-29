@@ -8,10 +8,11 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT, commented_keyword_statement
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -20,6 +21,8 @@ DEFINITION: dict[str, Any] = {
         "blueprint_version": "v5.0",
         "status": "production",
     },
+    # #12095: a declaration without `pub` is private to its file, so unmarked functions count as hidden in API exposure.
+    "hidden_by_default": True,
     # COMPREHENSIVE SURFACE AREA: Standard sources and Zig Object Notation (ZON) files which are structurally Zig AST.
     "extensions": [".zig", ".zon"],
     # ABSOLUTE IDENTITY & EXACT FILENAMES: The pure-code build scripts that act as the architectural anchors of a Zig project.
@@ -34,7 +37,14 @@ DEFINITION: dict[str, Any] = {
     # #3553: `@import("x.zig")` is a path relative to the importing file, so the network
     # resolver tries dirname(importer)/x.zig before a name search.
     "imports_resolve_from_importer_dir": True,
+    # #10126: receiver types for the call resolver: a receiver written with a `std` type (`var g: std.Io.Group`)
+    # is the standard library's, never a repo function (core/receiver_types.py).
+    "calls_out_receiver_types": True,
     "rules": {
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {"branch": "outside_literals", "short_circuit": "outside_literals"},
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_C_STYLE,
         # #3359 (contract C2): keywords and special forms, never calls
@@ -52,6 +62,7 @@ DEFINITION: dict[str, Any] = {
                 "union",
                 "enum",
                 "struct",
+                "volatile",
             }
         ),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
@@ -61,8 +72,9 @@ DEFINITION: dict[str, Any] = {
         # same error-propagation-via-return idiom, doesn't count it either. Already tracked
         # under `structural_boundaries` below, so this is a pure de-duplication. Corpus
         # impact: zig branch 19 (planted 3, +280%) -> exact.
-        "branch": re.compile(r"(?<!@\")\b(if|else|switch|while|for|orelse)\b(?!\")|&&|\|\|"),
-        # 2. args: Parameters / Coupling. Captures parameters in function signatures.
+        "branch": re.compile(r"(?<!@\")\b(if|else|switch|while|for|orelse)\b(?!\")"),
+        "short_circuit": re.compile(r"\b(?:and|or)\b"),
+        # 2. args (Calls & Signatures With Arguments). Captures parameters in function signatures.
         "args": re.compile(
             r"\bfn[ \t\n]*(?:@\"[^\"]+\"|[a-zA-Z_]\w*[ \t\n]*)?\(((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\([^)(]*\))*\))*\))*\))*)\)"
         ),
@@ -79,13 +91,15 @@ DEFINITION: dict[str, Any] = {
         # truncates/zeroes the count). See `_args_bare_body_groups` in
         # detector.py's `_calculate_block_metrics` for the full story.
         "_args_bare_body_groups": {1},
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries. EXCLUDES access modifiers and const (freeze_hits).
+        # 3. structural_boundaries (Structural Keywords). Structural boundaries. EXCLUDES access modifiers and const (Immutability).
         "structural_boundaries": re.compile(
             r"(?<!@\")\b(var|return|break|continue|defer|errdefer|unreachable|resume|suspend|await|nosuspend|usingnamespace)\b(?!\")"
         ),
         # 4. func_start: Executable Logic Anchors. Anchors logic blocks (fn). EXCLUDES struct/enum/union headers.
+        # #11125: an `extern fn name(...) T;` is a bodiless prototype (the body is in another object), so it opens no
+        # block: `extern` is not an accepted modifier (626 of the crucible's surplus). `export fn` has a body and counts.
         "func_start": re.compile(
-            r"^[ \t]*(?:(?:pub|export(?:[ \t]+\"(?:[^\"\\]|\\.)*\")?|extern(?:[ \t]+\"(?:[^\"\\]|\\.)*\")?|inline|noinline|callconv\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\([^)(]*\))*\))*\))*\))*\)|linksection\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\([^)(]*\))*\))*\))*\))*\)|align\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\([^)(]*\))*\))*\))*\))*\))[ \t\n]+)*fn[ \t\n]+(@\"(?:[^\"\\]|\\.)*\"|[a-zA-Z_]\w*)(?=[ \t\n]*\()",
+            r"^[ \t]*(?:(?:pub|export(?:[ \t]+\"(?:[^\"\\]|\\.)*\")?|inline|noinline|callconv\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\([^)(]*\))*\))*\))*\))*\)|linksection\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\([^)(]*\))*\))*\))*\))*\)|align\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\((?:[^)(]|\([^)(]*\))*\))*\))*\))*\))[ \t\n]+)*fn[ \t\n]+(@\"(?:[^\"\\]|\\.)*\"|[a-zA-Z_]\w*)(?=[ \t\n]*\()",
             re.M,
         ),
         # 5. class_start: Object / Entity Declarations. Defines structural entities (struct, enum, union, error, opaque).
@@ -111,9 +125,9 @@ DEFINITION: dict[str, Any] = {
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. Error handling, payload capturing (|val|), and debug assertions.
+        # 6. safety (Defensive Checks: assert/try/guards). Error handling, payload capturing (|val|), and debug assertions.
         "safety": re.compile(r"\b(try|catch|orelse|errdefer|std\.debug\.assert)\b|\|[ \t]*[a-zA-Z_]\w*[ \t]*\|"),
-        # 7. safety_neg: Safety Bypasses. Bypassing safety (undefined, unreachable, raw ptr casting).
+        # 7. safety_bypasses (Unsafe Constructs: undefined, unreachable, raw pointer casts)
         # BUG FIX: the 6 `@`-prefixed builtins (Zig's cast/truncate
         # operations are all `@builtin` forms) start with a non-word
         # char, so the shared leading \b could only fire when a word
@@ -132,7 +146,7 @@ DEFINITION: dict[str, Any] = {
         ),
         # 9. io: I/O & Network Boundaries. Standard library IO, Network, and Filesystem interactions.
         "io": re.compile(r"\b(std\.fs|std\.net|std\.io(?!\.getStdOut)|std\.ChildProcess|std\.posix|std\.os)\b"),
-        # 10. api: Public Surface Area. Exposed boundaries via 'pub' and 'export' (C ABI).
+        # 10. api (Public / Exported Surface). Exposed boundaries via 'pub' and 'export' (C ABI).
         "api": re.compile(r"\b(pub|export)\b"),
         # 11. flux: State Mutation. State mutation (var) and pointer dereference assignments (.* =).
         "state_mutation": re.compile(
@@ -145,12 +159,25 @@ DEFINITION: dict[str, Any] = {
             # string literal is not an increment).
             # `var x = v` declares (corollary 1) and `_ = v` discards (the blank identifier
             # is not state); `x = v`, `x += 1`, `p.* = v` write.
-            r"(?:^(?![ \t]*_[ \t]*=)|[;{}])[ \t]*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\.\*|\[[^\]\n]{0,80}\])*"
-            r"[ \t]*(?:[-+*/%&|^]|<<|>>|\+%|-%|\*%|\+\||-\||\*\|)?=(?![=>])(?![^\n(]{0,300},[ \t]*$)",
+            # #11125: a write starts a statement after `;`/`{`/`}`, `else`/`defer`/`errdefer`, the
+            # condition of `if`/`while`/`for`/`switch`, a capture `|x|`, a continue expression `: (`
+            # and a switch prong `=>` (whose trailing comma ends the prong, not an enum member). The
+            # target may be `@field(..)`, `@"name"`, `.?`, a member of a call's result, or a list.
+            # "No trailing comma" ends in `(?![^\n])`, not `$`: CodeQL reads a `$` here as unmatchable.
+            r"(?:(?P<prong>=>)|^|[;{}]|:[ \t]*\(|\b(?:else|defer|errdefer)\b"
+            r"|\b(?:if|while|for|switch)[ \t]*\((?:[^()\n]|\((?:[^()\n]|\([^()\n]{0,60}\)){0,80}\)){0,160}\))"
+            r"(?:[ \t]*\|[^|\n]{0,60}\|)?[ \t]*(?!_[ \t]*=)"
+            r"(?:@field\((?:[^()\n]|\([^()\n]{0,60}\)){1,120}\)|@\"[^\"\n]{1,60}\"|[A-Za-z_]\w*)"
+            r"(?:\.[A-Za-z_]\w*|\.@\"[^\"\n]{1,60}\"|\.[*?]|\[(?:[^\[\]\n]|\[[^\[\]\n]{0,60}\]){0,80}\]"
+            r"|\((?:[^()\n]|\([^()\n]{0,60}\)){0,80}\)(?=[.\[]))*"
+            r"(?:[ \t]*,[ \t]*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\.\*|\[[^\]\n]{0,80}\])*){0,8}"
+            r"[ \t]*(?:[-+*/%&|^]|<<|>>|\+%|-%|\*%|\+\||-\||\*\|)?=(?![=>])(?(prong)|(?![^\n(]{0,300},[ \t]*(?![^\n])))",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out structural code.
-        "dead_code": re.compile(r"//[ \t]*(?:fn|const|var|pub|if|for|while|try|catch)\b"),
+        # #7207: a statement's shape (`pub fn f() void {`, `const x = 1;`, `try f();`), not just the keyword:
+        # `// for each item in the list` and `// try again later` are prose.
+        "dead_code": re.compile(commented_keyword_statement("fn|const|var|pub|if|for|while|try|catch", block=False)),
         # 13. doc: Structured Documentation. Structured documentation (/// and //!).
         "doc": re.compile(r"///|//!"),
         # 14. test: Testing & Assertions. Native test framework blocks.
@@ -193,7 +220,7 @@ DEFINITION: dict[str, Any] = {
         # BUG FIX: `@Vector`/`@sqrt`/`@sin`/`@cos`/`@splat`/`@reduce`
         # are `@`-prefixed builtins -- same leading-\b bug.
         "scientific": re.compile(r"\b(?:std\.math|f16|f32|f64|f80|f128)\b|@Vector|@sqrt|@sin|@cos|@splat|@reduce"),
-        # 23. heat_triggers: Metaprogramming & Reflection. Comptime metaprogramming and reflection.
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Comptime metaprogramming and reflection.
         # BUG FIX: `@Type`/`@typeInfo`/`@compileLog`/`@hasDecl`/
         # `@hasField` are `@`-prefixed builtins -- same leading-\b bug.
         "reflection_metaprogramming": re.compile(
@@ -220,7 +247,7 @@ DEFINITION: dict[str, Any] = {
         # 25. ownership: Authorship indicators in comments.
         # #2882 contract: C2 `Copyright:` out; `//!` doc lines
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -239,8 +266,12 @@ DEFINITION: dict[str, Any] = {
         # 34. macros: Preprocessor Hooks. (Zig lacks macros).
         "macros": None,
         # 35. pointers: Memory Map. Explicit pointer tracking.
+        # #12132: address-of (`&x`, `&.{}`; zig fmt spaces the binary `a & b`) and a pointer behind `?`, `!` or `[]`.
+        # #11125: a `*` glued to its type (`*@This()`, `**T`, `?*?T`, a `|*x|` capture) and `[*]` / `[*:0]` / `[*c]`.
         "pointers": re.compile(
-            r"(?<=[=\s,(])\*(?:const\s+|volatile\s+|allowzero[ \t]+)?[a-zA-Z_]\w*|\[\*c?\][a-zA-Z_]\w*|\.\*"
+            r"(?<=[=\s,(?!\]*|])\*(?:const\s+|volatile\s+|allowzero[ \t]+)?(?=\*{0,3}[a-zA-Z_@?\[(])(?:[a-zA-Z_]\w*)?"
+            r"|\[\*(?:c|:[\w.]{1,64})?\]|\.\*"
+            r"|(?<![\w)\]}&?])&(?=[\w@.\[(])"
         ),
         # 36. memory_alloc: Manual Memory Management. Allocators bypassing the GC.
         "memory_alloc": re.compile(
@@ -257,12 +288,12 @@ DEFINITION: dict[str, Any] = {
         # BUG FIX: all 5 are `@`-prefixed builtins -- same leading-\b
         # bug. None ever matched.
         "explicit_casts": re.compile(r"@ptrCast\b|@intCast\b|@alignCast\b|@bitCast\b|@as\b"),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts) Aborting context.
+        # 41. panics_and_aborts (Error Exits: unreachable/@panic) Aborting context.
         # BUG FIX: `@panic` is `@`-prefixed -- same leading-\b bug.
         # #2898: `return` removed -- an unconditional transfer is structural_boundaries'
         # (7538 crucible hits, none of them a panic/abort).
         "panics_and_aborts": re.compile(r"\bunreachable\b|@panic"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses) (Forced waits/sleep).
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay) (Forced waits/sleep).
         "thread_sleeps": re.compile(r"\b(std\.time\.sleep)\b"),
         # 43. bitwise_ops (Bitwise Operations)
         # #2898: binary `&`/`|` require the zig-fmt spacing (` a & b `) so the prefix
@@ -270,7 +301,7 @@ DEFINITION: dict[str, Any] = {
         "bitwise_ops": re.compile(r"(?<= )&(?= )|(?<= )\|(?= )|<<|>>|\^|~"),
         # 44. sync_locks (Resource Management & Stability) Coordinated threading.
         "sync_locks": re.compile(r"\b(Mutex|RwLock|Semaphore|lock|unlock)\b"),
-        # 45. immutability_locks (Immutability Constraints) Immutability.
+        # 45. immutability_locks (Immutability (const/readonly/final)) Immutability.
         "immutability_locks": None,  # #2772 C1: `const` is zig's ordinary binding declaration for locals, imports and containers alike; there is no added lock form. Stated absence.
         # 46. cleanup (Resource Cleanup / Teardown) Resource release.
         "cleanup": re.compile(
@@ -293,9 +324,7 @@ DEFINITION: dict[str, Any] = {
         # definitions never count.
         "auth_middleware": re.compile(r"\bstd\.(?:posix|os\.linux)\.sete?[ug]id\("),
         "serialization_parsing": re.compile(r"\b(std\.json\.parseFrom(?:Slice|TokenSource)|std\.json\.stringify)\b"),
-        "regex_execution": re.compile(
-            r"\b(std\.mem\.(?:indexOf|tokenize(?:Any)?|split(?:Sequence|Any)?|replace))\b"
-        ),  # Zig has no native regex!
+        "regex_execution": None,  # #12095: zig has no regex; `std.mem.indexOf` / `split` / `replace` take literal substrings. Stated absence.
         "time_date_logic": re.compile(r"\b(std\.time\.(?:nanoTimestamp|milliTimestamp|Timer|sleep))\b"),
         "ipc_rpc_bridges": re.compile(
             r"\b(std\.process\.Child|std\.net\.tcpConnectToHost|std\.Thread\.spawn|std\.posix|std\.os\.execve)\b"

@@ -39,7 +39,8 @@
 # ==============================================================================
 import collections
 import re
-from typing import Any, Callable, Optional
+from typing import Any
+from collections.abc import Callable
 
 # The callee names the engine never treats as calls (keywords only -- built-ins
 # like `printf` are calls, #3361), shared with detector.py's own `calls_out_to`
@@ -65,18 +66,44 @@ PREPROCESSOR_LANGS = frozenset({"c", "cpp", "objective-c"})
 # bounded (a name, <= 200 chars of params, <= 400 chars of body), so one
 # pathological line cannot scan the file.
 _DEFINE = re.compile(
-    r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)\(([^)\n]{0,200})\)[ \t]*((?:[^\n\\]|\\\n){0,400})", re.M
+    r"^[ \t]*#[ \t]*define[ \t]+(["
+    + ID_START
+    + r"]["
+    + ID_CONTINUE
+    + r"]*)\(([^)\n]{0,200})\)[ \t]*((?:[^\n\\]|\\\n){0,400})",
+    re.M,
 )
-# A call-shaped name inside a macro body.
-_CALLED = re.compile(r"\b([A-Za-z_]\w*)\s*\(")
+# A call-shaped name inside a macro body. #3814: a UAX #31 name, never begun after a combining mark.
+_CALLED = re.compile(r"\b(?<![" + ID_CONTINUE + r"])([" + ID_START + r"][" + ID_CONTINUE + r"]*)\s*\(")
 # An UNQUALIFIED call-shaped name: `x.f(`, `x::f(` and `x->f(` are calls on
 # something else and are never counted. #3814: names are UAX #31 (`probeRiskनाम(`), and the
 # lookbehind uses the same class so a match cannot start after a combining mark mid-name.
 _UNQUALIFIED_CALL = re.compile(r"(?<![" + ID_CONTINUE + r"$.:>])([" + ID_START + r"$][" + ID_CONTINUE + r"$]*)\s*\(")
 _IDENT = re.compile(r"[" + ID_START + r"$][" + ID_CONTINUE + r"$]*")
-# a name standing alone: not part of a longer (Unicode) name
-_NOT_NAME_BEFORE = r"(?<![" + ID_CONTINUE + r"$])"
-_NOT_NAME_AFTER = r"(?![" + ID_CONTINUE + r"$])"
+# a name character: a name stands alone when neither neighbour is one
+_NAME_CHAR = re.compile(r"[" + ID_CONTINUE + r"$]")
+
+
+def _standalone_spans(text: str, name: str) -> list[tuple[int, int]]:
+    """Spans of `name` standing alone in `text` (no name character on either side).
+
+    The same matches as `finditer` of `(?<![ID_CONTINUE$])name(?![ID_CONTINUE$])`, found with
+    `str.find` and the one compiled `_NAME_CHAR`. A per-name pattern over the huge ID_CONTINUE class cost ~3 ms to
+    compile and overflowed `re`'s 512-entry cache, so a 3,900-function file spent 15 s here (#5531).
+    """
+    spans: list[tuple[int, int]] = []
+    n = len(name)
+    i = text.find(name)
+    while i != -1:
+        j = i + n
+        if (i == 0 or not _NAME_CHAR.match(text[i - 1])) and (j >= len(text) or not _NAME_CHAR.match(text[j])):
+            spans.append((i, j))
+            i = text.find(name, j)  # finditer resumes after a match
+        else:
+            i = text.find(name, i + 1)
+    return spans
+
+
 # Callees kept per candidate / macro. The closure only needs to know whether ONE
 # callee is a wrapper; a cap keeps a generated file's payload bounded.
 _MAX_CALLEES = 24
@@ -114,7 +141,7 @@ def extract_wrapper_facts(
     raw_text: str,
     functions: list[dict[str, Any]],
     shield: Callable[[str], str],
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     """The wrapper channel's raw per-file facts, or None when the file has none.
 
     `functions` are the detector's extracted units for this file (spans index
@@ -156,7 +183,7 @@ def extract_wrapper_facts(
         loc = func.get("loc") or 0
         if loc > CANDIDATE_MAX_LOC:
             continue
-        own = [m.span() for m in re.finditer(_NOT_NAME_BEFORE + re.escape(name) + _NOT_NAME_AFTER, body)]
+        own = _standalone_spans(body, name)
         hits = sorted(
             rule
             for rule, pattern in patterns.items()
@@ -173,7 +200,7 @@ def extract_wrapper_facts(
                 # The engine's span names the function within its first 3 lines
                 # (C puts the return type on its own line). When it does not,
                 # the span is not the function's and its hits are other code's.
-                "aligned": bool(re.search(_NOT_NAME_BEFORE + re.escape(name) + _NOT_NAME_AFTER, "\n".join(lines[:3]))),
+                "aligned": bool(_standalone_spans("\n".join(lines[:3]), name)),
                 "method": is_method_definition(lang_id, lines[0], name),
                 "hits": hits,
                 "callees": callees[:_MAX_CALLEES],

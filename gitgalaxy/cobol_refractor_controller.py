@@ -17,10 +17,13 @@ import json
 import sqlite3
 import sys
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
+from gitgalaxy.core.cobol_source_format import ispf_screens
+from gitgalaxy.core.source_text import read_source
+from gitgalaxy.core.unicode_paths import nfc, on_disk
 from gitgalaxy.tools.cobol_to_cobol.cobol_agent_task_forge import forge_agent_jobs
 from gitgalaxy.tools.cobol_to_cobol.cobol_dag_architect import extract_lineage
 from gitgalaxy.tools.cobol_to_cobol.cobol_graveyard_finder import x_ray_dead_code
@@ -62,7 +65,7 @@ def calibrate_ir_medium(
     target_path: Path,
     max_files=2000,
     max_mb=200,
-    cobol_files: Optional[list[Path]] = None,
+    cobol_files: list[Path] | None = None,
 ) -> tuple:
     """Scouts the repository to determine the safest IR storage medium.
 
@@ -76,7 +79,8 @@ def calibrate_ir_medium(
         # rglob order is the filesystem's, and it orders the report and the agent jobs (#3212)
         # `.cobol` too (#3491): navikt/DSF's batch programs, and a cobol extension the engine claims.
         found = [*target_path.rglob("*.cbl"), *target_path.rglob("*.cob"), *target_path.rglob("*.cobol")]
-        cobol_files = sorted(found, key=lambda p: p.parts)
+        # is_file(): Windows globs case-insensitively, so a directory named like `X.ZMOBILE.COBOL` matches `*.cobol` (#8165)
+        cobol_files = sorted((p for p in found if p.is_file()), key=lambda p: p.parts)
     file_count = len(cobol_files)
 
     total_bytes = sum(f.stat().st_size for f in cobol_files if f.is_file())
@@ -226,18 +230,19 @@ def _output_keys(cobol_files: list[Path], target_path: Path) -> dict[Path, str]:
     return keys
 
 
-def _rel(filepath: Path, root: Optional[Path]) -> Path:
+def _rel(filepath: Path, root: Path | None) -> Path:
     return filepath.relative_to(root) if root and filepath.is_relative_to(root) else Path(filepath.name)
 
 
 def process_payload(
     filepath: Path,
     state_manager: IRStateManager,
-    target_var: Optional[str] = None,
-    engine_file: Optional[EngineFile] = None,
-    patched_dir: Optional[Path] = None,
-    source_root: Optional[Path] = None,
-    program_key: Optional[str] = None,
+    target_var: str | None = None,
+    engine_file: EngineFile | None = None,
+    patched_dir: Path | None = None,
+    source_root: Path | None = None,
+    program_key: str | None = None,
+    declared: str | None = None,
 ) -> dict:
     """Processes a single COBOL payload through the enriched, shared-state pipeline.
 
@@ -256,6 +261,10 @@ def process_payload(
     the forge tools read that copy (#3206). Without `patched_dir` nothing is patched.
     `source_root` is also where copybooks are looked up. `program_key` names the
     program in the IR state (default: its stem; see `_output_keys`).
+
+    #3909: `declared` is the code page the scan decoded the program with (`GalaxyIR.source_page`):
+    every pass below reads the program and its COPY members in it, and `metadata.source_encoding`
+    carries it to the port tickets. None reads them unaided (UTF-8, else a guess).
     """
     print(f" ⚙️ Analyzing {filepath.name}...")
     program_id = program_key or filepath.stem
@@ -274,13 +283,15 @@ def process_payload(
     # Check for the Corporate Header stamp
     header_file = filepath.parent / "corporate_header.txt"
     if header_file.exists():
-        ir["metadata"]["corporate_header"] = header_file.read_text(encoding="utf-8", errors="ignore")
+        ir["metadata"]["corporate_header"] = read_source(header_file, declared=declared).text
 
     try:
-        source_text = filepath.read_text(encoding="utf-8", errors="ignore")
+        source_text = read_source(filepath, declared=declared).text
     except Exception:
         return ir
     ir["metadata"]["loc"] = len(source_text.splitlines())
+    if declared:  # #3909: only then, so an undeclared estate's IR dump is as before
+        ir["metadata"]["source_encoding"] = declared
 
     # --- PHASE 0: PRE-PROCESSING (Sanitizing the code) ---
     # The patch lands in the clean room, never in the target repository (#3206).
@@ -301,7 +312,9 @@ def process_payload(
     # --- PHASE 1: RECONNAISSANCE & ANALYSIS ---
 
     # A. Deprecated Trails Analyzer (Identifies Dead Memory & Unreachable Logic)
-    graveyard_data = x_ray_dead_code(work_path, copybook_root=source_root or filepath.parent, origin=filepath)
+    graveyard_data = x_ray_dead_code(
+        work_path, copybook_root=source_root or filepath.parent, origin=filepath, declared=declared
+    )
     ir["analysis"]["dead_code"] = graveyard_data
 
     if graveyard_data:
@@ -320,12 +333,14 @@ def process_payload(
     # #3348: from the DB's dataset / call channels when it has them, else the forge.
     lineage = engine_lineage(engine_file, dead_paras) if engine_file is not None else None
     sources = {"lineage": "galaxy_db" if lineage is not None else "forge"}
-    ir["analysis"]["lineage"] = lineage if lineage is not None else extract_lineage(work_path, dead_paras=dead_paras)
+    ir["analysis"]["lineage"] = (
+        lineage if lineage is not None else extract_lineage(work_path, dead_paras=dead_paras, declared=declared)
+    )
 
     # C. JCL Forge (Extracts Program ID and Subsystems)
-    ir["analysis"]["base_intent"] = analyze_cobol_intent(work_path)
+    ir["analysis"]["base_intent"] = analyze_cobol_intent(work_path, declared=declared)
 
-    ir["analysis"]["honesty_flags"] = scan_system_limits(work_path)
+    ir["analysis"]["honesty_flags"] = scan_system_limits(work_path, declared=declared)
 
     if engine_file is not None:
         ir["metadata"]["ir_source"] = "galaxy_db"
@@ -333,7 +348,13 @@ def process_payload(
             ir["analysis"]["base_intent"]["program_id"] = engine_file.program_ids[0]
         ir["analysis"]["copy_dependencies"] = list(engine_file.copy_deps)
         ir["analysis"]["engine_units"] = [
-            {"name": u.name, "start_line": u.start_line, "loc": u.loc, "usage_status": u.usage_status}
+            {
+                "name": u.name,
+                "start_line": u.start_line,
+                "loc": u.loc,
+                "usage_status": u.usage_status,
+                **({"program": u.program} if u.program else {}),
+            }
             for u in engine_file.units
         ]
 
@@ -345,7 +366,7 @@ def process_payload(
     schemas = engine_schemas(engine_file, filepath.stem, orphans, header) if engine_file is not None else False
     sources["schemas"] = "forge" if schemas is False else "galaxy_db"
     if schemas is False:
-        schemas = forge_schemas(work_path, ignore_vars=orphans, corporate_header=header)
+        schemas = forge_schemas(work_path, ignore_vars=orphans, corporate_header=header, declared=declared)
     ir["generation"]["schemas"] = schemas
     ir["metadata"]["ir_sources"] = sources
 
@@ -367,6 +388,7 @@ def process_payload(
             initial_var=target_var,
             dead_paras=dead_paras,
             orphaned_vars=orphans,
+            declared=declared,
         )
         if slice_result:
             logic_slice, aliases = slice_result
@@ -398,20 +420,31 @@ def main():
     parser.add_argument(
         "--var",
         type=str,
-        help="Optional: A target variable to slice across the entire repository",
+        help="Optional: a target variable; each program is sliced on it (alias closure over MOVE/ADD/SUBTRACT/COMPUTE, 3 passes), not repository-wide",
     )
     ir_source = parser.add_mutually_exclusive_group()
     ir_source.add_argument(
         "--galaxy-db",
         type=Path,
-        help="Use an existing galaxyscope <repo>_galaxy_master.db of TARGET as the IR source",
+        help="Use an existing scan database (<repo>_galaxy_master.db) of TARGET as the IR source",
     )
     ir_source.add_argument(
         "--scan",
         action="store_true",
-        help="Run galaxyscope on TARGET first and use its master DB as the IR source",
+        help="Run `gitgalaxy scan` on TARGET first and use its master DB as the IR source",
     )
+    parser.add_argument(
+        "--source-encoding",
+        help="With --scan: the estate's code page (cp277, or GLOB=CODEC,...), as galaxyscope's own flag; "
+        "a --galaxy-db already records the page each file was decoded with",
+    )
+    from gitgalaxy.tools.readiness.offline import add_flag, enforce  # #8624
+
+    add_flag(parser)
     args = parser.parse_args()
+    enforce(args)  # the --scan galaxyscope child inherits GITGALAXY_ASSESS_OFFLINE
+    if args.source_encoding and not args.scan:  # #3909: the DB is the declaration; a second one could disagree
+        parser.error("--source-encoding declares the page for --scan")
 
     target_path = Path(args.target).resolve()
     if not target_path.exists():
@@ -419,7 +452,7 @@ def main():
         sys.exit(1)
 
     # Create the Clean-Room parallel directory
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     clean_dir = target_path.parent / f"{target_path.name}_gitgalaxy_clean_{timestamp}"
 
     # Define the sub-architecture
@@ -438,13 +471,15 @@ def main():
         directories.append(slice_dir)
 
     # 0. Optional engine IR source (#3120)
-    galaxy_ir: Optional[GalaxyIR] = None
-    program_files: Optional[list[Path]] = None
+    galaxy_ir: GalaxyIR | None = None
+    program_files: list[Path] | None = None
     if args.galaxy_db or args.scan:
-        db_path = scan_to_db(target_path, ir_dir) if args.scan else args.galaxy_db.resolve()
+        scan_args = ("--source-encoding", args.source_encoding) if args.source_encoding else ()  # #3909
+        db_path = scan_to_db(target_path, ir_dir, extra_args=scan_args) if args.scan else args.galaxy_db.resolve()
         galaxy_ir = load_galaxy_ir(db_path)
         galaxy_ir.source_root = target_path  # #3710: SYSTSIN members a runner step reads
-        program_files = [target_path / ef.file_path for ef in galaxy_ir.programs("cobol")]
+        # #3815: the DB stores NFC paths; open each by its on-disk (maybe NFD) name.
+        program_files = [on_disk(target_path, ef.file_path) for ef in galaxy_ir.programs("cobol")]
         missing = [p for p in program_files if not p.is_file()]
         if missing:
             print(
@@ -462,11 +497,17 @@ def main():
     print(" 🚀 COBOL REFRACTOR CONTROLLER (v4.0) ENGAGED")
     print(f" Target: {target_path.name}")
     if args.var:
-        print(f" Global Taint Tracking Target: [{args.var.upper()}]")
+        print(f" Slice Target Variable (per-program alias closure): [{args.var.upper()}]")
     print("=" * 70 + "\n")
 
     # 1. Sense the scale of the repository
     ir_mode, cobol_files = calibrate_ir_medium(target_path, cobol_files=program_files)
+    # #4735: a saved ISPF editor screen named `*.cbl` is no program: named, and left out (it has no PROGRAM-ID)
+    screens = dict(ispf_screens(target_path))
+    for name, why in screens.items():
+        print(f"⚠️ not a COBOL program: ISPF editor screen: {name} ({why})")
+    if screens:
+        cobol_files = [f for f in cobol_files if _rel(f, target_path).as_posix() not in screens]
     if not cobol_files and not (galaxy_ir is not None and galaxy_ir.programs("pli")):  # #3623: PL/I-only estates
         print("⚠️ No executable COBOL files found in the target location.")
         sys.exit(0)
@@ -500,6 +541,7 @@ def main():
             patched_dir=patched_dir,
             source_root=target_path,
             program_key=key,
+            declared=galaxy_ir.source_page(rel) if galaxy_ir else None,  # #3909
         )
 
         # Write JSON IR Dump for downstream visualizers
@@ -557,20 +599,22 @@ def main():
     # facts alone (engine_ir_dump), and they get a verified skeleton like any COBOL program.
     pli_written = 0
     if galaxy_ir is not None:
-        pli_files = [target_path / ef.file_path for ef in galaxy_ir.programs("pli")]
+        pli_files = [on_disk(target_path, ef.file_path) for ef in galaxy_ir.programs("pli")]  # #3815
         all_keys = _output_keys(cobol_files + pli_files, target_path)
         for file_path in pli_files:
             key = all_keys[file_path]
             rel = _rel(file_path, target_path).as_posix()
             ir_keys[rel] = key
-            ef = galaxy_ir.files[rel]
+            ef = galaxy_ir.files[nfc(rel)]  # #3815: the on-disk name, looked up in its stored form
             (ir_dir / f"{key}_ir.json").write_text(_ir_to_json(engine_ir_dump(galaxy_ir, ef, file_path)))
             pli_written += 1
 
     # Close DB connection if applicable
     state_manager.close()
 
-    # Run the Zero-Trust JCL Audit
+    # Compare each generated JCL with its legacy twin: LOC delta and DD statements dropped
+    # (a size/allocation comparison; no security or privilege check is made). The report header
+    # and "Zero-Trust" wording stay as-is: snapshot-pinned, and the label is an owner call (#8617).
     audit_metrics = audit_zero_trust_jcls(jcl_dir, target_path)
 
     # #3614: the engine's verified facts per program, for the code generators

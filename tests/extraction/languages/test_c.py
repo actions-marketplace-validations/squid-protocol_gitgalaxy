@@ -192,6 +192,37 @@ OPCODE(m_op) {
     assert len(satellites) == 0, "The macro invocation should be excluded"
 
 
+@pytest.mark.parametrize("lang_id", ["c", "cpp"])
+@pytest.mark.parametrize(
+    ("define", "header", "kept"),
+    [
+        # #11839: the function and its empty stub, in two branches of one feature switch
+        ("#define f(x)", "static void f(int *data)", True),
+        ("#define f(x)  (x)", "static CURLcode\nf(struct Curl_easy *data, int n)", True),
+        ("#define f()", "int f(void)", True),
+        ("#define f()", "const char *f()", True),
+        ("#define f(x)\n#undef f", "unsigned int f(unsigned int x)", True),
+        # a macro use shaped like a definition
+        ("#define f(x) case x:", "f(OP_ADD)", False),
+        ("#define f(x) static int x(void)", "f(name)", False),
+        ("#define f(x) x##_impl(void)", "static int f(name)", False),
+        ("#define f(x) int x(void)", "static f(name)", False),
+        ("#define f() if(1)", "else f()", False),
+    ],
+)
+def test_c_macro_shield_keeps_a_function_written_as_a_definition(lang_id, define, header, kept):
+    from gitgalaxy.core.detector import StructuralExtractor
+    from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+
+    detector = StructuralExtractor(lang_id=lang_id, language_definitions=LANGUAGE_DEFINITIONS)
+    code = f"{define}\n\nint first(int *d)\n{{\n  f(d);\n  return 0;\n}}\n\n{header}\n{{\n  first(0);\n}}\n"
+    satellites, _ = detector._slice_by_braces(
+        code=code, lang_id=lang_id, rules=LANGUAGE_DEFINITIONS[lang_id]["rules"], offset=0, spatial_map={}
+    )
+    assert ("f" in [s["name"] for s in satellites]) is kept
+    assert "first" in [s["name"] for s in satellites]
+
+
 def test_c_macro_shield_excludes_macro_only():
     """
     Ensures that a macro definition without any prior function definition is excluded,
@@ -292,15 +323,11 @@ CLASS_CASES: dict[str, Any] = {
         ("typedef struct {", None),  # anonymous typedef struct -- was a real bug, now fixed
         ("union TargetEntity {", None),
         ("enum TargetEntity {", None),
-        (
-            "struct foo_ops ops;",
-            None,
-        ),  # variable decl using an existing struct type -- DELIBERATELY matches (see
-        # test_c_class_start_intentional_variable_declaration_match below); NOT a bug
     ],
     "invalid": [
         "return TargetEntity;",  # return statement lookalike
         "TargetEntity = 5;",  # assignment lookalike, no struct/union/enum keyword at all
+        "struct foo_ops ops;",  # a type USE, not a declaration (#11122, contract C1)
     ],
     "pathological": [
         (
@@ -344,22 +371,16 @@ def test_c_class_start_anonymous_typedef_struct_regression():
     assert class_start.search("typedef struct TargetEntity {"), "tagged typedef struct still works"
 
 
-def test_c_class_start_intentional_variable_declaration_match():
+def test_c_class_start_variable_declaration_is_not_a_match_11122():
     """
-    Documents DELIBERATE (not a bug) behavior: class_start also matches a
-    bare variable declaration using an existing struct/enum type
-    (`struct foo_ops ops;`), because it has no trailing-`{` requirement.
-    A version of this fix that added one was tried and reverted: it broke
-    test_c_intentional_double_classification_sweep
-    (tests/extraction/languages/test_c_strict.py), which documents this exact
-    co-firing as intentional -- `struct foo_ops ops;` is meant to match
-    BOTH class_start ("any struct declaration") AND the
-    dependency_injection rule's `_ops`-vtable-style-suffix heuristic
-    together. Recorded here so a future pass doesn't rediscover this and
-    "fix" it again without checking that other test first.
+    #11122 reverses the old deliberate co-fire: a variable declaration using an
+    existing struct type (`struct foo_ops ops;`) is a type USE, which the
+    class_start contract (C1) does not count. test_c_strict.py asserts it now
+    fires neither class_start nor dependency_injection.
     """
     class_start = C_RULES["class_start"]
-    assert class_start.search("struct foo_ops ops;"), "documents current (intentional) behavior: this does match"
+    assert not class_start.search("struct foo_ops ops;")
+    assert class_start.search("struct foo_ops {")
 
 
 def test_c_class_start_redos_immunity():

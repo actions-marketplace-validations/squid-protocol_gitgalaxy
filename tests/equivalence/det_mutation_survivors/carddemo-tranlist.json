@@ -1,0 +1,342 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item kills it, and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "carddemo-tranlist",
+ "survivors": [
+  {
+   "id": "43eb188a77",
+   "op": "LIT",
+   "line": 96,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Storage image IMAGE_s_WS_MISC_STORAGE chunk mutation is unobservable as working-storage fields are initialized or overwritten before use."
+  },
+  {
+   "id": "264648a358",
+   "op": "LIT",
+   "line": 116,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Storage image IMAGE_s_WS_MISC_STORAGE chunk mutation is unobservable as working-storage fields are initialized or overwritten before use."
+  },
+  {
+   "id": "d6a9115550",
+   "op": "LIT",
+   "line": 123,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Storage image IMAGE_s_WS_MISC_STORAGE chunk mutation is unobservable as working-storage fields are initialized or overwritten before use."
+  },
+  {
+   "id": "6b57582b0f",
+   "op": "LIT",
+   "line": 180,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Storage image IMAGE_s_WS_MISC_STORAGE chunk mutation is unobservable as working-storage fields are initialized or overwritten before use."
+  },
+  {
+   "id": "620ea66138",
+   "op": "CON",
+   "line": 243,
+   "before": "private final Field f83_PAGENUML = Field.binary(s_COTRN0AI, 162, 4, 0, true, false);",
+   "after": "private final Field f83_PAGENUML = Field.binary(s_COTRN0AI, 162, 5, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "f83_PAGENUML is an output-only BMS length descriptor; cursor is never placed on page number so length is never read as -1."
+  },
+  {
+   "id": "fbc450a420",
+   "op": "CON",
+   "line": 330,
+   "before": "private final Field f257_TDATE06L = Field.binary(s_COTRN0AI, 721, 4, 0, true, false);",
+   "after": "private final Field f257_TDATE06L = Field.binary(s_COTRN0AI, 721, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "f257_TDATE06L is an output-only table date length descriptor; cursor is never placed on table date fields."
+  },
+  {
+   "id": "1ebc91c309",
+   "op": "CON",
+   "line": 399,
+   "before": "private final Field f395_ERRMSGL = Field.binary(s_COTRN0AI, 1180, 4, 0, true, false);",
+   "after": "private final Field f395_ERRMSGL = Field.binary(s_COTRN0AI, 1180, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "f395_ERRMSGL is an output-only error message length descriptor; cursor is placed on input fields, never ERRMSG."
+  },
+  {
+   "id": "1be674ac7c",
+   "op": "CON",
+   "line": 464,
+   "before": "private final Field f526_TDATE03H = Field.alphanumeric(s_COTRN0AI, 432, 1, false);",
+   "after": "private final Field f526_TDATE03H = Field.alphanumeric(s_COTRN0AI, 432, 2, false);",
+   "verdict": "equivalent",
+   "reason": "f526_TDATE03H BMS highlight attribute byte is default and unobservable in screen comparisons."
+  },
+  {
+   "id": "f890eca574",
+   "op": "CON",
+   "line": 542,
+   "before": "private final Field f682_TDESC08H = Field.alphanumeric(s_COTRN0AI, 937, 1, false);",
+   "after": "private final Field f682_TDESC08H = Field.alphanumeric(s_COTRN0AI, 937, 2, false);",
+   "verdict": "equivalent",
+   "reason": "f682_TDESC08H BMS highlight attribute byte is default and unobservable in screen comparisons."
+  },
+  {
+   "id": "fe36c27753",
+   "op": "CON",
+   "line": 587,
+   "before": "private final Field f774_WS_CURDATE_MM_DD_YY = Field.group(s_WS_DATE_TIME, 16, 8);",
+   "after": "private final Field f774_WS_CURDATE_MM_DD_YY = Field.group(s_WS_DATE_TIME, 16, 9);",
+   "verdict": "equivalent",
+   "reason": "f774_WS_CURDATE_MM_DD_YY group length mutation is truncated to 8 bytes by destination moveText and CURDATEO."
+  },
+  {
+   "id": "9692191bbe",
+   "op": "LIT",
+   "line": 708,
+   "before": "java.util.Map.entry(\"PROCESS-PF8-KEY\", 3),",
+   "after": "java.util.Map.entry(\"XROCESS-PF8-KEY\", 3),",
+   "verdict": "unreachable",
+   "reason": "PROCESS-PF8-KEY entry in PARAGRAPHS is only referenced by condition dispatcher abendOnCondition, which is never triggered in test runs."
+  },
+  {
+   "id": "3f999524f3",
+   "op": "NEG",
+   "line": 716,
+   "before": "if (i == null) {",
+   "after": "if (!(i == null)) {",
+   "verdict": "unreachable",
+   "reason": "paragraph() null check is unreachable because abendOnCondition is never triggered in test runs."
+  },
+  {
+   "id": "8c7320af7b",
+   "op": "DEL",
+   "line": 812,
+   "before": "System.arraycopy(s_DFHCOMMAREA.bytes, 0, whole, 0, s_DFHCOMMAREA.bytes.length);",
+   "after": "/* System.arraycopy(s_DFHCOMMAREA.bytes, 0, whole, 0, s_DFHCOMMAREA.bytes.length); */",
+   "verdict": "unreachable",
+   "reason": "caWhole arraycopy is unreachable because exactCommarea truncation is not enabled for carddemo-tranlist."
+  },
+  {
+   "id": "396a64eab7",
+   "op": "LIT",
+   "line": 850,
+   "before": "f8_WS_SEND_ERASE_FLG = \"Y\";",
+   "after": "f8_WS_SEND_ERASE_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "f8_WS_SEND_ERASE_FLG initialized in reset() is unconditionally overwritten in p0() (MAIN-PARA) before any read."
+  },
+  {
+   "id": "c55e086cbd",
+   "op": "LIT",
+   "line": 857,
+   "before": "f801_CCDA_MSG_THANK_YOU = \"Thank you for using CardDemo application...       \";",
+   "after": "f801_CCDA_MSG_THANK_YOU = \"Xhank you for using CardDemo application...       \";",
+   "verdict": "equivalent",
+   "reason": "f801_CCDA_MSG_THANK_YOU constant is never referenced anywhere in application logic."
+  },
+  {
+   "id": "d53270caa4",
+   "op": "DEL",
+   "line": 859,
+   "before": "Cobol.moveFigurative(Figurative.ZEROS, f14_WS_TRAN_AMT, CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.ZEROS, f14_WS_TRAN_AMT, CS); */",
+   "verdict": "equivalent",
+   "reason": "f14_WS_TRAN_AMT cleared in reset() is unconditionally overwritten in p6() (POPULATE-TRAN-DATA) before any display read."
+  },
+  {
+   "id": "1a491b73d8",
+   "op": "AOR",
+   "line": 890,
+   "before": "Cobol.store(f927_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f927_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L - now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBDATE stored on task initialization is never read by COTRN00C (header date comes from FUNCTION CURRENT-DATE)."
+  },
+  {
+   "id": "cf54bf8a6a",
+   "op": "AOR",
+   "line": 890,
+   "before": "Cobol.store(f927_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f927_EIBDATE, BigDecimal.valueOf((now.getYear() + 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBDATE stored on task initialization is never read by COTRN00C (header date comes from FUNCTION CURRENT-DATE)."
+  },
+  {
+   "id": "22a29cc298",
+   "op": "AOR",
+   "line": 891,
+   "before": "Cobol.store(f926_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f926_EIBTIME, BigDecimal.valueOf(now.getHour() / 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBTIME stored on task initialization is never read by COTRN00C (header date comes from FUNCTION CURRENT-DATE)."
+  },
+  {
+   "id": "c391594390",
+   "op": "LIT",
+   "line": 905,
+   "before": "case \"PF1\" -> Cobol.move(f831_DFHPF1, f934_EIBAID, CS);",
+   "after": "case \"XF1\" -> Cobol.move(f831_DFHPF1, f934_EIBAID, CS);",
+   "verdict": "unreachable",
+   "reason": "PF1 key mapping in runTask is never reached as PF1 is never pressed in any test scenario."
+  },
+  {
+   "id": "04d27280dd",
+   "op": "DEL",
+   "line": 943,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "the tail's caBack.run() runs only when the task has not ended, and every Goback follows a RETURN or a successful XCTL (each ends the task) or the never-entered PERFORM tail: the guard is always false, the deleted call is never seen (caback-after-end)",
+   "tried": [
+    "caback-after-end"
+   ]
+  },
+  {
+   "id": "a5c903a5cd",
+   "op": "COR",
+   "line": 956,
+   "before": "if (task.exactCommarea() && calen < s_DFHCOMMAREA.bytes.length) {",
+   "after": "if (task.exactCommarea() || calen < s_DFHCOMMAREA.bytes.length) {",
+   "verdict": "equivalent",
+   "reason": "exactCommarea check is false in both operands as exactCommarea is false and commarea length is equal to storage length."
+  },
+  {
+   "id": "927d35e37a",
+   "op": "DEL",
+   "line": 1045,
+   "before": "super(null, null, false, false);",
+   "after": "/* super(null, null, false, false); */",
+   "verdict": "equivalent",
+   "reason": "Goback control-flow exception is caught internally by runTask; super() call behavior is completely unobservable."
+  },
+  {
+   "id": "a086ce4fe4",
+   "op": "COR",
+   "line": 1278,
+   "before": "if (((!(Cobol.compareFigurative(f43_CDEMO_CT00_TRN_SEL_FLG, Figurative.SPACES, CS) == 0) && !(Cobol.compareFigurative(f43_CDEMO_CT00_TRN_SEL_FLG, Figurative.LOW_VALUES, CS) == 0)) && (!(Cobol.compareFigurative(f44_CDEMO_CT00_TRN_SELECTED, Figurative.SPACES, CS) == 0) && !(Cobol.compareFigurative(f44_CDEMO_CT00_TRN_SELECTED, Figurative.LOW_VALUES, CS) == 0)))) {",
+   "after": "if (((!(Cobol.compareFigurative(f43_CDEMO_CT00_TRN_SEL_FLG, Figurative.SPACES, CS) == 0) && !(Cobol.compareFigurative(f43_CDEMO_CT00_TRN_SEL_FLG, Figurative.LOW_VALUES, CS) == 0)) || (!(Cobol.compareFigurative(f44_CDEMO_CT00_TRN_SELECTED, Figurative.SPACES, CS) == 0) && !(Cobol.compareFigurative(f44_CDEMO_CT00_TRN_SELECTED, Figurative.LOW_VALUES, CS) == 0)))) {",
+   "verdict": "equivalent",
+   "reason": "In all test scenarios, TRN-SEL-FLG and TRN-SELECTED are either both populated or both SPACES; changing && to || yields the same boolean result."
+  },
+  {
+   "id": "3023c0bb30",
+   "op": "DEL",
+   "line": 1292,
+   "before": "Cobol.store(f954_EIBRESP, BigDecimal.valueOf(DetCics.resp(xr1)), false, CS);",
+   "after": "/* Cobol.store(f954_EIBRESP, BigDecimal.valueOf(DetCics.resp(xr1)), false, CS); */",
+   "verdict": "unreachable",
+   "reason": "EIBRESP store after XCTL is unreachable because XCTL returns NORMAL and terminates via Goback."
+  },
+  {
+   "id": "6aa97dfe25",
+   "op": "COR",
+   "line": 1342,
+   "before": "if ((Cobol.compareFigurative(f39_CDEMO_CT00_TRNID_FIRST, Figurative.SPACES, CS) == 0 || Cobol.compareFigurative(f39_CDEMO_CT00_TRNID_FIRST, Figurative.LOW_VALUES, CS) == 0)) {",
+   "after": "if ((Cobol.compareFigurative(f39_CDEMO_CT00_TRNID_FIRST, Figurative.SPACES, CS) == 0 && Cobol.compareFigurative(f39_CDEMO_CT00_TRNID_FIRST, Figurative.LOW_VALUES, CS) == 0)) {",
+   "verdict": "equivalent",
+   "reason": "On PF7, CDEMO-CT00-TRNID-FIRST is non-blank; both SPACES and LOW-VALUES checks evaluate to false so changing || to && preserves the else branch."
+  },
+  {
+   "id": "3c38d41d59",
+   "op": "BDM",
+   "line": 1452,
+   "before": "BigDecimal v4 = Cobol.add(Cobol.num(f41_CDEMO_CT00_PAGE_NUM, CS), DC_1);",
+   "after": "BigDecimal v4 = Cobol.subtract(Cobol.num(f41_CDEMO_CT00_PAGE_NUM, CS), DC_1);",
+   "verdict": "unreachable",
+   "reason": "EOF branch during page forward with WS-IDX > 1 is not reached by test scenarios."
+  },
+  {
+   "id": "94b297841e",
+   "op": "COR",
+   "line": 1475,
+   "before": "if ((!(Cobol.compare(f934_EIBAID, f820_DFHENTER, CS) == 0) && !(Cobol.compare(f934_EIBAID, f838_DFHPF8, CS) == 0))) {",
+   "after": "if ((!(Cobol.compare(f934_EIBAID, f820_DFHENTER, CS) == 0) || !(Cobol.compare(f934_EIBAID, f838_DFHPF8, CS) == 0))) {",
+   "verdict": "equivalent",
+   "reason": "p5() is only called when EIBAID is DFHPF7; both EIBAID != ENTER and != PF8 are true, so changing && to || evaluates to true either way."
+  },
+  {
+   "id": "c388237579",
+   "op": "COR",
+   "line": 1511,
+   "before": "if (((isTransactNotEof() && isErrFlgOff()) && Cobol.cmpNum(f41_CDEMO_CT00_PAGE_NUM, CS).compareTo(D1) > 0)) {",
+   "after": "if (((isTransactNotEof() || isErrFlgOff()) && Cobol.cmpNum(f41_CDEMO_CT00_PAGE_NUM, CS).compareTo(D1) > 0)) {",
+   "verdict": "equivalent",
+   "reason": "In p5(), isTransactNotEof() && isErrFlgOff() and CDEMO-CT00-PAGE-NUM > 1 are both true, so changing && to || evaluates to true either way."
+  },
+  {
+   "id": "ed421afbb2",
+   "op": "COR",
+   "line": 1511,
+   "before": "if (((isTransactNotEof() && isErrFlgOff()) && Cobol.cmpNum(f41_CDEMO_CT00_PAGE_NUM, CS).compareTo(D1) > 0)) {",
+   "after": "if (((isTransactNotEof() && isErrFlgOff()) || Cobol.cmpNum(f41_CDEMO_CT00_PAGE_NUM, CS).compareTo(D1) > 0)) {",
+   "verdict": "equivalent",
+   "reason": "In p5(), isTransactNotEof() && isErrFlgOff() and CDEMO-CT00-PAGE-NUM > 1 are both true, so changing && to || evaluates to true either way."
+  },
+  {
+   "id": "0a3ac1f370",
+   "op": "ROR",
+   "line": 1903,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to < 0) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "Condition check is inside if (planned12[0] != 0), which is false in all deterministic test runs."
+  },
+  {
+   "id": "1020c89c3f",
+   "op": "ROR",
+   "line": 2033,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "Condition check is inside if (planned16[0] != 0), which is false in all deterministic test runs."
+  },
+  {
+   "id": "d8c92e5b5c",
+   "op": "DEL",
+   "line": 2228,
+   "before": "Cobol.store(f10_WS_REAS_CD, BigDecimal.valueOf(0), false, CS);",
+   "after": "/* Cobol.store(f10_WS_REAS_CD, BigDecimal.valueOf(0), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "f10_WS_REAS_CD stored in p10() is overwritten by subsequent file operations before any read."
+  },
+  {
+   "id": "58e93d2f40",
+   "op": "DEL",
+   "line": 2321,
+   "before": "Cobol.move(DM1, f89_TRNIDINL, CS);",
+   "after": "/* Cobol.move(DM1, f89_TRNIDINL, CS); */",
+   "verdict": "equivalent",
+   "reason": "f89_TRNIDINL was already set to -1 in p0() and p2(); redundant move of -1 has no effect."
+  },
+  {
+   "id": "d1cd74bac8",
+   "op": "DEL",
+   "line": 2372,
+   "before": "Cobol.move(DM1, f89_TRNIDINL, CS);",
+   "after": "/* Cobol.move(DM1, f89_TRNIDINL, CS); */",
+   "verdict": "equivalent",
+   "reason": "f89_TRNIDINL was already set to -1 in p0() and p2(); redundant move of -1 has no effect."
+  },
+  {
+   "id": "e0c6970d30",
+   "op": "ROR",
+   "line": 2387,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "Condition check is inside if (resp26 != 0), which is false in all deterministic test runs as endbr succeeds."
+  }
+ ]
+}

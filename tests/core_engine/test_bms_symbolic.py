@@ -90,6 +90,46 @@ def test_no_prefix_and_no_attributes():
     assert "X(12)" not in text and "F1C" not in text and "FILLER   PICTURE" not in text
 
 
+# #7844: the sibling shapes of the symbolic-map class -- a mapset of several maps, a nameless DFHMDF, a map outside a mapset.
+def test_a_mapset_of_several_maps_gets_one_pair_each_with_inherited_and_overridden_attributes():
+    src = _bms(
+        "MS3     DFHMSD TYPE=&&SYSPARM,LANG=COBOL,MODE=INOUT,|TIOAPFX=YES,DSATTS=(COLOR)",
+        "MAPA    DFHMDI SIZE=(24,80)",
+        "FA      DFHMDF POS=(1,1),LENGTH=4",
+        "MAPB    DFHMDI SIZE=(24,80),DSATTS=(HILIGHT)",
+        "FB      DFHMDF POS=(1,1),LENGTH=6",
+        "        DFHMSD TYPE=FINAL",
+    )
+    (text,) = symbolic_maps(bms_screen_fields(src)).values()
+    assert "01  MAPAI." in text and "01  MAPBI." in text
+    a, b = text.split("       01  MAPBI.")
+    assert "01  MAPAO REDEFINES MAPAI." in a and "FAC " in a and "FAH " not in a  # the mapset's COLOR
+    assert "01  MAPBO REDEFINES MAPBI." in b and "FBH " in b and "FBC " not in b  # the map's own HILIGHT
+    assert "FB" not in a and "FA" not in b  # each field stays in its own map
+    assert text.count("FILLER PIC X(12).") == 4  # TIOAPFX from the mapset, both maps, both records
+
+
+def test_a_nameless_dfhmdf_has_no_symbolic_field_but_its_neighbours_do():
+    src = _bms(
+        "MS4     DFHMSD TYPE=MAP,LANG=COBOL",
+        "M4      DFHMDI SIZE=(24,80)",
+        "        DFHMDF POS=(1,1),LENGTH=5,INITIAL='Name:'",
+        "NAME    DFHMDF POS=(1,7),LENGTH=10",
+        "        DFHMDF POS=(2,1),LENGTH=3",
+        "        DFHMSD TYPE=FINAL",
+    )
+    text = symbolic_maps(bms_screen_fields(src))["MS4"]
+    assert text.count("PIC  S9(4).") == 1 and "NAMEL" in text and "NAMEO  PIC X(10)." in text
+    assert "PIC X(5)." not in text and "PIC X(3)." not in text  # the literal and the nameless field are not items
+
+
+def test_a_map_with_no_mapset_is_keyed_by_its_own_name_and_a_mapset_without_maps_makes_nothing():
+    bare = _bms("M5      DFHMDI SIZE=(24,80)", "F5      DFHMDF POS=(1,1),LENGTH=2")
+    assert list(symbolic_maps(bms_screen_fields(bare))) == ["M5"]
+    empty = _bms("MS6     DFHMSD TYPE=MAP,LANG=COBOL", "        DFHMSD TYPE=FINAL")
+    assert symbolic_maps(bms_screen_fields(empty)) == {}
+
+
 _CARDDEMO = Path(os.environ.get("GITGALAXY_MAINFRAME_CORPORA", "/nonexistent")) / "aws-mainframe-modernization-carddemo"
 
 
@@ -115,3 +155,35 @@ def test_matches_every_generated_copybook_carddemo_checks_in():
         assert _norm(text) == _norm(copybook.read_text()), bms.name
         checked += 1
     assert checked == 21
+
+
+# #5116 (c:9491c0c6): PICIN / PICOUT are compile-time pictures; the burned maps' reach the copybook, nothing converts at run time.
+_CORPORA = Path(os.environ.get("GITGALAXY_MAINFRAME_CORPORA", "/nonexistent"))
+_BURNED_PICTURE_MAPS = (
+    "aws-mainframe-modernization-carddemo/app/bms/COACTVW.bms",
+    "cics-banking-sample-application-cbsa/src/base/bms_src/BNK1DAM.bms",
+    "cics-banking-sample-application-cbsa/src/base/bms_src/BNK1UAM.bms",
+)
+
+
+@pytest.mark.parametrize("rel", _BURNED_PICTURE_MAPS)
+def test_burned_map_pictures_become_the_symbolic_field_picture_5116(rel):
+    path = _CORPORA / rel
+    if not path.is_file():
+        pytest.skip("the pinned mainframe corpora are not cloned")
+    src = "\n".join("" if ln.startswith("*") else ln for ln in path.read_text().split("\n"))
+    rows = bms_screen_fields(src)
+    (text,) = symbolic_maps(rows).values()
+    lines = {" ".join(ln.split()) for ln in text.split("\n")}
+    seen = 0
+    for r in rows:
+        name = r["name"] if isinstance(r, dict) else r.name
+        if not name:  # an unnamed DFHMDF has no symbolic-map field
+            continue
+        name = name.upper()
+        for key, suffix in (("picin", "I"), ("picout", "O")):
+            pic = r[key] if isinstance(r, dict) else getattr(r, key)
+            if pic:
+                assert f"02 {name}{suffix} PIC {pic}." in lines, (rel, name, key)
+                seen += 1
+    assert seen, rel

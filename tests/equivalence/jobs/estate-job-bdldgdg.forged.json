@@ -1,0 +1,43 @@
+{
+ "case": "estate-job-bdldgdg",
+ "corpus": "estate-crucible",
+ "jcl_dir": "estate/apps/BDLD/jcl",
+ "proc_dir": "estate/apps/BDLD/proclib",
+ "jobs": {
+  "BDLDGDG": "BDLDGDG.jcl"
+ },
+ "forge_utility_jobs": [
+  "BDLDGDG"
+ ],
+ "datasets": {
+  "PROD.BDLD.MASTER": {
+   "job": "BDLDGDG",
+   "lrecl": 40,
+   "recfm": "FB",
+   "gdg": true,
+   "catalog": "case",
+   "seed": "tests/equivalence/jobs/bdld-master-g1.txt",
+   "source": "DCB=(RECFM=FB,LRECL=40) on GEN010.SORTOUT in estate/apps/BDLD/jcl/BDLDGDG.jcl; the group starts as the job case states it (catalog: case): its one MADE-UP generation and MADE-UP LIMIT 5"
+  },
+  "PROD.BDLD.DELTA": {
+   "job": "BDLDGDG",
+   "lrecl": 40,
+   "recfm": "FB",
+   "seed": "tests/equivalence/est-bdld-sort-bdldgdg/sortin2.txt",
+   "source": "LRECL 40 as the job's SORTOUT; the records are the step case's own MADE-UP ones"
+  }
+ },
+ "steps": [
+  {
+   "case": "est-bdld-sort-bdldgdg",
+   "job": "BDLDGDG",
+   "jcl_steps": [
+    "GEN010"
+   ],
+   "dd_alias": {
+    "SORTIN1": "SORTIN",
+    "SORTIN2": "SORTIN#2"
+   }
+  }
+ ]
+}

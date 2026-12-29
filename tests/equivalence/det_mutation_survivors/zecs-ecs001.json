@@ -1,0 +1,2764 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "zecs-ecs001",
+ "survivors": [
+  {
+   "id": "d369bcd828",
+   "op": "LIT",
+   "line": 34,
+   "before": "public static final String COBOLRT_VERSION = \"0.1.0\";",
+   "after": "public static final String COBOLRT_VERSION = \"X.1.0\";",
+   "verdict": "equivalent",
+   "reason": "COBOLRT_VERSION text changed: the constant is declared once and read nowhere in the port (constant-unused), as in cbsa-abndproc 2bd6f9f209. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "52b63282d7",
+   "op": "LIT",
+   "line": 43,
+   "before": "\"ICAgICAgICA=\"));",
+   "after": "\"XCAgICAgICA=\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "89ede0d02b",
+   "op": "LIT",
+   "line": 45,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "e84d04755b",
+   "op": "LIT",
+   "line": 47,
+   "before": "\"AAAAAA==\"));",
+   "after": "\"XAAAAA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "40782914e2",
+   "op": "LIT",
+   "line": 49,
+   "before": "\"AAA=\"));",
+   "after": "\"XAA=\"));",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image for IMAGE_s_TERM_DATA_LEN; overwritten by Cobol.move(1920) and CICS RECEIVE length before any read"
+  },
+  {
+   "id": "e06b617bd4",
+   "op": "LIT",
+   "line": 51,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "155f18a371",
+   "op": "LIT",
+   "line": 52,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image chunk for IMAGE_s_BODY_DATA; in GET requests BODY-DATA is not sent and never read"
+  },
+  {
+   "id": "200f7b9e47",
+   "op": "LIT",
+   "line": 53,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "acb9445ebc",
+   "op": "LIT",
+   "line": 54,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image chunk for IMAGE_s_BODY_DATA; unreferenced in GET scenario"
+  },
+  {
+   "id": "3daaed4fe5",
+   "op": "LIT",
+   "line": 55,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "15ffdfe63a",
+   "op": "LIT",
+   "line": 56,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "102906dc90",
+   "op": "LIT",
+   "line": 57,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image chunk for IMAGE_s_BODY_DATA; unreferenced in GET scenario"
+  },
+  {
+   "id": "3cd9da2a2e",
+   "op": "LIT",
+   "line": 58,
+   "before": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"IBM037\", CobolProfile.ZonedataMode.PFD);",
+   "after": "public static final CobolProfile PROFILE = new CobolProfile(CobolProfile.TruncMode.STD, CobolProfile.NumprocMode.NOPFD, CobolProfile.ArithMode.COMPAT, false, false, false, \"XBM037\", CobolProfile.ZonedataMode.PFD);",
+   "verdict": "equivalent",
+   "reason": "PROFILE is declared and never read (constant-unused)",
+   "tried": [
+    "constant-unused"
+   ]
+  },
+  {
+   "id": "4919b020cb",
+   "op": "LIT",
+   "line": 58,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "df4b845b50",
+   "op": "LIT",
+   "line": 59,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image chunk for IMAGE_s_BODY_DATA; unreferenced in GET scenario"
+  },
+  {
+   "id": "ec345dd864",
+   "op": "LIT",
+   "line": 60,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "020366a8c6",
+   "op": "LIT",
+   "line": 62,
+   "before": "\"AAAAAA==\"));",
+   "after": "\"XAAAAA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "bd6c75f55f",
+   "op": "LIT",
+   "line": 64,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "3268d3b051",
+   "op": "LIT",
+   "line": 65,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "2b4a84d667",
+   "op": "LIT",
+   "line": 66,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "2f91a33391",
+   "op": "LIT",
+   "line": 67,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "68263d142b",
+   "op": "LIT",
+   "line": 68,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image chunk for IMAGE_s_ECS_DATA; cleared to SPACES and overwritten by WEB CONVERSE before any read"
+  },
+  {
+   "id": "c453ca1d24",
+   "op": "LIT",
+   "line": 69,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "88cd567eeb",
+   "op": "LIT",
+   "line": 70,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "cbcb82dede",
+   "op": "LIT",
+   "line": 71,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "d318eb7fb5",
+   "op": "LIT",
+   "line": 72,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "97c99dffe4",
+   "op": "LIT",
+   "line": 73,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "23d608e59d",
+   "op": "LIT",
+   "line": 75,
+   "before": "\"AAAAAA==\"));",
+   "after": "\"XAAAAA==\"));",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image for IMAGE_s_ECS_DATA_LEN; overwritten with 3000 before WEB CONVERSE"
+  },
+  {
+   "id": "6f43ee8596",
+   "op": "LIT",
+   "line": 77,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image chunk for IMAGE_s_PATH_NAME; cleared to SPACES before INQUIRE URIMAP"
+  },
+  {
+   "id": "22e1a88225",
+   "op": "LIT",
+   "line": 78,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "2033afa798",
+   "op": "LIT",
+   "line": 80,
+   "before": "\"AAAAAA==\"));",
+   "after": "\"XAAAAA==\"));",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image for IMAGE_s_PATH_NAME_LEN; overwritten with 400 before INQUIRE URIMAP"
+  },
+  {
+   "id": "849a2d8f83",
+   "op": "LIT",
+   "line": 82,
+   "before": "\"AAAAAA==\"));",
+   "after": "\"XAAAAA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "fe9795f49a",
+   "op": "LIT",
+   "line": 84,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "107313327f",
+   "op": "LIT",
+   "line": 86,
+   "before": "\"AAA=\"));",
+   "after": "\"XAA=\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "1d99596528",
+   "op": "LIT",
+   "line": 90,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "41d19ae22d",
+   "op": "LIT",
+   "line": 92,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "dad3a598fa",
+   "op": "LIT",
+   "line": 100,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBFSUJSRVNQPTAwMDAgRUlCUkVTUDI9MDAwMA==\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBFSUJSRVNQPTAwMDAgRUlCUkVTUDI9MDAwMA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "7b1f532b40",
+   "op": "LIT",
+   "line": 102,
+   "before": "\"ICAgICAgICAgICAgICAgICAgICAgSFRUUD0wMDA6ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "after": "\"XCAgICAgICAgICAgICAgICAgICAgSFRUUD0wMDA6ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "f439dfad94",
+   "op": "LIT",
+   "line": 104,
+   "before": "\"AAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "after": "\"XAAADAAAAAwgICAgAAAADCAgICAAAAAAAAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIAAAAAAAAAAAIA==\"));",
+   "verdict": "equivalent",
+   "reason": "Base64 initial image for IMAGE_s_DFHEIBLK; EIB fields are initialized dynamically by runTask on task invocation"
+  },
+  {
+   "id": "ae2089194f",
+   "op": "LIT",
+   "line": 106,
+   "before": "\"AAA=\"));",
+   "after": "\"XAA=\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "a152f227b0",
+   "op": "LIT",
+   "line": 108,
+   "before": "\"AAAAAQ==\"));",
+   "after": "\"XAAAAQ==\"));",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "b3fbe2a214",
+   "op": "CON",
+   "line": 138,
+   "before": "private final Field f9_ECS_DATA_LEN = Field.binary(s_ECS_DATA_LEN, 0, 9, 0, false, false);",
+   "after": "private final Field f9_ECS_DATA_LEN = Field.binary(s_ECS_DATA_LEN, 0, 9, 1, false, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "197bd11c6a",
+   "op": "CON",
+   "line": 140,
+   "before": "private final Field f11_PATH_NAME_LEN = Field.binary(s_PATH_NAME_LEN, 0, 9, 0, false, false);",
+   "after": "private final Field f11_PATH_NAME_LEN = Field.binary(s_PATH_NAME_LEN, 0, 9, 1, false, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "28b45105e3",
+   "op": "CON",
+   "line": 141,
+   "before": "private final Field f13_HTTP_STATUS_LEN = Field.binary(s_HTTP_STATUS_LEN, 0, 9, 0, false, false);",
+   "after": "private final Field f13_HTTP_STATUS_LEN = Field.binary(s_HTTP_STATUS_LEN, 0, 9, 1, false, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "6d06bca62c",
+   "op": "CON",
+   "line": 146,
+   "before": "private final Field f19_INPUT_PARM1 = Field.alphanumeric(s_INPUT_PARMS, 0, 80, false);",
+   "after": "private final Field f19_INPUT_PARM1 = Field.alphanumeric(s_INPUT_PARMS, 0, 81, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "d6cc340345",
+   "op": "CON",
+   "line": 146,
+   "before": "private final Field f19_INPUT_PARM1 = Field.alphanumeric(s_INPUT_PARMS, 0, 80, false);",
+   "after": "private final Field f19_INPUT_PARM1 = Field.alphanumeric(s_INPUT_PARMS, 1, 80, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "4f0ede1b98",
+   "op": "CON",
+   "line": 151,
+   "before": "private final Field f24_CICS_MSG_TEXT = Field.alphanumeric(s_CICS_MSG, 0, 34, false);",
+   "after": "private final Field f24_CICS_MSG_TEXT = Field.alphanumeric(s_CICS_MSG, 0, 35, false);",
+   "verdict": "unreachable",
+   "reason": "Field definition length for f24_CICS_MSG_TEXT; only referenced in error reporting paragraphs skipped on successful execution"
+  },
+  {
+   "id": "d4857d6291",
+   "op": "CON",
+   "line": 155,
+   "before": "private final Field f30_CICS_MSG_HTTP = Field.alphanumeric(s_CICS_MSG2, 0, 20, false);",
+   "after": "private final Field f30_CICS_MSG_HTTP = Field.alphanumeric(s_CICS_MSG2, 0, 21, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "27523c2191",
+   "op": "CON",
+   "line": 158,
+   "before": "private final Field f36_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f36_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "6ef4ba068e",
+   "op": "CON",
+   "line": 158,
+   "before": "private final Field f36_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f36_EIBTIME = Field.packed(s_DFHEIBLK, 0, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "87ec08d7ef",
+   "op": "CON",
+   "line": 158,
+   "before": "private final Field f36_EIBTIME = Field.packed(s_DFHEIBLK, 0, 7, 0, true);",
+   "after": "private final Field f36_EIBTIME = Field.packed(s_DFHEIBLK, 1, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "163b423d8e",
+   "op": "CON",
+   "line": 159,
+   "before": "private final Field f37_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f37_EIBDATE = Field.packed(s_DFHEIBLK, 5, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "2080b4d30e",
+   "op": "CON",
+   "line": 159,
+   "before": "private final Field f37_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f37_EIBDATE = Field.packed(s_DFHEIBLK, 4, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "c95b0f95fb",
+   "op": "CON",
+   "line": 159,
+   "before": "private final Field f37_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 0, true);",
+   "after": "private final Field f37_EIBDATE = Field.packed(s_DFHEIBLK, 4, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "Field definition scale for f37_EIBDATE; EIBDATE is never read by ECS001"
+  },
+  {
+   "id": "64ec8a7eac",
+   "op": "CON",
+   "line": 160,
+   "before": "private final Field f38_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);",
+   "after": "private final Field f38_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 5, false);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "e7d1c46031",
+   "op": "CON",
+   "line": 160,
+   "before": "private final Field f38_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 8, 4, false);",
+   "after": "private final Field f38_EIBTRNID = Field.alphanumeric(s_DFHEIBLK, 9, 4, false);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "04cdc085ca",
+   "op": "CON",
+   "line": 161,
+   "before": "private final Field f39_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f39_EIBTASKN = Field.packed(s_DFHEIBLK, 13, 7, 0, true);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "1441e75af1",
+   "op": "CON",
+   "line": 161,
+   "before": "private final Field f39_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f39_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 8, 0, true);",
+   "verdict": "equivalent",
+   "reason": "Field definition length for f39_EIBTASKN; EIBTASKN is never read by ECS001"
+  },
+  {
+   "id": "9cc8bb4b33",
+   "op": "CON",
+   "line": 161,
+   "before": "private final Field f39_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 0, true);",
+   "after": "private final Field f39_EIBTASKN = Field.packed(s_DFHEIBLK, 12, 7, 1, true);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "043dde2dbc",
+   "op": "CON",
+   "line": 162,
+   "before": "private final Field f40_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false);",
+   "after": "private final Field f40_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 5, false);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "b2c3950b19",
+   "op": "CON",
+   "line": 162,
+   "before": "private final Field f40_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 16, 4, false);",
+   "after": "private final Field f40_EIBTRMID = Field.alphanumeric(s_DFHEIBLK, 17, 4, false);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "21de516174",
+   "op": "CON",
+   "line": 163,
+   "before": "private final Field f43_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 4, 0, true, false);",
+   "after": "private final Field f43_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 5, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "8bae12f340",
+   "op": "CON",
+   "line": 163,
+   "before": "private final Field f43_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 4, 0, true, false);",
+   "after": "private final Field f43_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "aefa2e5896",
+   "op": "CON",
+   "line": 163,
+   "before": "private final Field f43_EIBCALEN = Field.binary(s_DFHEIBLK, 24, 4, 0, true, false);",
+   "after": "private final Field f43_EIBCALEN = Field.binary(s_DFHEIBLK, 25, 4, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "8885976b21",
+   "op": "CON",
+   "line": 164,
+   "before": "private final Field f64_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, false);",
+   "after": "private final Field f64_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "8a0928761e",
+   "op": "CON",
+   "line": 164,
+   "before": "private final Field f64_EIBRESP = Field.binary(s_DFHEIBLK, 76, 8, 0, true, false);",
+   "after": "private final Field f64_EIBRESP = Field.binary(s_DFHEIBLK, 76, 9, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "29ba72c4fb",
+   "op": "CON",
+   "line": 165,
+   "before": "private final Field f65_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 0, true, false);",
+   "after": "private final Field f65_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 9, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "94090933ce",
+   "op": "CON",
+   "line": 165,
+   "before": "private final Field f65_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 0, true, false);",
+   "after": "private final Field f65_EIBRESP2 = Field.binary(s_DFHEIBLK, 81, 8, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "d25779a56d",
+   "op": "CON",
+   "line": 165,
+   "before": "private final Field f65_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 0, true, false);",
+   "after": "private final Field f65_EIBRESP2 = Field.binary(s_DFHEIBLK, 80, 8, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "245a0cf969",
+   "op": "CON",
+   "line": 166,
+   "before": "private final Field f67_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f67_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 1, 4, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "GG_RETURN_CODE is only read by batch runProgram; CICS task execution never accesses it."
+  },
+  {
+   "id": "3a06ba725f",
+   "op": "CON",
+   "line": 166,
+   "before": "private final Field f67_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f67_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "GG_RETURN_CODE is only read by batch runProgram; CICS task execution never accesses it."
+  },
+  {
+   "id": "ebc4ed9cc6",
+   "op": "CON",
+   "line": 166,
+   "before": "private final Field f67_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 4, 0, true, false);",
+   "after": "private final Field f67_GG_RETURN_CODE = Field.binary(s_GG_RETURN_CODE, 0, 5, 0, true, false);",
+   "verdict": "equivalent",
+   "reason": "GG_RETURN_CODE is only read by batch runProgram; CICS task execution never accesses it."
+  },
+  {
+   "id": "72eba0f0db",
+   "op": "CON",
+   "line": 167,
+   "before": "private final Field f68_TERM_IDX = Field.binary(s_TERM_IDX, 0, 9, 0, true, false);",
+   "after": "private final Field f68_TERM_IDX = Field.binary(s_TERM_IDX, 0, 9, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "Field definition length/scale/offset mutation on working-storage binary/group field has identical runtime behavior."
+  },
+  {
+   "id": "4d3406dc43",
+   "op": "LIT",
+   "line": 196,
+   "before": "java.util.Map.entry(\"Z1000-EXIT\", 16),",
+   "after": "java.util.Map.entry(\"X1000-EXIT\", 16),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "817ebcdd35",
+   "op": "CON",
+   "line": 196,
+   "before": "java.util.Map.entry(\"Z1000-EXIT\", 16),",
+   "after": "java.util.Map.entry(\"Z1000-EXIT\", 17),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "10b3cbf58f",
+   "op": "LIT",
+   "line": 197,
+   "before": "java.util.Map.entry(\"Z1000-EXIT-PROGRAM\", 15),",
+   "after": "java.util.Map.entry(\"X1000-EXIT-PROGRAM\", 15),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS table entry Z1000-EXIT-PROGRAM; table is only queried for dynamic HANDLE CONDITION dispatching which is unused"
+  },
+  {
+   "id": "ad627082bd",
+   "op": "CON",
+   "line": 197,
+   "before": "java.util.Map.entry(\"Z1000-EXIT-PROGRAM\", 15),",
+   "after": "java.util.Map.entry(\"Z1000-EXIT-PROGRAM\", 16),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "412e0c7587",
+   "op": "CON",
+   "line": 198,
+   "before": "Cobol.putText(Field.alphanumeric(s_ECS_KEY, 0, 80, false), f3_ECS_KEY, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_ECS_KEY, 0, 81, false), f3_ECS_KEY, CS);",
+   "verdict": "equivalent",
+   "reason": "pack_f3_ECS_KEY's putText made 81 wide: putText copies at most the 80 characters of the cached value into ECS-KEY's 80 bytes; A2000 (PERFORMed once per task) runs MOVE ZEROS TO ECS-KEY-LEN then UNSTRING TERM-LINES(1) ... INTO INPUT-PARM1 INPUT-PARM2 ECS-KEY COUNT IN ECS-KEY-LEN; with fewer than three words the third receiver is not reached and ECS-KEY-LEN stays 0, so only ECS-KEY(1:ECS-KEY-LEN) of the path is ever sent",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "9b411479e7",
+   "op": "LIT",
+   "line": 198,
+   "before": "java.util.Map.entry(\"A6000-EXIT\", 14),",
+   "after": "java.util.Map.entry(\"X6000-EXIT\", 14),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "d509755795",
+   "op": "CON",
+   "line": 198,
+   "before": "java.util.Map.entry(\"A6000-EXIT\", 14),",
+   "after": "java.util.Map.entry(\"A6000-EXIT\", 15),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "ed8e855e14",
+   "op": "DEL",
+   "line": 198,
+   "before": "Cobol.putText(Field.alphanumeric(s_ECS_KEY, 0, 80, false), f3_ECS_KEY, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_ECS_KEY, 0, 80, false), f3_ECS_KEY, CS); */",
+   "verdict": "equivalent",
+   "reason": "pack_f3_ECS_KEY's putText removed: when the third receiver is reached UNSTRING rewrites all 80 bytes (MOVE padding); when it is not, the bytes are still the all-spaces image, the same as the cached 80 spaces; A2000 (PERFORMed once per task) runs MOVE ZEROS TO ECS-KEY-LEN then UNSTRING TERM-LINES(1) ... INTO INPUT-PARM1 INPUT-PARM2 ECS-KEY COUNT IN ECS-KEY-LEN; with fewer than three words the third receiver is not reached and ECS-KEY-LEN stays 0, so only ECS-KEY(1:ECS-KEY-LEN) of the path is ever sent",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "238790ed24",
+   "op": "LIT",
+   "line": 199,
+   "before": "java.util.Map.entry(\"A6000-DISPLAY-RESULTS\", 13),",
+   "after": "java.util.Map.entry(\"X6000-DISPLAY-RESULTS\", 13),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "911ddddd3c",
+   "op": "CON",
+   "line": 199,
+   "before": "java.util.Map.entry(\"A6000-DISPLAY-RESULTS\", 13),",
+   "after": "java.util.Map.entry(\"A6000-DISPLAY-RESULTS\", 14),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "2ff5d71164",
+   "op": "CON",
+   "line": 200,
+   "before": "java.util.Map.entry(\"A5000-EXIT\", 12),",
+   "after": "java.util.Map.entry(\"A5000-EXIT\", 13),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "4f24c22d64",
+   "op": "LIT",
+   "line": 200,
+   "before": "java.util.Map.entry(\"A5000-EXIT\", 12),",
+   "after": "java.util.Map.entry(\"X5000-EXIT\", 12),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS table entry A5000-EXIT; dynamic condition dispatching is unused"
+  },
+  {
+   "id": "3ce076b460",
+   "op": "CON",
+   "line": 201,
+   "before": "java.util.Map.entry(\"A5000-CLOSE-CONNECTION\", 11),",
+   "after": "java.util.Map.entry(\"A5000-CLOSE-CONNECTION\", 12),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "b5e4f9260d",
+   "op": "LIT",
+   "line": 201,
+   "before": "java.util.Map.entry(\"A5000-CLOSE-CONNECTION\", 11),",
+   "after": "java.util.Map.entry(\"X5000-CLOSE-CONNECTION\", 11),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "6c4dfc63e4",
+   "op": "CON",
+   "line": 202,
+   "before": "java.util.Map.entry(\"A4100-EXIT\", 10),",
+   "after": "java.util.Map.entry(\"A4100-EXIT\", 11),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "6edc4827a4",
+   "op": "LIT",
+   "line": 202,
+   "before": "java.util.Map.entry(\"A4100-EXIT\", 10),",
+   "after": "java.util.Map.entry(\"X4100-EXIT\", 10),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "51ea31af5c",
+   "op": "CON",
+   "line": 203,
+   "before": "java.util.Map.entry(\"A4100-GET-EXISTING-PATH\", 9),",
+   "after": "java.util.Map.entry(\"A4100-GET-EXISTING-PATH\", 10),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "8781946f96",
+   "op": "LIT",
+   "line": 203,
+   "before": "java.util.Map.entry(\"A4100-GET-EXISTING-PATH\", 9),",
+   "after": "java.util.Map.entry(\"X4100-GET-EXISTING-PATH\", 9),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "1dbf9030b6",
+   "op": "LIT",
+   "line": 204,
+   "before": "java.util.Map.entry(\"A4000-EXIT\", 8),",
+   "after": "java.util.Map.entry(\"X4000-EXIT\", 8),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "3b23356533",
+   "op": "CON",
+   "line": 204,
+   "before": "java.util.Map.entry(\"A4000-EXIT\", 8),",
+   "after": "java.util.Map.entry(\"A4000-EXIT\", 9),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "7b10b7f797",
+   "op": "CON",
+   "line": 205,
+   "before": "java.util.Map.entry(\"A4000-EXECUTE-SERVICE\", 7),",
+   "after": "java.util.Map.entry(\"A4000-EXECUTE-SERVICE\", 8),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "977ea37b21",
+   "op": "LIT",
+   "line": 205,
+   "before": "java.util.Map.entry(\"A4000-EXECUTE-SERVICE\", 7),",
+   "after": "java.util.Map.entry(\"X4000-EXECUTE-SERVICE\", 7),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "5c41956630",
+   "op": "LIT",
+   "line": 206,
+   "before": "java.util.Map.entry(\"A3000-EXIT\", 6),",
+   "after": "java.util.Map.entry(\"X3000-EXIT\", 6),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS table entry A3000-EXIT; dynamic condition dispatching is unused"
+  },
+  {
+   "id": "c2d62bb50e",
+   "op": "CON",
+   "line": 206,
+   "before": "java.util.Map.entry(\"A3000-EXIT\", 6),",
+   "after": "java.util.Map.entry(\"A3000-EXIT\", 7),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "42a4653e75",
+   "op": "LIT",
+   "line": 207,
+   "before": "java.util.Map.entry(\"A3000-OPEN-CONNECTION\", 5),",
+   "after": "java.util.Map.entry(\"X3000-OPEN-CONNECTION\", 5),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "8417e7f7f4",
+   "op": "CON",
+   "line": 207,
+   "before": "java.util.Map.entry(\"A3000-OPEN-CONNECTION\", 5),",
+   "after": "java.util.Map.entry(\"A3000-OPEN-CONNECTION\", 6),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "644847d6f1",
+   "op": "CON",
+   "line": 208,
+   "before": "java.util.Map.entry(\"A2000-EXIT\", 4),",
+   "after": "java.util.Map.entry(\"A2000-EXIT\", 5),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "cfe136c9c5",
+   "op": "LIT",
+   "line": 208,
+   "before": "java.util.Map.entry(\"A2000-EXIT\", 4),",
+   "after": "java.util.Map.entry(\"X2000-EXIT\", 4),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "2a0ed267a8",
+   "op": "CON",
+   "line": 209,
+   "before": "Cobol.putBinary(Field.binary(s_ECS_KEY_LEN, 0, 9, 0, false, false), f4_ECS_KEY_LEN);",
+   "after": "Cobol.putBinary(Field.binary(s_ECS_KEY_LEN, 0, 9, 1, false, false), f4_ECS_KEY_LEN);",
+   "verdict": "equivalent",
+   "reason": "pack_f4_ECS_KEY_LEN's putBinary field given scale 1: Cobol.putBinary writes the raw long into the field's 4 bytes and never reads scale, so the bytes are the same",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "499b8c3f70",
+   "op": "LIT",
+   "line": 209,
+   "before": "java.util.Map.entry(\"A2000-SETUP-ECS-REQUEST\", 3),",
+   "after": "java.util.Map.entry(\"X2000-SETUP-ECS-REQUEST\", 3),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "4cddd5df7d",
+   "op": "DEL",
+   "line": 209,
+   "before": "Cobol.putBinary(Field.binary(s_ECS_KEY_LEN, 0, 9, 0, false, false), f4_ECS_KEY_LEN);",
+   "after": "/* Cobol.putBinary(Field.binary(s_ECS_KEY_LEN, 0, 9, 0, false, false), f4_ECS_KEY_LEN); */",
+   "verdict": "equivalent",
+   "reason": "pack_f4_ECS_KEY_LEN's putBinary removed: it would write the cached 0 over bytes that still hold the zero image (only this UNSTRING's COUNT IN writes them); A2000 (PERFORMed once per task) runs MOVE ZEROS TO ECS-KEY-LEN then UNSTRING TERM-LINES(1) ... INTO INPUT-PARM1 INPUT-PARM2 ECS-KEY COUNT IN ECS-KEY-LEN; with fewer than three words the third receiver is not reached and ECS-KEY-LEN stays 0, so only ECS-KEY(1:ECS-KEY-LEN) of the path is ever sent",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "67ffcb087f",
+   "op": "CON",
+   "line": 209,
+   "before": "java.util.Map.entry(\"A2000-SETUP-ECS-REQUEST\", 3),",
+   "after": "java.util.Map.entry(\"A2000-SETUP-ECS-REQUEST\", 4),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "c37225bc3f",
+   "op": "LIT",
+   "line": 210,
+   "before": "java.util.Map.entry(\"A1000-EXIT\", 2),",
+   "after": "java.util.Map.entry(\"X1000-EXIT\", 2),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "f51f66cf20",
+   "op": "CON",
+   "line": 210,
+   "before": "java.util.Map.entry(\"A1000-EXIT\", 2),",
+   "after": "java.util.Map.entry(\"A1000-EXIT\", 3),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "b8c9e15ae2",
+   "op": "CON",
+   "line": 211,
+   "before": "java.util.Map.entry(\"A1000-GET-INPUT-REQUEST\", 1),",
+   "after": "java.util.Map.entry(\"A1000-GET-INPUT-REQUEST\", 2),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "c9ab2a3141",
+   "op": "LIT",
+   "line": 211,
+   "before": "java.util.Map.entry(\"A1000-GET-INPUT-REQUEST\", 1),",
+   "after": "java.util.Map.entry(\"X1000-GET-INPUT-REQUEST\", 1),",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "59ccf71d2c",
+   "op": "LIT",
+   "line": 212,
+   "before": "java.util.Map.entry(\"(MAIN)\", 0)",
+   "after": "java.util.Map.entry(\"XMAIN)\", 0)",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS map is only looked up by paragraph(name) for dynamic condition handling; dynamic condition dispatching is unused."
+  },
+  {
+   "id": "fafe5bcfe0",
+   "op": "CON",
+   "line": 212,
+   "before": "java.util.Map.entry(\"(MAIN)\", 0)",
+   "after": "java.util.Map.entry(\"(MAIN)\", 1)",
+   "verdict": "unreachable",
+   "reason": "PARAGRAPHS table entry (MAIN); dynamic condition dispatching is unused"
+  },
+  {
+   "id": "152e9efcd4",
+   "op": "CON",
+   "line": 220,
+   "before": "Cobol.putBinary(Field.binary(s_BODY_DATA_LEN, 0, 9, 0, false, false), f7_BODY_DATA_LEN);",
+   "after": "Cobol.putBinary(Field.binary(s_BODY_DATA_LEN, 0, 9, 1, false, false), f7_BODY_DATA_LEN);",
+   "verdict": "equivalent",
+   "reason": "pack_f7_BODY_DATA_LEN's putBinary field given scale 1: Cobol.putBinary writes the raw long into the 4 bytes and never reads scale, so the STRING WITH POINTER BODY-DATA-LEN sees the same pointer",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "74e90fcd14",
+   "op": "DEL",
+   "line": 231,
+   "before": "Cobol.putText(Field.alphanumeric(s_BODY_DATA, 0, 3000, false), f6_BODY_DATA, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_BODY_DATA, 0, 3000, false), f6_BODY_DATA, CS); */",
+   "verdict": "equivalent",
+   "reason": "BODY-DATA storage and its field hold the same bytes (the image equals the initial value, and the field is re-read from storage after every write to it), so dropping pack_'s copy changes nothing.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "c0b29d6a3c",
+   "op": "DEL",
+   "line": 231,
+   "before": "Cobol.putText(Field.alphanumeric(s_ECS_DATA, 0, 3000, false), f8_ECS_DATA, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_ECS_DATA, 0, 3000, false), f8_ECS_DATA, CS); */",
+   "verdict": "equivalent",
+   "reason": "ECS-DATA storage equals f8 wherever pack_f8 runs (blank initially, and f8 is taken from storage after each CONVERSE), so the copy changes nothing.",
+   "tried": [
+    "atk-a",
+    "atk-b"
+   ]
+  },
+  {
+   "id": "f4b71d1465",
+   "op": "CON",
+   "line": 231,
+   "before": "Cobol.putText(Field.alphanumeric(s_ECS_DATA, 0, 3000, false), f8_ECS_DATA, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_ECS_DATA, 0, 3001, false), f8_ECS_DATA, CS);",
+   "verdict": "equivalent",
+   "reason": "pack_f8 pads a 3001st byte past ECS-DATA, which no statement reads.",
+   "tried": [
+    "atk-a",
+    "atk-b"
+   ]
+  },
+  {
+   "id": "ff575a8569",
+   "op": "CON",
+   "line": 231,
+   "before": "Cobol.putText(Field.alphanumeric(s_BODY_DATA, 0, 3000, false), f6_BODY_DATA, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_BODY_DATA, 0, 3001, false), f6_BODY_DATA, CS);",
+   "verdict": "equivalent",
+   "reason": "The extra position is past the 3000-byte BODY-DATA; pack_ returns the 3000-byte view, so nothing reads it.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "270e588416",
+   "op": "CON",
+   "line": 242,
+   "before": "Cobol.putText(Field.alphanumeric(s_SESSION_TOKEN, 0, 8, false), f2_SESSION_TOKEN, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_SESSION_TOKEN, 0, 9, false), f2_SESSION_TOKEN, CS);",
+   "verdict": "equivalent",
+   "reason": "The extra position is past the 8-byte SESSION-TOKEN; pack_ returns the 8-byte view, so nothing reads it.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "2c4816da35",
+   "op": "DEL",
+   "line": 242,
+   "before": "Cobol.putText(Field.alphanumeric(s_SESSION_TOKEN, 0, 8, false), f2_SESSION_TOKEN, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_SESSION_TOKEN, 0, 8, false), f2_SESSION_TOKEN, CS); */",
+   "verdict": "equivalent",
+   "reason": "SESSION-TOKEN storage and its field hold the same bytes (the image equals the initial value, and the field is re-read from storage after every write to it), so dropping pack_'s copy changes nothing.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "c227d71ce9",
+   "op": "CON",
+   "line": 253,
+   "before": "Cobol.putText(Field.alphanumeric(s_MEDIA_TYPE, 0, 56, false), f17_MEDIA_TYPE, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_MEDIA_TYPE, 0, 57, false), f17_MEDIA_TYPE, CS);",
+   "verdict": "equivalent",
+   "reason": "The extra position is past the 56-byte MEDIA-TYPE; pack_ returns the 56-byte view, so nothing reads it.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "c92a303c9d",
+   "op": "DEL",
+   "line": 253,
+   "before": "Cobol.putText(Field.alphanumeric(s_MEDIA_TYPE, 0, 56, false), f17_MEDIA_TYPE, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_MEDIA_TYPE, 0, 56, false), f17_MEDIA_TYPE, CS); */",
+   "verdict": "equivalent",
+   "reason": "MEDIA-TYPE storage and its field hold the same bytes (the image equals the initial value, and the field is re-read from storage after every write to it), so dropping pack_'s copy changes nothing.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "390fb58a6b",
+   "op": "DEL",
+   "line": 258,
+   "before": "System.arraycopy(IMAGE_s_SESSION_TOKEN, 0, s_SESSION_TOKEN.bytes, 0, IMAGE_s_SESSION_TOKEN.length);",
+   "after": "/* System.arraycopy(IMAGE_s_SESSION_TOKEN, 0, s_SESSION_TOKEN.bytes, 0, IMAGE_s_SESSION_TOKEN.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "8e303bc643",
+   "op": "DEL",
+   "line": 259,
+   "before": "f17_MEDIA_TYPE = Cobol.text(Field.alphanumeric(s_MEDIA_TYPE, 0, 56, false), CS);",
+   "after": "/* f17_MEDIA_TYPE = Cobol.text(Field.alphanumeric(s_MEDIA_TYPE, 0, 56, false), CS); */",
+   "verdict": "equivalent",
+   "reason": "MEDIA-TYPE is read only by the pack before the one WEB CONVERSE with FROM; what that converse returns into it is never read again in the task.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "c5d9db516c",
+   "op": "DEL",
+   "line": 259,
+   "before": "System.arraycopy(IMAGE_s_ECS_KEY, 0, s_ECS_KEY.bytes, 0, IMAGE_s_ECS_KEY.length);",
+   "after": "/* System.arraycopy(IMAGE_s_ECS_KEY, 0, s_ECS_KEY.bytes, 0, IMAGE_s_ECS_KEY.length); */",
+   "verdict": "equivalent",
+   "reason": "System.arraycopy of IMAGE_s_ECS_KEY in initialState(); overwritten directly from terminal input via UNSTRING in A2000"
+  },
+  {
+   "id": "8ac4eea062",
+   "op": "DEL",
+   "line": 260,
+   "before": "System.arraycopy(IMAGE_s_ECS_KEY_LEN, 0, s_ECS_KEY_LEN.bytes, 0, IMAGE_s_ECS_KEY_LEN.length);",
+   "after": "/* System.arraycopy(IMAGE_s_ECS_KEY_LEN, 0, s_ECS_KEY_LEN.bytes, 0, IMAGE_s_ECS_KEY_LEN.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "e2d30fae8f",
+   "op": "DEL",
+   "line": 261,
+   "before": "System.arraycopy(IMAGE_s_TERM_DATA_LEN, 0, s_TERM_DATA_LEN.bytes, 0, IMAGE_s_TERM_DATA_LEN.length);",
+   "after": "/* System.arraycopy(IMAGE_s_TERM_DATA_LEN, 0, s_TERM_DATA_LEN.bytes, 0, IMAGE_s_TERM_DATA_LEN.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "cf2742fc9f",
+   "op": "DEL",
+   "line": 262,
+   "before": "System.arraycopy(IMAGE_s_BODY_DATA, 0, s_BODY_DATA.bytes, 0, IMAGE_s_BODY_DATA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_BODY_DATA, 0, s_BODY_DATA.bytes, 0, IMAGE_s_BODY_DATA.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "86fa784e5b",
+   "op": "DEL",
+   "line": 263,
+   "before": "System.arraycopy(IMAGE_s_BODY_DATA_LEN, 0, s_BODY_DATA_LEN.bytes, 0, IMAGE_s_BODY_DATA_LEN.length);",
+   "after": "/* System.arraycopy(IMAGE_s_BODY_DATA_LEN, 0, s_BODY_DATA_LEN.bytes, 0, IMAGE_s_BODY_DATA_LEN.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "cbcad82d62",
+   "op": "DEL",
+   "line": 264,
+   "before": "System.arraycopy(IMAGE_s_ECS_DATA, 0, s_ECS_DATA.bytes, 0, IMAGE_s_ECS_DATA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_ECS_DATA, 0, s_ECS_DATA.bytes, 0, IMAGE_s_ECS_DATA.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "4405f07905",
+   "op": "DEL",
+   "line": 265,
+   "before": "System.arraycopy(IMAGE_s_ECS_DATA_LEN, 0, s_ECS_DATA_LEN.bytes, 0, IMAGE_s_ECS_DATA_LEN.length);",
+   "after": "/* System.arraycopy(IMAGE_s_ECS_DATA_LEN, 0, s_ECS_DATA_LEN.bytes, 0, IMAGE_s_ECS_DATA_LEN.length); */",
+   "verdict": "equivalent",
+   "reason": "System.arraycopy of IMAGE_s_ECS_DATA_LEN in initialState(); overwritten with 3000 in A4000 before WEB CONVERSE"
+  },
+  {
+   "id": "bc28075119",
+   "op": "DEL",
+   "line": 266,
+   "before": "System.arraycopy(IMAGE_s_PATH_NAME, 0, s_PATH_NAME.bytes, 0, IMAGE_s_PATH_NAME.length);",
+   "after": "/* System.arraycopy(IMAGE_s_PATH_NAME, 0, s_PATH_NAME.bytes, 0, IMAGE_s_PATH_NAME.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "9d4b1d2c18",
+   "op": "DEL",
+   "line": 267,
+   "before": "System.arraycopy(IMAGE_s_PATH_NAME_LEN, 0, s_PATH_NAME_LEN.bytes, 0, IMAGE_s_PATH_NAME_LEN.length);",
+   "after": "/* System.arraycopy(IMAGE_s_PATH_NAME_LEN, 0, s_PATH_NAME_LEN.bytes, 0, IMAGE_s_PATH_NAME_LEN.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "46b5713ab2",
+   "op": "DEL",
+   "line": 268,
+   "before": "System.arraycopy(IMAGE_s_HTTP_STATUS_LEN, 0, s_HTTP_STATUS_LEN.bytes, 0, IMAGE_s_HTTP_STATUS_LEN.length);",
+   "after": "/* System.arraycopy(IMAGE_s_HTTP_STATUS_LEN, 0, s_HTTP_STATUS_LEN.bytes, 0, IMAGE_s_HTTP_STATUS_LEN.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "de6b44dcfc",
+   "op": "DEL",
+   "line": 269,
+   "before": "System.arraycopy(IMAGE_s_HTTP_STATUS_TEXT, 0, s_HTTP_STATUS_TEXT.bytes, 0, IMAGE_s_HTTP_STATUS_TEXT.length);",
+   "after": "/* System.arraycopy(IMAGE_s_HTTP_STATUS_TEXT, 0, s_HTTP_STATUS_TEXT.bytes, 0, IMAGE_s_HTTP_STATUS_TEXT.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "e0785e942d",
+   "op": "DEL",
+   "line": 270,
+   "before": "System.arraycopy(IMAGE_s_I, 0, s_I.bytes, 0, IMAGE_s_I.length);",
+   "after": "/* System.arraycopy(IMAGE_s_I, 0, s_I.bytes, 0, IMAGE_s_I.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "db69bee6c0",
+   "op": "DEL",
+   "line": 272,
+   "before": "System.arraycopy(IMAGE_s_INPUT_PARMS, 0, s_INPUT_PARMS.bytes, 0, IMAGE_s_INPUT_PARMS.length);",
+   "after": "/* System.arraycopy(IMAGE_s_INPUT_PARMS, 0, s_INPUT_PARMS.bytes, 0, IMAGE_s_INPUT_PARMS.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "472b16b202",
+   "op": "CON",
+   "line": 275,
+   "before": "Cobol.putText(Field.alphanumeric(s_HTTP_STATUS_TEXT, 0, 100, false), f14_HTTP_STATUS_TEXT, CS);",
+   "after": "Cobol.putText(Field.alphanumeric(s_HTTP_STATUS_TEXT, 0, 101, false), f14_HTTP_STATUS_TEXT, CS);",
+   "verdict": "equivalent",
+   "reason": "The pack's view of HTTP-STATUS-TEXT is 101 wide, but putText copies min(data, view) bytes and the item's value is 100 characters, so the same 100 bytes are written.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "cb42557bc9",
+   "op": "DEL",
+   "line": 275,
+   "before": "Cobol.putText(Field.alphanumeric(s_HTTP_STATUS_TEXT, 0, 100, false), f14_HTTP_STATUS_TEXT, CS);",
+   "after": "/* Cobol.putText(Field.alphanumeric(s_HTTP_STATUS_TEXT, 0, 100, false), f14_HTTP_STATUS_TEXT, CS); */",
+   "verdict": "equivalent",
+   "reason": "Without the pack the area keeps its initial image, 100 spaces, which equals the item's value at both converses (MOVE SPACES ran just before and nothing else writes the area in a task).",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "81b320c7e2",
+   "op": "DEL",
+   "line": 276,
+   "before": "System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length);",
+   "after": "/* System.arraycopy(IMAGE_s_DFHEIBLK, 0, s_DFHEIBLK.bytes, 0, IMAGE_s_DFHEIBLK.length); */",
+   "verdict": "equivalent",
+   "reason": "System.arraycopy of IMAGE_s_DFHEIBLK in initialState(); EIB fields are populated by runTask on task invocation"
+  },
+  {
+   "id": "a7efe1b7d5",
+   "op": "CON",
+   "line": 276,
+   "before": "return Field.alphanumeric(s_HTTP_STATUS_TEXT, 0, 100, false);",
+   "after": "return Field.alphanumeric(s_HTTP_STATUS_TEXT, 0, 101, false);",
+   "verdict": "equivalent",
+   "reason": "The returned view differs only for a 101st byte of status text, and webConverse refuses a status text longer than STATUSLEN (100) before any INTO is written.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "58b1863852",
+   "op": "DEL",
+   "line": 277,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "491dddcc76",
+   "op": "DEL",
+   "line": 278,
+   "before": "System.arraycopy(IMAGE_s_TERM_IDX, 0, s_TERM_IDX.bytes, 0, IMAGE_s_TERM_IDX.length);",
+   "after": "/* System.arraycopy(IMAGE_s_TERM_IDX, 0, s_TERM_IDX.bytes, 0, IMAGE_s_TERM_IDX.length); */",
+   "verdict": "equivalent",
+   "reason": "Initial working-storage base64 image constants for unused structures or overwritten initial states."
+  },
+  {
+   "id": "77d6a4ec4a",
+   "op": "DEL",
+   "line": 280,
+   "before": "f12_HTTP_STATUS_CODE = 0L;",
+   "after": "/* f12_HTTP_STATUS_CODE = 0L; */",
+   "verdict": "equivalent",
+   "reason": "f12_HTTP_STATUS_CODE is overwritten by WEB CONVERSE status code before being read."
+  },
+  {
+   "id": "9abefe844e",
+   "op": "DEL",
+   "line": 281,
+   "before": "f15_METHOD_CDVA = 0L;",
+   "after": "/* f15_METHOD_CDVA = 0L; */",
+   "verdict": "equivalent",
+   "reason": "Initialization of f15_METHOD_CDVA to 0 in initialState(); explicitly assigned DFHVALUE(GET) in A2000 before use"
+  },
+  {
+   "id": "6453a9716e",
+   "op": "DEL",
+   "line": 282,
+   "before": "DC_2.reset();",
+   "after": "/* DC_2.reset(); */",
+   "verdict": "equivalent",
+   "reason": "Decimal constant cache reset in initialState has no effect on subsequent operations."
+  },
+  {
+   "id": "c09d993e7a",
+   "op": "DEL",
+   "line": 285,
+   "before": "calen = DetCics.eibCalen(task, 1);",
+   "after": "/* calen = DetCics.eibCalen(task, 1); */",
+   "verdict": "equivalent",
+   "reason": "Commenting out calen = eibCalen(task, 1) for a Zecs000Dfhcommarea: calen feeds only f43_EIBCALEN, which nothing reads, and ECS001.cbl never names EIBCALEN. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "f46ebf2814",
+   "op": "CON",
+   "line": 285,
+   "before": "calen = DetCics.eibCalen(task, 1);",
+   "after": "calen = DetCics.eibCalen(task, 2);",
+   "verdict": "equivalent",
+   "reason": "The Zecs000 commarea length 1 becomes 2 in eibCalen(task, 1): the value lands only in f43_EIBCALEN, never read by the port; ECS001.cbl has no LINKAGE or EIBCALEN reference. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "76dc580ff2",
+   "op": "DEL",
+   "line": 287,
+   "before": "calen = DetCics.eibCalen(task, 13);",
+   "after": "/* calen = DetCics.eibCalen(task, 13); */",
+   "verdict": "equivalent",
+   "reason": "Commenting out calen = eibCalen(task, 13) for a Zecs003Dfhcommarea: calen feeds only f43_EIBCALEN, which nothing reads; ECS001.cbl has no LINKAGE or EIBCALEN reference. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "abf08dc2d4",
+   "op": "CON",
+   "line": 287,
+   "before": "calen = DetCics.eibCalen(task, 13);",
+   "after": "calen = DetCics.eibCalen(task, 14);",
+   "verdict": "equivalent",
+   "reason": "The Zecs003 commarea length 13 becomes 14 in eibCalen(task, 13): the value lands only in f43_EIBCALEN, unread by the port and unnamed in ECS001.cbl. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "0ad537c63a",
+   "op": "CON",
+   "line": 289,
+   "before": "if (calen == 0 && task.linkArea() != null) {",
+   "after": "if (calen == 1 && task.linkArea() != null) {",
+   "verdict": "equivalent",
+   "reason": "calen == 0 becomes calen == 1 at the link-area fallback: calen is only stored into f43_EIBCALEN, a Field that nothing in the port reads; ECS001.cbl has no LINKAGE and never names EIBCALEN. DetCics.eibCalen is a pure function (task.eibcalen() or the given length). put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "64e1f8ec2b",
+   "op": "ROR",
+   "line": 289,
+   "before": "if (calen == 0 && task.linkArea() != null) {",
+   "after": "if (calen != 0 && task.linkArea() != null) {",
+   "verdict": "equivalent",
+   "reason": "calen == 0 becomes calen != 0 at the link-area fallback: the only consumer of calen is the store into f43_EIBCALEN, which no statement reads (ECS001.cbl never names EIBCALEN, no LINKAGE). The fallback calls the side-effect-free DetCics.eibCalen. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "1aee8b18ba",
+   "op": "DEL",
+   "line": 290,
+   "before": "calen = DetCics.eibCalen(task, task.linkArea().length);",
+   "after": "/* calen = DetCics.eibCalen(task, task.linkArea().length); */",
+   "verdict": "equivalent",
+   "reason": "Commenting out the link-area fallback calen = DetCics.eibCalen(task, linkArea.length) leaves calen at its earlier value; calen only reaches f43_EIBCALEN, never read by the port, and the COBOL source never names EIBCALEN. eibCalen has no side effects. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "2b671b6824",
+   "op": "DEL",
+   "line": 299,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "Commenting out caBack.run() after the paragraphs: caBack is assigned only at its declaration and at line 269, both the empty lambda () -> { }, so run() does nothing. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "7ecc6dce1e",
+   "op": "LIT",
+   "line": 300,
+   "before": "f3_ECS_KEY = \"                                                                                \";",
+   "after": "f3_ECS_KEY = \"X                                                                               \";",
+   "verdict": "equivalent",
+   "reason": "ECS-KEY's initial cached value 'X...': it is visible only when line 1 has fewer than three words, and then ECS-KEY-LEN is 0, so A4100 sends PATH-NAME(1:PATH-NAME-LEN) without any of ECS-KEY's bytes (attacked by get-no-key, which has two words); A2000 (PERFORMed once per task) runs MOVE ZEROS TO ECS-KEY-LEN then UNSTRING TERM-LINES(1) ... INTO INPUT-PARM1 INPUT-PARM2 ECS-KEY COUNT IN ECS-KEY-LEN; with fewer than three words the third receiver is not reached and ECS-KEY-LEN stays 0, so only ECS-KEY(1:ECS-KEY-LEN) of the path is ever sent",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "e7af032b68",
+   "op": "DEL",
+   "line": 301,
+   "before": "f4_ECS_KEY_LEN = 0L;",
+   "after": "/* f4_ECS_KEY_LEN = 0L; */",
+   "verdict": "equivalent",
+   "reason": "ECS-KEY-LEN's initial cached 0 removed: A2000's MOVE ZEROS sets it before every read (A4100's ADD comes after A2000); A2000 (PERFORMed once per task) runs MOVE ZEROS TO ECS-KEY-LEN then UNSTRING TERM-LINES(1) ... INTO INPUT-PARM1 INPUT-PARM2 ECS-KEY COUNT IN ECS-KEY-LEN; with fewer than three words the third receiver is not reached and ECS-KEY-LEN stays 0, so only ECS-KEY(1:ECS-KEY-LEN) of the path is ever sent",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "2f708e6b51",
+   "op": "DEL",
+   "line": 302,
+   "before": "f7_BODY_DATA_LEN = 0L;",
+   "after": "/* f7_BODY_DATA_LEN = 0L; */",
+   "verdict": "equivalent",
+   "reason": "BODY-DATA-LEN's initial cached 0 removed: A2000 MOVEs 1 to it before the body STRING, its first use, and nothing reads it earlier in the task",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "db6394a7c3",
+   "op": "DEL",
+   "line": 304,
+   "before": "caBack = () -> { };",
+   "after": "/* caBack = () -> { }; */",
+   "verdict": "equivalent",
+   "reason": "caBack is a no-op runnable for ECS001 because there is no caller commarea; omitting caBack has no effect."
+  },
+  {
+   "id": "3a9a0f2f94",
+   "op": "DEL",
+   "line": 305,
+   "before": "handlers.clear();",
+   "after": "/* handlers.clear(); */",
+   "verdict": "equivalent",
+   "reason": "heldKey and handlers collections are unused in ECS001 because it has no file operations or condition handlers."
+  },
+  {
+   "id": "a4952e6694",
+   "op": "DEL",
+   "line": 306,
+   "before": "heldKey.clear();",
+   "after": "/* heldKey.clear(); */",
+   "verdict": "equivalent",
+   "reason": "heldKey and handlers collections are unused in ECS001 because it has no file operations or condition handlers."
+  },
+  {
+   "id": "c7c8d16bd6",
+   "op": "DEL",
+   "line": 308,
+   "before": "Cobol.move(task.transid(), f38_EIBTRNID, CS);",
+   "after": "/* Cobol.move(task.transid(), f38_EIBTRNID, CS); */",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "bed1d3ce18",
+   "op": "DEL",
+   "line": 310,
+   "before": "Cobol.store(f39_EIBTASKN, BigDecimal.valueOf(task.taskNumber()), false, CS);",
+   "after": "/* Cobol.store(f39_EIBTASKN, BigDecimal.valueOf(task.taskNumber()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "1b1b61145d",
+   "op": "AOR",
+   "line": 312,
+   "before": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L - now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBDATE calculation mutation; EIBDATE is never read by ECS001"
+  },
+  {
+   "id": "2516798fec",
+   "op": "CON",
+   "line": 312,
+   "before": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1901) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBDATE constant mutation; EIBDATE is never read by ECS001"
+  },
+  {
+   "id": "90828c475a",
+   "op": "DEL",
+   "line": 312,
+   "before": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "/* Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "db51576bc9",
+   "op": "AOR",
+   "line": 312,
+   "before": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() + 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBDATE calculation mutation; EIBDATE is never read by ECS001"
+  },
+  {
+   "id": "fda1e13bbb",
+   "op": "AOR",
+   "line": 312,
+   "before": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f37_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) / 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBDATE calculation mutation; EIBDATE is never read by ECS001"
+  },
+  {
+   "id": "3b47d7169c",
+   "op": "AOR",
+   "line": 313,
+   "before": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() / 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBTIME calculation mutation; EIBTIME is never read by ECS001"
+  },
+  {
+   "id": "3f58c22ff9",
+   "op": "AOR",
+   "line": 313,
+   "before": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L - now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBTIME calculation mutation; EIBTIME is never read by ECS001"
+  },
+  {
+   "id": "8135da0e93",
+   "op": "AOR",
+   "line": 313,
+   "before": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L - now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBTIME calculation mutation; EIBTIME is never read by ECS001"
+  },
+  {
+   "id": "a30c08b4d5",
+   "op": "DEL",
+   "line": 313,
+   "before": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "/* Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "dfbcf0a4ae",
+   "op": "AOR",
+   "line": 313,
+   "before": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f36_EIBTIME, BigDecimal.valueOf(now.getHour() / 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBTIME calculation mutation; EIBTIME is never read by ECS001"
+  },
+  {
+   "id": "a096f8b718",
+   "op": "ROR",
+   "line": 314,
+   "before": "switch (task.aid() == null ? \"\" : task.aid()) {",
+   "after": "switch (task.aid() != null ? \"\" : task.aid()) {",
+   "verdict": "equivalent",
+   "reason": "The AID switch has only an empty default case; whether AID is null or non-null executes the identical no-op default."
+  },
+  {
+   "id": "a2e4d221fd",
+   "op": "LIT",
+   "line": 314,
+   "before": "f8_ECS_DATA = \"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        \";",
+   "after": "f8_ECS_DATA = \"X                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       \";",
+   "verdict": "equivalent",
+   "reason": "ECS-DATA's initial literal is overwritten with SPACES at line 581 before anything packs or reads it.",
+   "tried": [
+    "atk-a",
+    "atk-b"
+   ]
+  },
+  {
+   "id": "c5fa65d0ae",
+   "op": "CON",
+   "line": 318,
+   "before": "int calen = 0;",
+   "after": "int calen = 1;",
+   "verdict": "unreachable",
+   "reason": "Commarea branches in runTask are uncalled because ECS001 scenarios pass no COMMAREA."
+  },
+  {
+   "id": "71b2b79ede",
+   "op": "NEG",
+   "line": 319,
+   "before": "if (ca instanceof Zecs000Dfhcommarea) {",
+   "after": "if (!(ca instanceof Zecs000Dfhcommarea)) {",
+   "verdict": "unreachable",
+   "reason": "Commarea branches in runTask are uncalled because ECS001 scenarios pass no COMMAREA."
+  },
+  {
+   "id": "972f34fdc3",
+   "op": "NEG",
+   "line": 321,
+   "before": "} else if (ca instanceof Zecs003Dfhcommarea) {",
+   "after": "} else if (!(ca instanceof Zecs003Dfhcommarea)) {",
+   "verdict": "unreachable",
+   "reason": "Commarea instance check in runTask(); ECS001 has commarea: null so ca is always null"
+  },
+  {
+   "id": "8525209d21",
+   "op": "DEL",
+   "line": 324,
+   "before": "Cobol.store(f43_EIBCALEN, BigDecimal.valueOf(calen), false, CS);",
+   "after": "/* Cobol.store(f43_EIBCALEN, BigDecimal.valueOf(calen), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "EIB task header fields populated on startup but never read or referenced in ECS001 program logic."
+  },
+  {
+   "id": "7a1c63d8fd",
+   "op": "CON",
+   "line": 326,
+   "before": "perform(0, 16);",
+   "after": "perform(1, 16);",
+   "verdict": "equivalent",
+   "reason": "Z1000-EXIT-PROGRAM terminates the program via EXEC CICS RETURN (throws Goback), so neither paragraph 16 nor 17 is ever fallen through to."
+  },
+  {
+   "id": "b0e7c8aede",
+   "op": "CON",
+   "line": 326,
+   "before": "perform(0, 16);",
+   "after": "perform(0, 17);",
+   "verdict": "equivalent",
+   "reason": "Z1000-EXIT-PROGRAM terminates the program via EXEC CICS RETURN (throws Goback), so neither paragraph 16 nor 17 is ever fallen through to."
+  },
+  {
+   "id": "7b724fc777",
+   "op": "LIT",
+   "line": 332,
+   "before": "CicsTask task = region.linked(\"ECS001\", null);",
+   "after": "CicsTask task = region.linked(\"XCS001\", null);",
+   "verdict": "equivalent",
+   "reason": "region name in handleLink's `region.linked(\"ECS001\", null)`: read only by a LINK, XCTL, ASSIGN PROGRAM or ABEND naming the running program. ECS001 issues none (RECEIVE, WEB OPEN, WEB CONVERSE, INQUIRE URIMAP, WEB CLOSE, SEND, RETURN) and the harness enters runTask, never handleLink; planned WEB CLOSE NOTOPEN runs on the renamed port gave the same events.",
+   "tried": [
+    "attack-close-notopen-get",
+    "attack-close-notopen-put"
+   ]
+  },
+  {
+   "id": "7ecb55773b",
+   "op": "LIT",
+   "line": 333,
+   "before": "region.run(task, \"ECS001\", this::runTask);",
+   "after": "region.run(task, \"XCS001\", this::runTask);",
+   "verdict": "equivalent",
+   "reason": "region name in the REST facade handleLink: the run name is read only by a LINK, XCTL, ASSIGN PROGRAM or ABEND naming the running program. ECS001 issues none (RECEIVE, WEB OPEN, WEB CONVERSE, INQUIRE URIMAP, WEB CLOSE, SEND, RETURN), and the harness enters runTask, never handleLink; a plain GET run on the renamed port gave the same events.",
+   "tried": [
+    "get-attack-region-name"
+   ]
+  },
+  {
+   "id": "d04effadb0",
+   "op": "CON",
+   "line": 338,
+   "before": "protected int paragraphCount() { return 17; }",
+   "after": "protected int paragraphCount() { return 18; }",
+   "verdict": "unreachable",
+   "reason": "Line 338 is paragraphCount(), read only by DetProgram.perform when a paragraph returns without GOTO (`if (next >= paragraphCount()) throw new Goback()`). ECS001's last paragraph, Z1000-EXIT, follows EXEC CICS RETURN in Z1000-EXIT-PROGRAM, which throws; every path ends in it (A1000 .. A6000 each PERFORM Z1000 on their error exits and the mainline's last PERFORM is Z1000), so control never leaves the last paragraph by falling off its end. Attacked with value-line PUTs and failed WEB OPENs: survived.",
+   "tried": [
+    "attack-web-open-notfnd-put-lines",
+    "no-entry-path"
+   ]
+  },
+  {
+   "id": "4ab22bee37",
+   "op": "LIT",
+   "line": 344,
+   "before": "f2_SESSION_TOKEN = \"        \";",
+   "after": "f2_SESSION_TOKEN = \"X       \";",
+   "verdict": "equivalent",
+   "reason": "A converse uses SESSION-TOKEN only after a WEB OPEN that returned NORMAL, which overwrites all 8 bytes; a failed open ends the task through Z1000.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "86ed62b554",
+   "op": "LIT",
+   "line": 347,
+   "before": "f6_BODY_DATA = \"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        \";",
+   "after": "f6_BODY_DATA = \"X                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       \";",
+   "verdict": "equivalent",
+   "reason": "The first STRING writes BODY-DATA from position 1, replacing the initial first character; with no line to STRING the length is 0 and the converse raises LENGERR without sending a body.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "7fc4851b61",
+   "op": "LIT",
+   "line": 362,
+   "before": "f14_HTTP_STATUS_TEXT = \"                                                                                                    \";",
+   "after": "f14_HTTP_STATUS_TEXT = \"X                                                                                                   \";",
+   "verdict": "equivalent",
+   "reason": "The initial value of HTTP-STATUS-TEXT is replaced by A4000's MOVE SPACES before the only statements that read it.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "e4c5151761",
+   "op": "CON",
+   "line": 428,
+   "before": "case 16: return p16();",
+   "after": "case 17: return p16();",
+   "verdict": "unreachable",
+   "reason": "Z1000-EXIT-PROGRAM throws Goback directly upon EXEC CICS RETURN, so next >= 17 is never reached."
+  },
+  {
+   "id": "cab87bfc74",
+   "op": "LIT",
+   "line": 429,
+   "before": "default: throw new IllegalStateException(\"paragraph \" + i);",
+   "after": "default: throw new IllegalStateException(\"Xaragraph \" + i);",
+   "verdict": "unreachable",
+   "reason": "Invalid paragraph dispatch is unreachable because all PERFORM calls in ECS001 use valid constant indices."
+  },
+  {
+   "id": "25f8ae2105",
+   "op": "CON",
+   "line": 436,
+   "before": "perform(1, 2);",
+   "after": "perform(1, 3);",
+   "verdict": "equivalent",
+   "reason": "In MAIN paragraph, each sequential perform targets an empty EXIT paragraph; extending performThru range executes identical logic."
+  },
+  {
+   "id": "8cd11ae9a8",
+   "op": "CON",
+   "line": 438,
+   "before": "perform(3, 4);",
+   "after": "perform(3, 5);",
+   "verdict": "equivalent",
+   "reason": "In MAIN paragraph, each sequential perform targets an empty EXIT paragraph; extending performThru range executes identical logic."
+  },
+  {
+   "id": "ce5eda48c1",
+   "op": "CON",
+   "line": 440,
+   "before": "perform(5, 6);",
+   "after": "perform(5, 7);",
+   "verdict": "equivalent",
+   "reason": "In MAIN paragraph, each sequential perform targets an empty EXIT paragraph; extending performThru range executes identical logic."
+  },
+  {
+   "id": "fc657460e0",
+   "op": "CON",
+   "line": 444,
+   "before": "perform(11, 12);",
+   "after": "perform(11, 13);",
+   "verdict": "equivalent",
+   "reason": "In MAIN paragraph, each sequential perform targets an empty EXIT paragraph; extending performThru range executes identical logic."
+  },
+  {
+   "id": "2dec01974f",
+   "op": "CON",
+   "line": 446,
+   "before": "perform(13, 14);",
+   "after": "perform(13, 15);",
+   "verdict": "equivalent",
+   "reason": "In MAIN paragraph, each sequential perform targets an empty EXIT paragraph; extending performThru range executes identical logic."
+  },
+  {
+   "id": "17e9951120",
+   "op": "CON",
+   "line": 448,
+   "before": "perform(15, 16);",
+   "after": "perform(15, 17);",
+   "verdict": "equivalent",
+   "reason": "In MAIN paragraph, each sequential perform targets an empty EXIT paragraph; extending performThru range executes identical logic."
+  },
+  {
+   "id": "34992efec2",
+   "op": "CON",
+   "line": 449,
+   "before": "return 1;",
+   "after": "return 2;",
+   "verdict": "equivalent",
+   "reason": "In MAIN paragraph, each sequential perform targets an empty EXIT paragraph; extending performThru range executes identical logic."
+  },
+  {
+   "id": "e89656c639",
+   "op": "DEL",
+   "line": 459,
+   "before": "Cobol.store(f5_TERM_DATA_LEN, BigDecimal.valueOf(received1.length()), false, CS);",
+   "after": "/* Cobol.store(f5_TERM_DATA_LEN, BigDecimal.valueOf(received1.length()), false, CS); */",
+   "verdict": "unreachable",
+   "reason": "store() is only invoked for CICS file control operations; ECS001 has no file operations."
+  },
+  {
+   "id": "234dc40099",
+   "op": "DEL",
+   "line": 461,
+   "before": "Cobol.store(f65_EIBRESP2, BigDecimal.valueOf(0), false, CS);",
+   "after": "/* Cobol.store(f65_EIBRESP2, BigDecimal.valueOf(0), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "Clearing EIBRESP2 after CICS RECEIVE; EIBRESP2 is only read in error reporting path skipped on NORMAL"
+  },
+  {
+   "id": "22c8600e1e",
+   "op": "DEL",
+   "line": 462,
+   "before": "f4_ECS_KEY_LEN = 0L;",
+   "after": "/* f4_ECS_KEY_LEN = 0L; */",
+   "verdict": "equivalent",
+   "reason": "MOVE ZEROS TO ECS-KEY-LEN removed: the cached value is still 0 there (initialState sets 0, the image is zero, nothing writes it before A2000), and the COUNT IN store overwrites it whenever ECS-KEY is reached; A2000 (PERFORMed once per task) runs MOVE ZEROS TO ECS-KEY-LEN then UNSTRING TERM-LINES(1) ... INTO INPUT-PARM1 INPUT-PARM2 ECS-KEY COUNT IN ECS-KEY-LEN; with fewer than three words the third receiver is not reached and ECS-KEY-LEN stays 0, so only ECS-KEY(1:ECS-KEY-LEN) of the path is ever sent",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "c74be19d90",
+   "op": "CON",
+   "line": 464,
+   "before": "Cobol.unstring(f22_TERM_LINES.at(1, 80), null, null, java.util.List.of(Cobol.Delim.of(\" \", true, CS)), CS, Cobol.Into.of(f19_INPUT_PARM1), Cobol.Into.of(f20_INPUT_PARM2), Cobol.Into.of(pack_f3_ECS_KEY()).countIn(pack_f4_ECS_KEY_LEN()));",
+   "after": "Cobol.unstring(f22_TERM_LINES.at(1, 81), null, null, java.util.List.of(Cobol.Delim.of(\" \", true, CS)), CS, Cobol.Into.of(f19_INPUT_PARM1), Cobol.Into.of(f20_INPUT_PARM2), Cobol.Into.of(pack_f3_ECS_KEY()).countIn(pack_f4_ECS_KEY_LEN()));",
+   "verdict": "equivalent",
+   "reason": "TERM-LINES.at(1, 80) to at(1, 81): Field.at(index, stride) puts element 1 at offset 0 whatever the stride, so UNSTRING reads the same 80 bytes (attacked with a PUT whose line 2 starts in column 1: survived)",
+   "tried": [
+    "get-again",
+    "put-no-key-body-in-column-one"
+   ]
+  },
+  {
+   "id": "714215e78c",
+   "op": "CON",
+   "line": 465,
+   "before": "if (true) return GOTO | 2;",
+   "after": "if (true) return GOTO | 3;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit contains only an EXIT statement; jumping directly to the next paragraph executes identical statements."
+  },
+  {
+   "id": "da476437ee",
+   "op": "DEL",
+   "line": 472,
+   "before": "Cobol.move(f65_EIBRESP2, f28_CICS_MSG_RESP2, CS);",
+   "after": "/* Cobol.move(f65_EIBRESP2, f28_CICS_MSG_RESP2, CS); */",
+   "verdict": "unreachable",
+   "reason": "A0000 RECEIVE error path is unreachable because CICS RECEIVE succeeds normally in test scenarios."
+  },
+  {
+   "id": "be81a16294",
+   "op": "CON",
+   "line": 476,
+   "before": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "unreachable",
+   "reason": "A0000 RECEIVE error path is unreachable because CICS RECEIVE succeeds normally in test scenarios."
+  },
+  {
+   "id": "48b580917e",
+   "op": "CON",
+   "line": 478,
+   "before": "perform(15, 16);",
+   "after": "perform(15, 17);",
+   "verdict": "unreachable",
+   "reason": "A0000 RECEIVE error path is unreachable because CICS RECEIVE succeeds normally in test scenarios."
+  },
+  {
+   "id": "8d06831f2b",
+   "op": "CON",
+   "line": 479,
+   "before": "return 2;",
+   "after": "return 3;",
+   "verdict": "unreachable",
+   "reason": "A0000 RECEIVE error path is unreachable because CICS RECEIVE succeeds normally in test scenarios."
+  },
+  {
+   "id": "808c936000",
+   "op": "CON",
+   "line": 485,
+   "before": "return 3;",
+   "after": "return 4;",
+   "verdict": "equivalent",
+   "reason": "Paragraph 2 (A0000-EXIT) is the thru paragraph for perform(1, 2); perform returns immediately when i == thru."
+  },
+  {
+   "id": "421b17bf07",
+   "op": "DEL",
+   "line": 491,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, f18_INPUT_PARMS, CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, f18_INPUT_PARMS, CS); */",
+   "verdict": "equivalent",
+   "reason": "f18_INPUT_PARMS is immediately overwritten by UNSTRING."
+  },
+  {
+   "id": "0eb96ae5dc",
+   "op": "CON",
+   "line": 507,
+   "before": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "equivalent",
+   "reason": "Line 507 moves CICS-MSG (80 bytes) to TERM-LINES(1) with an 81-byte element: the 81st byte is a space, written over TERM-LINES(2)'s first byte. A3000 has just blanked TERM-DATA with SPACES (line 499, killed by the PUT-with-lines fault scenario), so that byte is already a space and nothing changes. Attacked with a PUT with value lines and a failed WEB OPEN (IOERR and NOTFND): survived.",
+   "tried": [
+    "attack-web-open-notfnd-put-lines",
+    "fault-web-open-ioerr-put-lines"
+   ]
+  },
+  {
+   "id": "8050cc3ffa",
+   "op": "CON",
+   "line": 507,
+   "before": "f7_BODY_DATA_LEN = Cobol.binaryNative(BigDecimal.valueOf(f7_BODY_DATA_LEN).subtract(t2), 9, false, false, CS);",
+   "after": "f7_BODY_DATA_LEN = Cobol.binaryNative(BigDecimal.valueOf(f7_BODY_DATA_LEN).subtract(t2), 10, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "SUBTRACT 1 FROM BODY-DATA-LEN truncated to 10 digits instead of 9: BODY-DATA-LEN is a STRING pointer into the 3000-byte BODY-DATA, at most 3001, far below either limit",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "e55627831c",
+   "op": "CON",
+   "line": 509,
+   "before": "perform(15, 16);",
+   "after": "perform(15, 17);",
+   "verdict": "unreachable",
+   "reason": "Line 509 is A3000's `perform(15, 16)` (PERFORM Z1000-EXIT-PROGRAM THRU Z1000-EXIT) widened to 17. Z1000-EXIT-PROGRAM ends in EXEC CICS RETURN, which throws and never comes back, so the range's end is never reached and paragraph 17 never starts. Attacked with a PUT with value lines and a planned WEB OPEN NOTFND (survived) after the IOERR scenarios in the case, which reach this PERFORM and leave through the RETURN.",
+   "tried": [
+    "attack-web-open-notfnd-put-lines",
+    "fault-web-open-ioerr-put-lines"
+   ]
+  },
+  {
+   "id": "2101b3884b",
+   "op": "DEL",
+   "line": 510,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, f21_TERM_DATA, CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, f21_TERM_DATA, CS); */",
+   "verdict": "unreachable",
+   "reason": "A2000 invalid command error path is unreachable because scenarios provide valid command GET."
+  },
+  {
+   "id": "dac944afdc",
+   "op": "CON",
+   "line": 510,
+   "before": "return 6;",
+   "after": "return 7;",
+   "verdict": "unreachable",
+   "reason": "Line 510 is the `return 6` after A3000's error PERFORM of Z1000-EXIT-PROGRAM; Z1000 ends in EXEC CICS RETURN, which throws, so the return after the PERFORM is never reached (the planned WEB OPEN IOERR / NOTFND scenarios reach the PERFORM and leave through the RETURN; the attack with value lines survived).",
+   "tried": [
+    "attack-web-open-notfnd-put-lines",
+    "fault-web-open-ioerr-put-lines"
+   ]
+  },
+  {
+   "id": "06fce5de3a",
+   "op": "CON",
+   "line": 512,
+   "before": "Cobol.move(\"Invalid command option, expecting GET,PUT or DEL\", f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(\"Invalid command option, expecting GET,PUT or DEL\", f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "unreachable",
+   "reason": "A2000 invalid command error path is unreachable because scenarios provide valid command GET."
+  },
+  {
+   "id": "4f7002ee4b",
+   "op": "CON",
+   "line": 514,
+   "before": "perform(15, 16);",
+   "after": "perform(15, 17);",
+   "verdict": "unreachable",
+   "reason": "A2000 invalid command error path is unreachable because scenarios provide valid command GET."
+  },
+  {
+   "id": "36ae36e5f7",
+   "op": "ROR",
+   "line": 520,
+   "before": "while (!(Cobol.num(f68_TERM_IDX, CS).compareTo(D24) > 0)) {",
+   "after": "while (!(Cobol.num(f68_TERM_IDX, CS).compareTo(D24) >= 0)) {",
+   "verdict": "equivalent",
+   "reason": "In GET scenario, terminal lines 2..24 contain spaces, so the inner loop body condition is false for all lines."
+  },
+  {
+   "id": "4659e1921b",
+   "op": "CON",
+   "line": 524,
+   "before": "Cobol.move(BigDecimal.valueOf(80), f16_I, CS);",
+   "after": "Cobol.move(BigDecimal.valueOf(81), f16_I, CS);",
+   "verdict": "unreachable",
+   "reason": "Lines 2..24 contain spaces in GET scenario, so trailing space search within body lines is unreachable."
+  },
+  {
+   "id": "5bd51f84ed",
+   "op": "ROR",
+   "line": 525,
+   "before": "while (!((Cobol.num(f16_I, CS).compareTo(D1) < 0 || Cobol.compareFigurative(f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80).ref(Cobol.num(f16_I, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "after": "while (!((Cobol.num(f16_I, CS).compareTo(D1) <= 0 || Cobol.compareFigurative(f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80).ref(Cobol.num(f16_I, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "verdict": "equivalent",
+   "reason": "Loop condition I <= 0 in trailing whitespace scan; guard TERM-LINES > SPACES guarantees non-space character exists at I >= 1"
+  },
+  {
+   "id": "b938930147",
+   "op": "CON",
+   "line": 525,
+   "before": "while (!((Cobol.num(f16_I, CS).compareTo(D1) < 0 || Cobol.compareFigurative(f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80).ref(Cobol.num(f16_I, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "after": "while (!((Cobol.num(f16_I, CS).compareTo(D1) < 1 || Cobol.compareFigurative(f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80).ref(Cobol.num(f16_I, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "verdict": "unreachable",
+   "reason": "Lines 2..24 contain spaces in GET scenario, so trailing space search within body lines is unreachable."
+  },
+  {
+   "id": "f73a9f2be1",
+   "op": "CON",
+   "line": 525,
+   "before": "while (!((Cobol.num(f16_I, CS).compareTo(D1) < 0 || Cobol.compareFigurative(f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80).ref(Cobol.num(f16_I, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "after": "while (!((Cobol.num(f16_I, CS).compareTo(D1) < 0 || Cobol.compareFigurative(f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80).ref(Cobol.num(f16_I, CS).intValue(), Integer.valueOf(2)), Figurative.SPACES, CS) > 0))) {",
+   "verdict": "unreachable",
+   "reason": "Lines 2..24 contain spaces in GET scenario, so trailing space search within body lines is unreachable."
+  },
+  {
+   "id": "785cb93119",
+   "op": "CON",
+   "line": 536,
+   "before": "return 4;",
+   "after": "return 5;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit return value mutation: thru condition terminates perform loop or control transfers to next sequential paragraph identically."
+  },
+  {
+   "id": "1b44e8d7bf",
+   "op": "CON",
+   "line": 542,
+   "before": "return 5;",
+   "after": "return 6;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit return value mutation: thru condition terminates perform loop or control transfers to next sequential paragraph identically."
+  },
+  {
+   "id": "be6370d010",
+   "op": "CON",
+   "line": 555,
+   "before": "if (true) return GOTO | 6;",
+   "after": "if (true) return GOTO | 7;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit contains only an EXIT statement; jumping directly to the next paragraph executes identical statements."
+  },
+  {
+   "id": "271d7e19ad",
+   "op": "CON",
+   "line": 575,
+   "before": "return 7;",
+   "after": "return 8;",
+   "verdict": "equivalent",
+   "reason": "Paragraph 6 (A3000-EXIT) is the thru paragraph for perform(5, 6); perform returns immediately when i == thru."
+  },
+  {
+   "id": "15e29c28c4",
+   "op": "DEL",
+   "line": 576,
+   "before": "pack_f2_SESSION_TOKEN();",
+   "after": "/* pack_f2_SESSION_TOKEN(); */",
+   "verdict": "equivalent",
+   "reason": "SESSION-TOKEN storage and its field hold the same bytes (the image equals the initial value, and the field is re-read from storage after every write to it), so dropping pack_'s copy changes nothing.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "be93c983dd",
+   "op": "CON",
+   "line": 581,
+   "before": "Cobol.move(BigDecimal.valueOf(100), f13_HTTP_STATUS_LEN, CS);",
+   "after": "Cobol.move(BigDecimal.valueOf(101), f13_HTTP_STATUS_LEN, CS);",
+   "verdict": "equivalent",
+   "reason": "Moving 101 vs 100 to HTTP_STATUS_LEN; status text buffer is 100 bytes and HTTP status text (OK) fits well within bounds"
+  },
+  {
+   "id": "5f1e9323f5",
+   "op": "CON",
+   "line": 583,
+   "before": "Cobol.move(BigDecimal.valueOf(3000), f9_ECS_DATA_LEN, CS);",
+   "after": "Cobol.move(BigDecimal.valueOf(3001), f9_ECS_DATA_LEN, CS);",
+   "verdict": "equivalent",
+   "reason": "f9_ECS_DATA_LEN is overwritten by WEB CONVERSE toLength before any read."
+  },
+  {
+   "id": "df3573a1bd",
+   "op": "DEL",
+   "line": 583,
+   "before": "Cobol.move(BigDecimal.valueOf(3000), f9_ECS_DATA_LEN, CS);",
+   "after": "/* Cobol.move(BigDecimal.valueOf(3000), f9_ECS_DATA_LEN, CS); */",
+   "verdict": "equivalent",
+   "reason": "f9_ECS_DATA_LEN is overwritten by WEB CONVERSE toLength before any read."
+  },
+  {
+   "id": "010fb806fb",
+   "op": "CON",
+   "line": 585,
+   "before": "Cobol.move(BigDecimal.valueOf(400), f11_PATH_NAME_LEN, CS);",
+   "after": "Cobol.move(BigDecimal.valueOf(401), f11_PATH_NAME_LEN, CS);",
+   "verdict": "equivalent",
+   "reason": "f11_PATH_NAME_LEN is recalculated by trailing whitespace loop in A4100 before WEB CONVERSE."
+  },
+  {
+   "id": "f97829b867",
+   "op": "DEL",
+   "line": 585,
+   "before": "Cobol.move(BigDecimal.valueOf(400), f11_PATH_NAME_LEN, CS);",
+   "after": "/* Cobol.move(BigDecimal.valueOf(400), f11_PATH_NAME_LEN, CS); */",
+   "verdict": "equivalent",
+   "reason": "f11_PATH_NAME_LEN is recalculated by trailing whitespace loop in A4100 before WEB CONVERSE."
+  },
+  {
+   "id": "37f6804fc2",
+   "op": "DEL",
+   "line": 589,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, f10_PATH_NAME, CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, f10_PATH_NAME, CS); */",
+   "verdict": "equivalent",
+   "reason": "Fields are overwritten by INQUIRE URIMAP (PATH_NAME) and WEB CONVERSE (ECS_DATA, HTTP_STATUS_TEXT) before being read."
+  },
+  {
+   "id": "69c5d1047d",
+   "op": "DEL",
+   "line": 598,
+   "before": "Cobol.store(f9_ECS_DATA_LEN, BigDecimal.valueOf(web5.toLength()), false, CS);",
+   "after": "/* Cobol.store(f9_ECS_DATA_LEN, BigDecimal.valueOf(web5.toLength()), false, CS); */",
+   "verdict": "unreachable",
+   "reason": "store() is only invoked for CICS file control operations; ECS001 has no file operations."
+  },
+  {
+   "id": "39f8bb4032",
+   "op": "CON",
+   "line": 599,
+   "before": "f12_HTTP_STATUS_CODE = Cobol.binary(BigDecimal.valueOf(web5.status()), 4, false, false, CS);",
+   "after": "f12_HTTP_STATUS_CODE = Cobol.binary(BigDecimal.valueOf(web5.status()), 5, false, false, CS);",
+   "verdict": "unreachable",
+   "reason": "HTTP status code field conversion in PUT branch of A4000; scenario uses GET method"
+  },
+  {
+   "id": "5baba05ece",
+   "op": "LIT",
+   "line": 599,
+   "before": "if (web5.body().length > held6.length()) throw new DetCics.PastFrom(\"WEB CONVERSE INTO beyond its area: not modelled\"); DetCics.put(held6, web5.body());",
+   "after": "if (web5.body().length > held6.length()) throw new DetCics.PastFrom(\"XEB CONVERSE INTO beyond its area: not modelled\"); DetCics.put(held6, web5.body());",
+   "verdict": "unreachable",
+   "reason": "PUT's WEB CONVERSE truncates the body to MAXLENGTH 3000, the size of the INTO area, so the past-the-area guard's message is never built.",
+   "tried": [
+    "atk-a",
+    "atk-b"
+   ]
+  },
+  {
+   "id": "c7bb6d2256",
+   "op": "CON",
+   "line": 620,
+   "before": "if (true) return GOTO | 8;",
+   "after": "if (true) return GOTO | 9;",
+   "verdict": "equivalent",
+   "reason": "Paragraph 8 is A4000-EXIT (empty EXIT); jumping to 9 executes identical statements."
+  },
+  {
+   "id": "618890f0ab",
+   "op": "CON",
+   "line": 631,
+   "before": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "unreachable",
+   "reason": "A4000 WEB CONVERSE error path is unreachable because WEB CONVERSE succeeds normally in test scenarios."
+  },
+  {
+   "id": "28e2f1b242",
+   "op": "CON",
+   "line": 641,
+   "before": "Cobol.move(f29_CICS_MSG2, f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(f29_CICS_MSG2, f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "unreachable",
+   "reason": "A4000 WEB CONVERSE error path is unreachable because WEB CONVERSE succeeds normally in test scenarios."
+  },
+  {
+   "id": "009c658c3e",
+   "op": "CON",
+   "line": 644,
+   "before": "perform(15, 16);",
+   "after": "perform(15, 17);",
+   "verdict": "unreachable",
+   "reason": "Error exit perform in A4000-EXECUTE-SERVICE; WEB CONVERSE succeeds with HTTP 200 NORMAL in test scenario"
+  },
+  {
+   "id": "81fbb77233",
+   "op": "CON",
+   "line": 645,
+   "before": "return 8;",
+   "after": "return 9;",
+   "verdict": "unreachable",
+   "reason": "A4000 WEB CONVERSE error path is unreachable because WEB CONVERSE succeeds normally in test scenarios."
+  },
+  {
+   "id": "2a413bc55a",
+   "op": "DEL",
+   "line": 646,
+   "before": "unpack_f17_MEDIA_TYPE();",
+   "after": "/* unpack_f17_MEDIA_TYPE(); */",
+   "verdict": "equivalent",
+   "reason": "MEDIA-TYPE is read only by the pack before the one WEB CONVERSE with FROM; what that converse returns into it is never read again in the task.",
+   "tried": [
+    "probe-0",
+    "probe-1"
+   ]
+  },
+  {
+   "id": "5b86020c2f",
+   "op": "CON",
+   "line": 650,
+   "before": "CicsTask.WebResponse web5 = task.webConverse(Cobol.text(pack_f2_SESSION_TOKEN(), CS), null, BigDecimal.valueOf(f15_METHOD_CDVA).intValue(), Cobol.text(f10_PATH_NAME, CS), Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), null, 0, Cobol.text(pack_f6_BODY_DATA(), CS), BigDecimal.valueOf(f7_BODY_DATA_LEN).intValue(), Cobol.text(held8, CS), 3000, Cobol.num(f13_HTTP_STATUS_LEN, CS).intValue(), CS);",
+   "after": "CicsTask.WebResponse web5 = task.webConverse(Cobol.text(pack_f2_SESSION_TOKEN(), CS), null, BigDecimal.valueOf(f15_METHOD_CDVA).intValue(), Cobol.text(f10_PATH_NAME, CS), Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), null, 1, Cobol.text(pack_f6_BODY_DATA(), CS), BigDecimal.valueOf(f7_BODY_DATA_LEN).intValue(), Cobol.text(held8, CS), 3000, Cobol.num(f13_HTTP_STATUS_LEN, CS).intValue(), CS);",
+   "verdict": "equivalent",
+   "reason": "PUT converse, the query length beside a null QUERYSTRING: both the length guard and the substring in webConverse are behind `query != null`.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "7020ce325a",
+   "op": "CON",
+   "line": 651,
+   "before": "return 9;",
+   "after": "return 10;",
+   "verdict": "equivalent",
+   "reason": "Paragraph 8 (A4000-EXIT) is the thru paragraph for perform(7, 8); perform returns immediately when i == thru."
+  },
+  {
+   "id": "b44de64650",
+   "op": "LIT",
+   "line": 655,
+   "before": "if (web5.statusText().getBytes(CS).length > held7.length()) throw new DetCics.PastFrom(\"WEB CONVERSE STATUSTEXT beyond its area: not modelled\"); DetCics.put(held7, web5.statusText().getBytes(CS));",
+   "after": "if (web5.statusText().getBytes(CS).length > held7.length()) throw new DetCics.PastFrom(\"XEB CONVERSE STATUSTEXT beyond its area: not modelled\"); DetCics.put(held7, web5.statusText().getBytes(CS));",
+   "verdict": "unreachable",
+   "reason": "The text of the PUT status-text refusal: webConverse rejects a status text over STATUSLEN 100, the size of the area, so the guard after it cannot fire.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "bf974094a0",
+   "op": "DEL",
+   "line": 656,
+   "before": "DetCics.putText(held8, web5.mediaType(), CS);",
+   "after": "/* DetCics.putText(held8, web5.mediaType(), CS); */",
+   "verdict": "equivalent",
+   "reason": "MEDIA-TYPE is packed for the single PUT converse before the call; without the write-back of the response's type the item keeps the request's, and nothing reads it afterwards.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "0e06b1861a",
+   "op": "CON",
+   "line": 667,
+   "before": "CicsTask.WebResponse web9 = task.webConverse(Cobol.text(pack_f2_SESSION_TOKEN(), CS), null, BigDecimal.valueOf(f15_METHOD_CDVA).intValue(), Cobol.text(f10_PATH_NAME, CS), Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), null, 0, null, 0, null, 3000, Cobol.num(f13_HTTP_STATUS_LEN, CS).intValue(), CS);",
+   "after": "CicsTask.WebResponse web9 = task.webConverse(Cobol.text(pack_f2_SESSION_TOKEN(), CS), null, BigDecimal.valueOf(f15_METHOD_CDVA).intValue(), Cobol.text(f10_PATH_NAME, CS), Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), null, 1, null, 0, null, 3000, Cobol.num(f13_HTTP_STATUS_LEN, CS).intValue(), CS);",
+   "verdict": "equivalent",
+   "reason": "GET/DELETE converse, QUERYSTRINGLENGTH 0 becomes 1 while the query string is null: webConverse compares the query length with the query only when a query is given, and uses an empty query otherwise.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "89f0e6f401",
+   "op": "CON",
+   "line": 667,
+   "before": "CicsTask.WebResponse web9 = task.webConverse(Cobol.text(pack_f2_SESSION_TOKEN(), CS), null, BigDecimal.valueOf(f15_METHOD_CDVA).intValue(), Cobol.text(f10_PATH_NAME, CS), Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), null, 0, null, 0, null, 3000, Cobol.num(f13_HTTP_STATUS_LEN, CS).intValue(), CS);",
+   "after": "CicsTask.WebResponse web9 = task.webConverse(Cobol.text(pack_f2_SESSION_TOKEN(), CS), null, BigDecimal.valueOf(f15_METHOD_CDVA).intValue(), Cobol.text(f10_PATH_NAME, CS), Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), null, 0, null, 1, null, 3000, Cobol.num(f13_HTTP_STATUS_LEN, CS).intValue(), CS);",
+   "verdict": "equivalent",
+   "reason": "GET/DELETE converse has no FROM: its FROMLENGTH 0 becomes 1, and webConverse tests fromLength and takes the body only when `from` is not null.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "8f93a721c6",
+   "op": "LIT",
+   "line": 669,
+   "before": "if (web9.body().length > held10.length()) throw new DetCics.PastFrom(\"WEB CONVERSE INTO beyond its area: not modelled\"); DetCics.put(held10, web9.body());",
+   "after": "if (web9.body().length > held10.length()) throw new DetCics.PastFrom(\"XEB CONVERSE INTO beyond its area: not modelled\"); DetCics.put(held10, web9.body());",
+   "verdict": "unreachable",
+   "reason": "The text of the GET/DELETE body-overflow refusal: webConverse truncates the body to MAXLENGTH 3000, the size of ECS-DATA, so the guard never fires.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "c14e20ada1",
+   "op": "NEG",
+   "line": 669,
+   "before": "if (true) break sentence1;",
+   "after": "if (!(true)) break sentence1;",
+   "verdict": "unreachable",
+   "reason": "Sentence1 break skips the else block which is the unreachable INQUIRE URIMAP error handler."
+  },
+  {
+   "id": "1deda15201",
+   "op": "DEL",
+   "line": 670,
+   "before": "Cobol.store(f9_ECS_DATA_LEN, BigDecimal.valueOf(web9.toLength()), false, CS);",
+   "after": "/* Cobol.store(f9_ECS_DATA_LEN, BigDecimal.valueOf(web9.toLength()), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "ECS-DATA-LEN receives TOLENGTH after the GET/DELETE converse and no later statement of ECS001 reads that item; the reply is scanned from ECS-DATA itself.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "72faf354d1",
+   "op": "CON",
+   "line": 671,
+   "before": "f12_HTTP_STATUS_CODE = Cobol.binary(BigDecimal.valueOf(web9.status()), 4, false, false, CS);",
+   "after": "f12_HTTP_STATUS_CODE = Cobol.binary(BigDecimal.valueOf(web9.status()), 5, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "Five digits instead of four for HTTP-STATUS-CODE truncate differently only from 10000 up; an HTTP status code has three digits.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "413b2dbed1",
+   "op": "DEL",
+   "line": 672,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, f21_TERM_DATA, CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, f21_TERM_DATA, CS); */",
+   "verdict": "unreachable",
+   "reason": "Screen buffer clearing in INQUIRE URIMAP error path; INQUIRE URIMAP succeeds normally in test scenario"
+  },
+  {
+   "id": "d04f881ed0",
+   "op": "LIT",
+   "line": 672,
+   "before": "if (web9.statusText().getBytes(CS).length > held11.length()) throw new DetCics.PastFrom(\"WEB CONVERSE STATUSTEXT beyond its area: not modelled\"); DetCics.put(held11, web9.statusText().getBytes(CS));",
+   "after": "if (web9.statusText().getBytes(CS).length > held11.length()) throw new DetCics.PastFrom(\"XEB CONVERSE STATUSTEXT beyond its area: not modelled\"); DetCics.put(held11, web9.statusText().getBytes(CS));",
+   "verdict": "unreachable",
+   "reason": "Message of the GET/DELETE STATUSTEXT guard, which needs more than 100 bytes; the converse itself refuses such a response before returning.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "e4896a54e3",
+   "op": "CON",
+   "line": 680,
+   "before": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "unreachable",
+   "reason": "A4100 INQUIRE URIMAP error path is unreachable because INQUIRE URIMAP succeeds normally in test scenarios."
+  },
+  {
+   "id": "b334e9625b",
+   "op": "CON",
+   "line": 682,
+   "before": "perform(15, 16);",
+   "after": "perform(15, 17);",
+   "verdict": "unreachable",
+   "reason": "Error exit perform in INQUIRE URIMAP error path; INQUIRE URIMAP succeeds normally in test scenario"
+  },
+  {
+   "id": "2ada1794c4",
+   "op": "CON",
+   "line": 686,
+   "before": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(f23_CICS_MSG, f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "equivalent",
+   "reason": "A5000's `MOVE CICS-MSG TO TERM-LINES(1)` with a TERM-LINES element size of 81 instead of 80: subscript 1 is offset 0 either way, CICS-MSG (34+4+4 bytes plus fillers) is far shorter than 80, so the 81st byte is a space pad over line 2's first byte, which A5000's `MOVE SPACES TO TERM-DATA` just blanked. The SEND carries the same 1920 bytes; the planned WEB CLOSE NOTOPEN scenarios reach it and gave the same screen.",
+   "tried": [
+    "attack-close-notopen-get",
+    "attack-close-notopen-put"
+   ]
+  },
+  {
+   "id": "d99a24c8f2",
+   "op": "DEL",
+   "line": 687,
+   "before": "Cobol.move(BigDecimal.valueOf(400), f11_PATH_NAME_LEN, CS);",
+   "after": "/* Cobol.move(BigDecimal.valueOf(400), f11_PATH_NAME_LEN, CS); */",
+   "verdict": "equivalent",
+   "reason": "PATH_NAME_LEN is already set to 400 at line 585; redundant assignment in A4100."
+  },
+  {
+   "id": "bacf7b905a",
+   "op": "ROR",
+   "line": 688,
+   "before": "while (!((Cobol.num(f11_PATH_NAME_LEN, CS).compareTo(D1) < 0 || Cobol.compareFigurative(f10_PATH_NAME.ref(Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "after": "while (!((Cobol.num(f11_PATH_NAME_LEN, CS).compareTo(D1) <= 0 || Cobol.compareFigurative(f10_PATH_NAME.ref(Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "verdict": "equivalent",
+   "reason": "Trailing whitespace scan in PATH-NAME terminates at index >= 1 because URIMAP path is non-empty."
+  },
+  {
+   "id": "e500ee3b97",
+   "op": "CON",
+   "line": 688,
+   "before": "perform(15, 16);",
+   "after": "perform(15, 17);",
+   "verdict": "unreachable",
+   "reason": "`perform(15, 17)` instead of `perform(15, 16)` runs Z1000-EXIT-PROGRAM THRU past Z1000-EXIT, but Z1000 ends in EXEC CICS RETURN, which throws: control never reaches the paragraph after Z1000-EXIT. The planned WEB CLOSE NOTOPEN scenarios reach the PERFORM and leave through the RETURN (attack: both survived).",
+   "tried": [
+    "attack-close-notopen-get",
+    "attack-close-notopen-put"
+   ]
+  },
+  {
+   "id": "f045f963db",
+   "op": "CON",
+   "line": 688,
+   "before": "while (!((Cobol.num(f11_PATH_NAME_LEN, CS).compareTo(D1) < 0 || Cobol.compareFigurative(f10_PATH_NAME.ref(Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "after": "while (!((Cobol.num(f11_PATH_NAME_LEN, CS).compareTo(D1) < 1 || Cobol.compareFigurative(f10_PATH_NAME.ref(Cobol.num(f11_PATH_NAME_LEN, CS).intValue(), Integer.valueOf(1)), Figurative.SPACES, CS) > 0))) {",
+   "verdict": "equivalent",
+   "reason": "Trailing whitespace scan in PATH-NAME terminates at index >= 1 because URIMAP path is non-empty."
+  },
+  {
+   "id": "f1ed92c020",
+   "op": "CON",
+   "line": 689,
+   "before": "return 12;",
+   "after": "return 13;",
+   "verdict": "unreachable",
+   "reason": "`return 12` vs `return 13` is the fall-through after A5000's PERFORM of Z1000-EXIT-PROGRAM; Z1000 ends in EXEC CICS RETURN, which throws, so the statement after the PERFORM is never reached. The planned WEB CLOSE NOTOPEN scenarios reach the PERFORM and leave through the RETURN (attack: both survived).",
+   "tried": [
+    "attack-close-notopen-get",
+    "attack-close-notopen-put"
+   ]
+  },
+  {
+   "id": "870f9a549e",
+   "op": "CON",
+   "line": 707,
+   "before": "return 11;",
+   "after": "return 12;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit return value mutation: thru condition terminates perform loop or control transfers to next sequential paragraph identically."
+  },
+  {
+   "id": "a6fdadf783",
+   "op": "CON",
+   "line": 719,
+   "before": "if (true) return GOTO | 12;",
+   "after": "if (true) return GOTO | 13;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit contains only an EXIT statement; jumping directly to the next paragraph executes identical statements."
+  },
+  {
+   "id": "73fac38956",
+   "op": "CON",
+   "line": 723,
+   "before": "if (urimap12[0] == 0) {",
+   "after": "if (urimap12[1] == 0) {",
+   "verdict": "equivalent",
+   "reason": "inquireUrimap returns {0, 0} or {13, 3}: its two elements are zero together and non-zero together, so testing RESP2 in place of RESP copies the path in the same runs.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "546c85f338",
+   "op": "CON",
+   "line": 739,
+   "before": "return 13;",
+   "after": "return 14;",
+   "verdict": "equivalent",
+   "reason": "Paragraph 12 (A5000-EXIT) is the thru paragraph for perform(11, 12); perform returns immediately when i == thru."
+  },
+  {
+   "id": "3c126aaa5c",
+   "op": "CON",
+   "line": 747,
+   "before": "Cobol.move(\"Command successfully processed.\", f22_TERM_LINES.at(1, 80), CS);",
+   "after": "Cobol.move(\"Command successfully processed.\", f22_TERM_LINES.at(1, 81), CS);",
+   "verdict": "equivalent",
+   "reason": "Moving into 80-byte vs 81-byte field: text is 31 bytes, so both pad to the field width identically."
+  },
+  {
+   "id": "e35726b143",
+   "op": "DEL",
+   "line": 751,
+   "before": "f7_BODY_DATA_LEN = 0L;",
+   "after": "/* f7_BODY_DATA_LEN = 0L; */",
+   "verdict": "equivalent",
+   "reason": "MOVE ZEROS TO BODY-DATA-LEN in the GET response loop removed: the UNSTRING ECS-DATA(I:) ... COUNT IN BODY-DATA-LEN that follows always reaches its one receiver (I < 3000, so the source is never empty) and stores the count over it",
+   "tried": [
+    "get-again"
+   ]
+  },
+  {
+   "id": "f6dd3551f7",
+   "op": "DEL",
+   "line": 752,
+   "before": "caBack.run();",
+   "after": "/* caBack.run(); */",
+   "verdict": "equivalent",
+   "reason": "Commenting out caBack.run() before EXEC CICS RETURN: caBack is only ever the empty lambda (declaration and line 269), so the call has no effect. put-body-3001 / put-body-3000 survived.",
+   "tried": [
+    "put-body-3000",
+    "put-body-3001"
+   ]
+  },
+  {
+   "id": "149cd0a0bc",
+   "op": "ROR",
+   "line": 753,
+   "before": "while (!((Cobol.num(f68_TERM_IDX, CS).compareTo(D24) > 0 || Cobol.num(f16_I, CS).compareTo(BigDecimal.valueOf(3000)) >= 0))) {",
+   "after": "while (!((Cobol.num(f68_TERM_IDX, CS).compareTo(D24) > 0 || Cobol.num(f16_I, CS).compareTo(BigDecimal.valueOf(3000)) > 0))) {",
+   "verdict": "equivalent",
+   "reason": "Loop boundary condition mutation in A6000 UNSTRING loop; response text length is far less than 3000 bytes so boundary is not reached."
+  },
+  {
+   "id": "192c048e34",
+   "op": "CON",
+   "line": 753,
+   "before": "while (!((Cobol.num(f68_TERM_IDX, CS).compareTo(D24) > 0 || Cobol.num(f16_I, CS).compareTo(BigDecimal.valueOf(3000)) >= 0))) {",
+   "after": "while (!((Cobol.num(f68_TERM_IDX, CS).compareTo(D24) > 0 || Cobol.num(f16_I, CS).compareTo(BigDecimal.valueOf(3000)) >= 1))) {",
+   "verdict": "equivalent",
+   "reason": "Loop boundary condition mutation in A6000 UNSTRING loop; response text length is far less than 3000 bytes so boundary is not reached."
+  },
+  {
+   "id": "8d03d9143d",
+   "op": "CON",
+   "line": 753,
+   "before": "while (!((Cobol.num(f68_TERM_IDX, CS).compareTo(D24) > 0 || Cobol.num(f16_I, CS).compareTo(BigDecimal.valueOf(3000)) >= 0))) {",
+   "after": "while (!((Cobol.num(f68_TERM_IDX, CS).compareTo(D24) > 0 || Cobol.num(f16_I, CS).compareTo(BigDecimal.valueOf(3001)) >= 0))) {",
+   "verdict": "equivalent",
+   "reason": "Loop boundary condition mutation in A6000 UNSTRING loop; response text length is far less than 3000 bytes so boundary is not reached."
+  },
+  {
+   "id": "9605a4d6ec",
+   "op": "DEL",
+   "line": 757,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80), CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, f22_TERM_LINES.at(Cobol.num(f68_TERM_IDX, CS).intValue(), 80), CS); */",
+   "verdict": "equivalent",
+   "reason": "Clearing line before UNSTRING is redundant because UNSTRING pads the entire 80-byte line."
+  },
+  {
+   "id": "eb1edf4f0b",
+   "op": "CON",
+   "line": 766,
+   "before": "return 14;",
+   "after": "return 15;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit return value mutation: thru condition terminates perform loop or control transfers to next sequential paragraph identically."
+  },
+  {
+   "id": "1cececb0f0",
+   "op": "CON",
+   "line": 772,
+   "before": "return 15;",
+   "after": "return 16;",
+   "verdict": "equivalent",
+   "reason": "Paragraph exit return value mutation: thru condition terminates perform loop or control transfers to next sequential paragraph identically."
+  },
+  {
+   "id": "47cae7dde3",
+   "op": "DEL",
+   "line": 785,
+   "before": "task.returnTransid(null, null);",
+   "after": "/* task.returnTransid(null, null); */",
+   "verdict": "equivalent",
+   "reason": "If Z1000-EXIT-PROGRAM omits returnTransid, runTask checks if (!task.ended()) and issues returnTransid(null, null), producing an identical return."
+  },
+  {
+   "id": "8e1dd503fd",
+   "op": "CON",
+   "line": 787,
+   "before": "return 16;",
+   "after": "return 17;",
+   "verdict": "unreachable",
+   "reason": "Line 786 throws Goback unconditionally upon EXEC CICS RETURN, so return 16 is unreachable."
+  },
+  {
+   "id": "3479cbe792",
+   "op": "CON",
+   "line": 793,
+   "before": "return 17;",
+   "after": "return 18;",
+   "verdict": "unreachable",
+   "reason": "Z1000-EXIT-PROGRAM terminates via Goback, so paragraph 16 (Z1000-EXIT) is never reached."
+  },
+  {
+   "id": "7153101cfa",
+   "op": "CON",
+   "line": 852,
+   "before": "if (planned19[0] == 0) task.sendText(text18.substring(0, Math.min(text18.length(), BigDecimal.valueOf(1920).intValue())), BigDecimal.valueOf(1920).intValue(), \"ERASE\");",
+   "after": "if (planned19[0] == 0) task.sendText(text18.substring(0, Math.min(text18.length(), BigDecimal.valueOf(1921).intValue())), BigDecimal.valueOf(1920).intValue(), \"ERASE\");",
+   "verdict": "equivalent",
+   "reason": "TERM-DATA is 1920 bytes (24 lines of 80), so Math.min of its length with 1920 or with 1921 is 1920.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "8bc14ec349",
+   "op": "DEL",
+   "line": 853,
+   "before": "Cobol.store(f64_EIBRESP, BigDecimal.valueOf(planned19[0]), false, CS);",
+   "after": "/* Cobol.store(f64_EIBRESP, BigDecimal.valueOf(planned19[0]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "The EIBRESP store after Z1000's SEND TEXT: the next statement returns from the task, so the value is never tested or displayed.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "d24c6a1adc",
+   "op": "CON",
+   "line": 853,
+   "before": "Cobol.store(f64_EIBRESP, BigDecimal.valueOf(planned19[0]), false, CS);",
+   "after": "Cobol.store(f64_EIBRESP, BigDecimal.valueOf(planned19[1]), false, CS);",
+   "verdict": "equivalent",
+   "reason": "EIBRESP takes the SEND TEXT's RESP2 instead of its RESP just before RETURN; no statement reads EIBRESP after this point.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  },
+  {
+   "id": "28eb50b145",
+   "op": "DEL",
+   "line": 854,
+   "before": "Cobol.store(f65_EIBRESP2, BigDecimal.valueOf(planned19[1]), false, CS);",
+   "after": "/* Cobol.store(f65_EIBRESP2, BigDecimal.valueOf(planned19[1]), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "EIBRESP2 stored after the SEND TEXT of Z1000 is followed only by EXEC CICS RETURN, which hands nothing from the EIB to anything.",
+   "tried": [
+    "get-empty-status-text",
+    "put-empty-status-text",
+    "put-status-text-100"
+   ]
+  }
+ ]
+}

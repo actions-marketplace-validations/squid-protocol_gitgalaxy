@@ -1,0 +1,1003 @@
+# The Perl graph shape catalog (#3641 step 4). Format and statuses: tests/graph_shapes/README.md.
+# Run: python tests/tools/graph_shapes.py perl
+# An id is permanent: never renumber or reuse one. Every fixture is our own code.
+
+[[case]]
+id = "IMP-PL-001"
+kind = "import"
+title = "use of a module"
+shape = "import:use"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use Helper;\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-002"
+kind = "import"
+title = "use of a qualified module"
+shape = "import:use+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "use App::Helper;\n"
+"lib/App/Helper.pm" = "package App::Helper;\n1;\n"
+
+[[case]]
+id = "IMP-PL-003"
+kind = "import"
+title = "use with a version and an empty import list"
+shape = "import:use+empty-list+version"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use Helper 1.5 ();\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-004"
+kind = "import"
+title = "use with a qw import list"
+shape = "import:use+qw"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use Helper qw(help);\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-005"
+kind = "import"
+title = "require of a bareword module"
+shape = "import:require+bareword"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "require Helper;\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-006"
+kind = "import"
+title = "require inside an eval block"
+shape = "import:require+bareword+in-eval"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "eval { require Helper; };\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-007"
+kind = "import"
+title = "require of a quoted file path"
+shape = "import:require+string"
+status = "supported"
+expect = ["main.pl -> lib/helper.pl"]
+[case.files]
+"main.pl" = "require \"lib/helper.pl\";\n"
+"lib/helper.pl" = "sub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-008"
+kind = "import"
+title = "do runs a named file"
+shape = "import:do-file+string"
+status = "supported"
+expect = ["main.pl -> lib/helper.pl"]
+[case.files]
+"main.pl" = "do \"lib/helper.pl\";\n"
+"lib/helper.pl" = "sub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-009"
+kind = "import"
+title = "use parent loads the listed base"
+shape = "import:use+parent+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use parent 'Helper';\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-010"
+kind = "import"
+title = "use base with a qw list"
+shape = "import:use+base+qw"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use base qw(Helper);\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-011"
+kind = "import"
+title = "no loads the module before it unimports"
+shape = "import:no"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "no Helper;\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-012"
+kind = "import"
+title = "a require of a variable names no module"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "my $name = 'Helper';\nrequire $name;\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-013"
+kind = "import"
+title = "an import written in a string"
+decoy = "string"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "my $s = \"use Helper;\";\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-014"
+kind = "import"
+title = "an import written in a comment and in POD"
+decoy = "comment"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "# use Helper;\n=pod\n\nuse Helper;\n\n=cut\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-015"
+kind = "import"
+title = "a hash key spelled like a load word"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "my %opt = (require => 'Helper', use => 'Helper');\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-001"
+kind = "call"
+title = "a call with parentheses"
+shape = "call:name+in-sub"
+status = "supported"
+expect = ["main.pl:run -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    helper();\n}\n"
+
+[[case]]
+id = "CALL-PL-002"
+kind = "call"
+title = "a call with no parentheses"
+shape = "call:name+in-sub+no-parens"
+status = "supported"
+expect = ["main.pl:run -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    helper 1, 2;\n}\n"
+
+[[case]]
+id = "CALL-PL-003"
+kind = "call"
+title = "a bare name as a statement"
+shape = "call:bareword+in-sub"
+status = "gap"
+issue = 10714
+expect = ["main.pl:run -> main.pl:helper"]
+observed = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    helper;\n}\n"
+
+[[case]]
+id = "CALL-PL-004"
+kind = "call"
+title = "a bare name as an assigned value"
+shape = "call:bareword+in-sub"
+status = "gap"
+issue = 10714
+expect = ["main.pl:run -> main.pl:helper"]
+observed = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    my $x = helper;\n    return $x;\n}\n"
+
+[[case]]
+id = "CALL-PL-005"
+kind = "call"
+title = "a call with the ampersand sigil"
+shape = "call:amp+in-sub"
+status = "supported"
+expect = ["main.pl:run -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    &helper(1);\n}\n"
+
+[[case]]
+id = "CALL-PL-006"
+kind = "call"
+title = "the ampersand sigil with no parentheses"
+shape = "call:amp+in-sub"
+status = "gap"
+issue = 10714
+expect = ["main.pl:run -> main.pl:helper"]
+observed = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    &helper;\n}\n"
+
+[[case]]
+id = "CALL-PL-007"
+kind = "call"
+title = "goto hands the frame to a sub"
+shape = "call:amp+goto+in-sub"
+status = "gap"
+issue = 10714
+expect = ["main.pl:run -> main.pl:helper"]
+observed = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    goto &helper;\n}\n"
+
+[[case]]
+id = "CALL-PL-008"
+kind = "call"
+title = "a call inside an anonymous sub"
+shape = "call:name+in-closure+in-sub"
+status = "supported"
+expect = ["main.pl:run -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    my $c = sub { helper() };\n    return $c;\n}\n"
+
+[[case]]
+id = "CALL-PL-009"
+kind = "call"
+title = "a call interpolated into a string"
+shape = "call:name+in-string+in-sub"
+status = "supported"
+expect = ["main.pl:run -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    return \"@{[ helper() ]}\";\n}\n"
+
+[[case]]
+id = "CALL-PL-010"
+kind = "call"
+title = "a sort comparator named by its sub"
+shape = "call:sort-sub+in-sub"
+status = "gap"
+issue = 10714
+expect = ["main.pl:run -> main.pl:helper"]
+observed = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    return sort helper @_;\n}\n"
+
+[[case]]
+id = "CALL-PL-011"
+kind = "call"
+title = "a module-level call"
+shape = "call:name"
+status = "supported"
+expect = ["main.pl:<module> -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nhelper();\n"
+
+[[case]]
+id = "CALL-PL-012"
+kind = "call"
+title = "a fully qualified call"
+shape = "call:qualified+in-sub"
+status = "supported"
+expect = ["main.pl:run -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nsub run {\n    Helper::help();\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-013"
+kind = "call"
+title = "a class method call"
+shape = "call:class-method+in-sub"
+status = "supported"
+expect = ["main.pl:run -> lib/Helper.pm:new"]
+[case.files]
+"main.pl" = "use Helper;\nsub run {\n    return Helper->new();\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-014"
+kind = "call"
+title = "the indirect object form of a constructor"
+shape = "call:indirect-object+in-sub"
+status = "gap"
+issue = 10714
+expect = ["main.pl:run -> lib/Helper.pm:new"]
+observed = []
+[case.files]
+"main.pl" = "use Helper;\nsub run {\n    return new Helper;\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-015"
+kind = "call"
+title = "a method call on self"
+shape = "call:self-method+in-sub"
+status = "supported"
+expect = ["lib/Helper.pm:run -> lib/Helper.pm:help"]
+[case.files]
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\nsub run {\n    my ($self) = @_;\n    return $self->help();\n}\n1;\n"
+
+[[case]]
+id = "CALL-PL-016"
+kind = "call"
+title = "a method call with no parentheses"
+shape = "call:self-method+in-sub+no-parens"
+status = "supported"
+expect = ["lib/Helper.pm:run -> lib/Helper.pm:help"]
+[case.files]
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\nsub run {\n    my ($self) = @_;\n    return $self->help;\n}\n1;\n"
+
+[[case]]
+id = "CALL-PL-017"
+kind = "call"
+title = "a method on the current package"
+shape = "call:package-method+in-sub+no-parens"
+status = "supported"
+expect = ["lib/Helper.pm:run -> lib/Helper.pm:help"]
+[case.files]
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\nsub run {\n    my ($self) = @_;\n    return __PACKAGE__->help;\n}\n1;\n"
+
+[[case]]
+id = "CALL-PL-018"
+kind = "call"
+title = "a SUPER call reaches the base method"
+shape = "call:super+in-sub"
+status = "gap"
+issue = 10707
+expect = ["lib/Child.pm:help -> lib/Helper.pm:help"]
+observed = []
+[case.files]
+"lib/Child.pm" = "package Child;\nuse parent 'Helper';\nsub help {\n    my ($self) = @_;\n    return $self->SUPER::help();\n}\n1;\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-019"
+kind = "call"
+title = "a call through a code reference"
+shape = "call:coderef+in-sub"
+status = "out-of-contract"
+why = "The callee is a runtime value: the source names no sub at the call."
+expect = ["main.pl:run -> main.pl:helper"]
+observed = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    my $c = \\&helper;\n    return $c->(1);\n}\n"
+
+[[case]]
+id = "CALL-PL-020"
+kind = "call"
+title = "a method name held in a variable"
+shape = "call:dynamic-method+in-sub+no-parens"
+status = "out-of-contract"
+why = "The method name is a runtime value."
+expect = ["main.pl:run -> main.pl:helper"]
+observed = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    my $m = 'helper';\n    return main->$m;\n}\n"
+
+[[case]]
+id = "CALL-PL-021"
+kind = "call"
+title = "a call written in a string"
+decoy = "string"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    return 'helper()';\n}\n"
+
+[[case]]
+id = "CALL-PL-022"
+kind = "call"
+title = "a call written in a comment and in POD"
+decoy = "comment"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    # helper();\n    return 1;\n}\n\n=pod\n\nhelper();\n\n=cut\n"
+
+[[case]]
+id = "CALL-PL-023"
+kind = "call"
+title = "a hash key and a variable spelled like the sub"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    my $helper = { helper => 1 };\n    return $helper->{helper};\n}\n"
+
+[[case]]
+id = "CALL-PL-024"
+kind = "call"
+title = "a reference to a sub and a defined test run nothing"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    return defined &helper ? \\&helper : 0;\n}\n"
+
+[[case]]
+id = "CALL-PL-025"
+kind = "call"
+title = "a call with no parentheses outside a sub"
+shape = "call:name+no-parens"
+status = "supported"
+expect = ["main.pl:<module> -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nhelper 1, 2;\n"
+
+[[case]]
+id = "CALL-PL-026"
+kind = "call"
+title = "a call with no parentheses whose arguments run over several lines"
+shape = "call:name+multiline+no-parens"
+status = "supported"
+expect = ["main.pl:<module> -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nhelper 1,\n    2,\n    3;\n"
+
+[[case]]
+id = "CALL-PL-027"
+kind = "call"
+title = "a call with parentheses whose arguments run over several lines"
+shape = "call:name+multiline"
+status = "supported"
+expect = ["main.pl:<module> -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nhelper(1,\n    2,\n    3);\n"
+
+[[case]]
+id = "CALL-PL-028"
+kind = "call"
+title = "a call with the ampersand sigil outside a sub"
+shape = "call:amp"
+status = "supported"
+expect = ["main.pl:<module> -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\n&helper(1);\n"
+
+[[case]]
+id = "CALL-PL-029"
+kind = "call"
+title = "a call with no parentheses inside an anonymous sub"
+shape = "call:name+in-closure+in-sub+no-parens"
+status = "supported"
+expect = ["main.pl:run -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nsub run {\n    my $f = sub {\n        helper 1, 2;\n    };\n    return $f;\n}\n"
+
+[[case]]
+id = "CALL-PL-030"
+kind = "call"
+title = "a call with parentheses inside an anonymous sub at file level"
+shape = "call:name+in-closure"
+status = "supported"
+expect = ["main.pl:<module> -> main.pl:helper"]
+[case.files]
+"main.pl" = "sub helper { return 1; }\nmy $f = sub {\n    helper(1);\n};\n"
+
+[[case]]
+id = "CALL-PL-031"
+kind = "call"
+title = "a class method call outside a sub"
+shape = "call:class-method"
+status = "supported"
+expect = ["main.pl:<module> -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nHelper->help(1);\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-032"
+kind = "call"
+title = "file-level declarations, a forward declaration and the data section run nothing (decoy: name)"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "package Foo;\nuse strict;\nuse POSIX qw(floor);\nour @ISA = ('Base');\nmy %h = (helper => 1);\nsub helper { return 1; }\nsub later;\n1;\n__END__\nhelper();\n"
+
+[[case]]
+id = "IMP-PL-016"
+kind = "import"
+title = "a lower-case local module loads; pragmas name no project file"
+shape = "import:use+pragma"
+status = "supported"
+expect = ["main.pl -> lib/mylib.pm"]
+[case.files]
+"main.pl" = "use strict;\nuse warnings;\nuse mylib;\n"
+"lib/mylib.pm" = "package mylib;\nsub help { return 1; }\n1;\n"
+"lib/Test/strict.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+"lib/Test/warnings.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-017"
+kind = "import"
+title = "use of a qualified module with a qw list over lines"
+shape = "import:use+qualified+qw"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "use App::Helper\n    qw(help);\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-018"
+kind = "import"
+title = "a lower-case local module given a string argument"
+shape = "import:use+pragma+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/mylib.pm"]
+[case.files]
+"main.pl" = "use feature 'say';\nuse mylib 'help';\n"
+"lib/mylib.pm" = "package mylib;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-019"
+kind = "import"
+title = "require of a qualified module inside a sub"
+shape = "import:require+bareword+in-sub+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "sub load {\n    require App::Helper;\n}\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-020"
+kind = "import"
+title = "use parent with a qw list loads every base"
+shape = "import:use+parent+qw"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm", "main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use parent qw(\n    App::Helper\n    Helper\n);\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-021"
+kind = "import"
+title = "use parent -norequire loads nothing"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "use parent -norequire, 'Helper';\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-022"
+kind = "import"
+title = "a lower-case local module with a qw list"
+shape = "import:use+pragma+qw"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "use helper qw(run stop);\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-023"
+kind = "import"
+title = "a qualified module given a string argument"
+shape = "import:use+qualified+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "use App::Helper 'run';\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-024"
+kind = "import"
+title = "no of a lower-case local module with a string argument"
+shape = "import:no+pragma+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "no helper 'refs';\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-025"
+kind = "import"
+title = "require of a quoted path inside BEGIN"
+shape = "import:require+in-phaser+string"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "BEGIN { require 'App/Helper.pm'; }\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-026"
+kind = "import"
+title = "use of a qualified module with an empty import list"
+shape = "import:use+empty-list+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "use App::Helper ();\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-027"
+kind = "import"
+title = "require of a qualified module"
+shape = "import:require+bareword+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "require App::Helper;\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-028"
+kind = "import"
+title = "no of a local module inside a sub"
+shape = "import:no+in-sub+pragma+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "sub f {\n    no helper 'refs';\n}\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-029"
+kind = "import"
+title = "use base with a string argument"
+shape = "import:use+base+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "use base 'App::Helper';\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-030"
+kind = "import"
+title = "require of a qualified module inside eval"
+shape = "import:require+bareword+in-eval+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "eval { require App::Helper; };\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-031"
+kind = "import"
+title = "require inside a sub"
+shape = "import:require+bareword+in-sub"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "sub f {\n    require helper;\n}\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-032"
+kind = "import"
+title = "no of a lower-case local module"
+shape = "import:no+pragma"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "no helper;\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-033"
+kind = "import"
+title = "require inside BEGIN"
+shape = "import:require+bareword+in-phaser"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "BEGIN { require helper; }\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-034"
+kind = "import"
+title = "require of a qualified module inside eval inside BEGIN"
+shape = "import:require+bareword+in-eval+in-phaser+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "BEGIN { eval { require App::Helper; }; }\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-035"
+kind = "import"
+title = "a module given one string argument"
+shape = "import:use+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use Helper 'run';\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-036"
+kind = "import"
+title = "require of a qualified module inside eval inside a sub"
+shape = "import:require+bareword+in-eval+in-sub+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "sub f {\n    eval { require App::Helper; 1 };\n}\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-037"
+kind = "import"
+title = "use of a lower-case local module inside a sub"
+shape = "import:use+in-sub+pragma"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "sub f {\n    use helper;\n}\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-038"
+kind = "import"
+title = "use of a qualified module with a version"
+shape = "import:use+qualified+version"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "use App::Helper 1.02;\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-039"
+kind = "import"
+title = "use of a module with an empty import list"
+shape = "import:use+empty-list"
+status = "supported"
+expect = ["main.pl -> lib/Helper.pm"]
+[case.files]
+"main.pl" = "use Helper ();\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-040"
+kind = "import"
+title = "require of a qualified module inside BEGIN"
+shape = "import:require+bareword+in-phaser+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "BEGIN { require App::Helper; }\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-041"
+kind = "import"
+title = "use of a qualified module inside BEGIN"
+shape = "import:use+in-phaser+qualified"
+status = "supported"
+expect = ["main.pl -> lib/App/Helper.pm"]
+[case.files]
+"main.pl" = "BEGIN { use App::Helper; }\n"
+"lib/App/Helper.pm" = "package App::Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-042"
+kind = "import"
+title = "no of a local module inside a sub with no argument"
+shape = "import:no+in-sub+pragma"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "sub f {\n    no helper;\n}\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-043"
+kind = "import"
+title = "use inside a sub with a string argument"
+shape = "import:use+in-sub+pragma+string-arg"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "sub f {\n    use helper 'run';\n}\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-044"
+kind = "import"
+title = "require inside eval inside a sub"
+shape = "import:require+bareword+in-eval+in-sub"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "sub f {\n    eval { require helper };\n}\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-045"
+kind = "import"
+title = "no of a local module with a qw list"
+shape = "import:no+pragma+qw"
+status = "supported"
+expect = ["main.pl -> lib/helper.pm"]
+[case.files]
+"main.pl" = "no helper qw(a b);\n"
+"lib/helper.pm" = "package helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-046"
+kind = "import"
+title = "use base with a bareword module name"
+shape = "import:use+base"
+status = "gap"
+issue = 11127
+expect = ["main.pl -> lib/Helper.pm"]
+observed = []
+[case.files]
+"main.pl" = "use base Helper;\n"
+"lib/Helper.pm" = "package Helper;\nsub help { return 1; }\n1;\n"
+
+[[case]]
+id = "IMP-PL-047"
+kind = "import"
+title = "a require of a file path that is absent names no module of the same stem"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = '''
+require "lib/helper.pl";
+'''
+"lib/helper.pm" = "1;\n"
+
+[[case]]
+id = "IMP-PL-048"
+kind = "import"
+title = "a do method call runs no file"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = '''
+my $dbh = shift;
+$dbh->do("lib/helper.pl");
+'''
+"lib/helper.pl" = "1;\n"
+
+[[case]]
+id = "IMP-PL-049"
+kind = "import"
+title = "a concatenated require path names no file"
+decoy = "name"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = '''
+require "lib/helper.pl" . $suffix;
+'''
+"lib/helper.pl" = "1;\n"
+
+[[case]]
+id = "CALL-PL-033"
+kind = "call"
+title = "a method call on a variable holding a constructed object"
+shape = "call:method+in-sub"
+status = "supported"
+expect = ["main.pl:run -> lib/Helper.pm:new", "main.pl:run -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nsub run {\n    my $h = Helper->new();\n    return $h->help();\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-034"
+kind = "call"
+title = "a method call with no parentheses on a constructed object"
+shape = "call:method+in-sub+no-parens"
+status = "supported"
+expect = ["main.pl:run -> lib/Helper.pm:new", "main.pl:run -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nsub run {\n    my $h = Helper->new;\n    return $h->help;\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-035"
+kind = "call"
+title = "a method call on a constructed object at file level"
+shape = "call:method"
+status = "supported"
+expect = ["main.pl:<module> -> lib/Helper.pm:new", "main.pl:<module> -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nmy $h = Helper->new();\n$h->help();\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-036"
+kind = "call"
+title = "a method call with no parentheses at file level"
+shape = "call:method+no-parens"
+status = "supported"
+expect = ["main.pl:<module> -> lib/Helper.pm:new", "main.pl:<module> -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nmy $h = Helper->new;\n$h->help;\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-037"
+kind = "call"
+title = "a method call inside an anonymous sub"
+shape = "call:method+in-closure+in-sub"
+status = "supported"
+expect = ["main.pl:run -> lib/Helper.pm:new", "main.pl:run -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nsub run {\n    my $h = Helper->new();\n    return sub { return $h->help(); };\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-038"
+kind = "call"
+title = "a method call with no parentheses inside an anonymous sub at file level"
+shape = "call:method+in-closure+no-parens"
+status = "supported"
+expect = ["main.pl:<module> -> lib/Helper.pm:new", "main.pl:<module> -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nmy $h = Helper->new;\nmy $cb = sub { return $h->help; };\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-039"
+kind = "call"
+title = "a bare call with no parentheses inside an anonymous sub at file level"
+shape = "call:name+in-closure+no-parens"
+status = "supported"
+expect = ["main.pl:<module> -> main.pl:check"]
+[case.files]
+"main.pl" = "sub check { return 1; }\nmy $cb = sub { check 1; };\n"
+
+[[case]]
+id = "CALL-PL-040"
+kind = "call"
+title = "a chained method call on a constructor's result"
+shape = "call:chained-method+in-sub+no-parens"
+status = "supported"
+expect = ["main.pl:run -> lib/Helper.pm:new", "main.pl:run -> lib/Helper.pm:help"]
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nsub run {\n    return Helper->new->help;\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"
+
+[[case]]
+id = "CALL-PL-041"
+kind = "call"
+title = "a method call on an object of unknown class picks no file"
+shape = "call:method+in-sub"
+status = "supported"
+expect = []
+[case.files]
+"main.pl" = "use Helper;\nuse Other;\nsub run {\n    my ($h) = @_;\n    return $h->help();\n}\n"
+"lib/Helper.pm" = "package Helper;\nsub new { return bless {}, shift; }\nsub help { return 1; }\nsub with { return 2; }\n1;\n"
+"lib/Other.pm" = "package Other;\nsub new { return bless {}, shift; }\nsub help { return 3; }\n1;\n"

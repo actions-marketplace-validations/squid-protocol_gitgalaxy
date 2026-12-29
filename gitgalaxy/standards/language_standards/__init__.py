@@ -31,36 +31,45 @@ for the same metrics tracked over time across pushes to main.
 <!-- TREE_SITTER_ACCURACY_TABLE:BEGIN -->
 | Language | Func Recall | Func Precision | Class Recall | Class Precision |
 | -------- | ----------- | -------------- | ------------ | --------------- |
-| Apex | 100.0% | 100.0% | 100.0% | 100.0% |
+| Ada | 100.0% | 99.3% | N/A | N/A |
+| Apex | 90.8% | 80.5% | 100.0% | 84.2% |
 | C | 100.0% | 99.5% | 100.0% | 100.0% |
 | Cpp | 100.0% | 100.0% | 100.0% | 100.0% |
-| Csharp | 100.0% | 100.0% | 100.0% | 100.0% |
+| Crystal | 98.2% | 90.1% | 100.0% | 94.7% |
+| Csharp | 98.9% | 99.9% | 100.0% | 98.9% |
 | Css | 100.0% | 100.0% | N/A | N/A |
-| Dart | 100.0% | 100.0% | 100.0% | 100.0% |
-| Fortran | 100.0% | 100.0% | 100.0% | 100.0% |
+| Dart | 99.8% | 99.3% | 100.0% | 96.4% |
+| Embedded_Python | 100.0% | 100.0% | 100.0% | 100.0% |
+| Erlang | 100.0% | 100.0% | 100.0% | 100.0% |
+| Fortran | 97.2% | 100.0% | 100.0% | 100.0% |
+| Fsharp | 100.0% | 100.0% | N/A | 0.0% |
 | Go | 100.0% | 100.0% | 100.0% | 100.0% |
-| Haskell | 100.0% | 99.3% | 100.0% | 100.0% |
+| Haskell | 94.1% | 99.4% | 98.4% | 75.0% |
 | Html | 100.0% | 100.0% | N/A | N/A |
 | Java | 100.0% | 100.0% | 100.0% | 100.0% |
-| Javascript | 100.0% | 98.1% | 100.0% | 100.0% |
-| Kotlin | 100.0% | 100.0% | 100.0% | 100.0% |
-| Lua | 100.0% | 100.0% | N/A | 0.0% |
-| Makefile | 100.0% | 100.0% | N/A | N/A |
-| Matlab | 100.0% | 100.0% | N/A | N/A |
-| Objective-C | 100.0% | 99.4% | 100.0% | 100.0% |
+| Javascript | 99.0% | 98.4% | 100.0% | 100.0% |
+| Julia | 97.8% | 99.5% | 100.0% | 100.0% |
+| Kotlin | 79.3% | 79.3% | 100.0% | 89.7% |
+| Lua | 100.0% | 84.1% | N/A | 0.0% |
+| Makefile | 42.9% | 100.0% | N/A | N/A |
+| Matlab | 100.0% | 100.0% | 100.0% | 100.0% |
+| Nim | 91.1% | 92.9% | 100.0% | 100.0% |
+| Objective-C | 96.3% | 96.7% | 100.0% | 100.0% |
 | Perl | 100.0% | 100.0% | 100.0% | 100.0% |
-| Php | 100.0% | 99.9% | 100.0% | 100.0% |
-| Powershell | 93.8% | 100.0% | 100.0% | 100.0% |
+| Php | 100.0% | 100.0% | 100.0% | 100.0% |
+| Powershell | 100.0% | 100.0% | 100.0% | 100.0% |
 | Python | 100.0% | 99.6% | 100.0% | 100.0% |
-| Ruby | 100.0% | 100.0% | 100.0% | 100.0% |
+| R | 98.4% | 96.9% | N/A | N/A |
+| Ruby | 98.7% | 99.6% | 100.0% | 98.9% |
 | Rust | 100.0% | 100.0% | 100.0% | 100.0% |
-| Scala | 100.0% | 100.0% | 100.0% | 100.0% |
-| Shell | 99.9% | 98.2% | N/A | N/A |
-| Solidity | 100.0% | 94.3% | 100.0% | 100.0% |
-| Swift | 100.0% | 99.2% | 100.0% | 100.0% |
-| Tcl | 100.0% | 96.6% | N/A | N/A |
-| Typescript | 100.0% | 100.0% | 100.0% | 100.0% |
-| Zig | 100.0% | 100.0% | 100.0% | 100.0% |
+| Scala | 99.0% | 100.0% | 97.9% | 100.0% |
+| Shell | 99.3% | 98.4% | N/A | N/A |
+| Solidity | 100.0% | 95.1% | 100.0% | 100.0% |
+| Sqlite | N/A | N/A | 100.0% | 97.8% |
+| Swift | 96.9% | 96.0% | 100.0% | 100.0% |
+| Tcl | 100.0% | 98.0% | N/A | N/A |
+| Typescript | 99.8% | 100.0% | 100.0% | 100.0% |
+| Zig | 100.0% | 100.0% | 99.6% | 100.0% |
 <!-- TREE_SITTER_ACCURACY_TABLE:END -->
 """
 
@@ -71,6 +80,7 @@ from ._overrides import PROJECT_OVERRIDES
 from ._prism_config import PRISM_CONFIG, PrismConfigSchema
 from ._shared_patterns import HTML_NONEXECUTABLE_SCRIPT_TAG
 from .languages import abap as _abap
+from .languages import acs as _acs
 from .languages import ada as _ada
 from .languages import agc_assembly as _agc_assembly
 from .languages import apex as _apex
@@ -79,8 +89,10 @@ from .languages import batch as _batch
 from .languages import blp as _blp
 from .languages import bms as _bms
 from .languages import c as _c
+from .languages import clist as _clist
 from .languages import cobol as _cobol
 from .languages import cpp as _cpp
+from .languages import crystal as _crystal
 from .languages import csd as _csd
 from .languages import csharp as _csharp
 from .languages import css as _css
@@ -88,12 +100,17 @@ from .languages import csv as _csv
 from .languages import dart as _dart
 from .languages import db2_sql as _db2_sql
 from .languages import dockerfile as _dockerfile
+from .languages import easytrieve as _easytrieve
+from .languages import elixir as _elixir
 from .languages import embedded_python as _embedded_python
+from .languages import erlang as _erlang
 from .languages import fortran as _fortran
+from .languages import fsharp as _fsharp
 from .languages import glsl as _glsl
 from .languages import go as _go
 from .languages import groovy as _groovy
 from .languages import haskell as _haskell
+from .languages import hcl as _hcl
 from .languages import hlasm as _hlasm
 from .languages import hlo as _hlo
 from .languages import html as _html
@@ -101,6 +118,7 @@ from .languages import java as _java
 from .languages import javascript as _javascript
 from .languages import jcl as _jcl
 from .languages import json as _json
+from .languages import julia as _julia
 from .languages import kotlin as _kotlin
 from .languages import livecode as _livecode
 from .languages import lua as _lua
@@ -109,16 +127,20 @@ from .languages import makefile as _makefile
 from .languages import markdown as _markdown
 from .languages import matlab as _matlab
 from .languages import mlir as _mlir
+from .languages import nim as _nim
 from .languages import nix as _nix
 from .languages import objectivec as _objectivec
+from .languages import ocaml as _ocaml
 from .languages import pbtxt as _pbtxt
 from .languages import perl as _perl
 from .languages import php as _php
 from .languages import plaintext as _plaintext
 from .languages import pli as _pli
+from .languages import postgresql as _postgresql
 from .languages import powershell as _powershell
 from .languages import proto as _proto
 from .languages import python as _python
+from .languages import r as _r
 from .languages import rexx as _rexx
 from .languages import ruby as _ruby
 from .languages import rust as _rust
@@ -135,6 +157,7 @@ from .languages import xml as _xml
 from .languages import yacc as _yacc
 from .languages import yaml as _yaml
 from .languages import zig as _zig
+from .languages import zscript as _zscript
 
 __all__ = [
     "COMPILED_HANDSHAKE_REGISTRY",
@@ -161,7 +184,16 @@ LANGUAGE_DEFINITIONS: dict[str, Any] = {
     "powershell": _powershell.DEFINITION,
     "shell": _shell.DEFINITION,
     "ruby": _ruby.DEFINITION,
+    # #5623: ".cr", ruby's `end`-delimited shape (its own Mode D scope entry).
+    "crystal": _crystal.DEFINITION,
+    "elixir": _elixir.DEFINITION,
+    "erlang": _erlang.DEFINITION,
+    "ocaml": _ocaml.DEFINITION,
+    "nim": _nim.DEFINITION,
     "swift": _swift.DEFINITION,
+    "julia": _julia.DEFINITION,
+    "hcl": _hcl.DEFINITION,
+    "r": _r.DEFINITION,
     "kotlin": _kotlin.DEFINITION,
     "sqlite": _sqlite.DEFINITION,
     "html": _html.DEFINITION,
@@ -173,6 +205,7 @@ LANGUAGE_DEFINITIONS: dict[str, Any] = {
     "perl": _perl.DEFINITION,
     "haskell": _haskell.DEFINITION,
     "embedded_python": _embedded_python.DEFINITION,
+    "clist": _clist.DEFINITION,
     "cobol": _cobol.DEFINITION,
     "zig": _zig.DEFINITION,
     "apex": _apex.DEFINITION,
@@ -209,8 +242,16 @@ LANGUAGE_DEFINITIONS: dict[str, Any] = {
     "ada": _ada.DEFINITION,
     "pli": _pli.DEFINITION,
     "bms": _bms.DEFINITION,
+    # #5622: BEFORE db2_sql -- Tier 2 tries internal_discriminators in this order and
+    # db2_sql's `LANGUAGE SQL` alternative also matches a Postgres function.
+    "postgresql": _postgresql.DEFINITION,
     "db2_sql": _db2_sql.DEFINITION,
     "hlasm": _hlasm.DEFINITION,
+    # #5623: owns ".fs" only on proof (internal_discriminator, Tier 2) -- GLSL and Forth use it too.
+    "fsharp": _fsharp.DEFINITION,
     "rexx": _rexx.DEFINITION,
     "csd": _csd.DEFINITION,
+    "easytrieve": _easytrieve.DEFINITION,
+    "zscript": _zscript.DEFINITION,
+    "acs": _acs.DEFINITION,
 }

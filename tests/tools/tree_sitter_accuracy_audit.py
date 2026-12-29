@@ -334,7 +334,7 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, NamedTuple, Optional
+from typing import Any, NamedTuple
 
 import tree_sitter_language_pack
 
@@ -347,6 +347,14 @@ from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CRUCIBLE_PATH = Path(os.environ.get("LANGUAGE_CRUCIBLE_PATH", REPO_ROOT.parent / "language-crucible"))
 
+
+_ZIG_CONTAINERS = (
+    "struct_declaration",
+    "enum_declaration",
+    "union_declaration",
+    "opaque_declaration",
+    "error_set_declaration",
+)
 
 NODE_MAPS = {
     "javascript": {
@@ -607,7 +615,9 @@ NODE_MAPS = {
     "objective-c": {
         "ts_lang": "objc",
         "func_node_types": {"function_definition", "method_definition", "method_declaration"},
-        "class_node_types": {"class_declaration", "class_implementation", "class_interface"},
+        # #11125: class_start counts an `@interface` / `@protocol` declaration and a tagged struct / union / enum
+        # body; an `@implementation`, a forward `@class` and a category / extension are no declaration of a type
+        "class_node_types": {"class_interface", "struct_specifier", "union_specifier", "enum_specifier"},
     },
     "typescript": {
         "ts_lang": "typescript",
@@ -686,22 +696,21 @@ NODE_MAPS = {
     "solidity": {
         "ts_lang": "solidity",
         "func_node_types": {"function_definition", "modifier_definition", "constructor_definition"},
-        "class_node_types": {"contract_declaration", "interface_declaration", "library_declaration"},
+        # #11125: class_start counts struct and enum declarations (contract C1), so the oracle must too.
+        "class_node_types": {
+            "contract_declaration",
+            "interface_declaration",
+            "library_declaration",
+            "struct_declaration",
+            "enum_declaration",
+        },
     },
     "zig": {
         "ts_lang": "zig",
-        # #1313: "FnProto" is correctly named, but (like kotlin) has no "name" FIELD -- the
-        # identifier is a plain `IDENTIFIER` child. "ContainerDecl" (struct/enum/union/opaque) has
-        # no name at all of its own -- see _get_zig_container_name's docstring for why the real
-        # name lives on an ancestor VarDecl instead.
-        "func_node_types": {"FnProto"},
-        # #1295: zig's error sets (`const Foo = error{...};`) get their own `ErrorSetDecl` node
-        # type, distinct from `ContainerDecl` -- a real class-like entity GitGalaxy's own
-        # class_start regex intentionally matches (its comment says so: "Defines structural
-        # entities (struct, enum, union, error, opaque)"). Same shape as `_get_zig_container_name`
-        # (the real name lives on the enclosing VarDecl, not the ErrorSetDecl itself) so it's
-        # dispatched through the same resolver in `_get_node_name`.
-        "class_node_types": {"ContainerDecl", "ErrorSetDecl"},
+        # #1313, #1295: struct/enum/union/opaque and error-set literals carry no name of their own;
+        # the name lives on the enclosing variable_declaration (_get_zig_container_name).
+        "func_node_types": {"function_declaration"},
+        "class_node_types": set(_ZIG_CONTAINERS),
     },
     "apex": {
         "ts_lang": "apex",
@@ -728,9 +737,9 @@ NODE_MAPS = {
         "class_node_types": {
             "module_statement",
             "derived_type_statement",
-            "interface_statement",
             "submodule_statement",
         },
+        # #11125: an interface block names no type (class_start contract), so interface_statement is not measured.
     },
     "makefile": {
         "ts_lang": "make",
@@ -738,10 +747,38 @@ NODE_MAPS = {
         "func_node_types": {"rule"},
         "class_node_types": set(),
     },
+    "embedded_python": {
+        "ts_lang": "python",
+        # MicroPython / CircuitPython source is plain Python syntax: same node types as "python" above.
+        "func_node_types": {"function_definition"},
+        "class_node_types": {"class_definition"},
+    },
+    "sqlite": {
+        "ts_lang": "sql",
+        # Classes only. GitGalaxy's sqlite class_start = CREATE TABLE; the reference is tree-sitter-sql's create_table.
+        # Functions are deliberately empty: under the #2866 contract the units sqlite's func_start extracts are
+        # STATEMENTS, not named things (a SQL script has no syntax that reaches a statement by name), so there is no
+        # name-for-name function ground truth to diff. (Measured with create_index/create_view mapped: tree-sitter
+        # names 223 index/view units the engine's function population never carries by design.)
+        "func_node_types": set(),
+        "class_node_types": {"create_table"},
+    },
     "matlab": {
         "ts_lang": "matlab",
         "func_node_types": {"function_definition"},
         "class_node_types": {"class_definition"},
+    },
+    "ada": {
+        "ts_lang": "ada",
+        # GitGalaxy's Ada func_start deliberately matches only a subprogram that has a BODY (Rule 7, strict
+        # execution anchoring: a spec-only declaration, `is abstract`, `is null` and `is new` are not functions).
+        # The reference follows that same definition: a subprogram_body, plus an expression function
+        # (`function F (X : T) return T is (X + 1);`), which carries the literal `is` and has a body expression.
+        # A subprogram_declaration (a spec in a .ads file) is left out on purpose: counting it would book every
+        # spec as a "missing" function against a rule that excludes it by design.
+        # The name sits on the nested procedure_specification / function_specification (see _ADA_SUBPROGRAM_NODES).
+        "func_node_types": {"subprogram_body", "expression_function_declaration"},
+        "class_node_types": set(),
     },
     "tcl": {
         "ts_lang": "tcl",
@@ -751,6 +788,79 @@ NODE_MAPS = {
         # tree-sitter -- it's buried as an untyped argument), so there's no tree-sitter ground
         # truth to measure GitGalaxy's class_start regex against. Confirmed empty either way: no
         # language-crucible tcl sample actually uses tcl's OOP extensions.
+        "class_node_types": set(),
+    },
+    "crystal": {
+        "ts_lang": "crystal",
+        # GitGalaxy's func_start counts a `def` (any receiver) and a `macro`, and not a bodiless `abstract def`.
+        # The grammar models `def` as method_def with a `name` field and keeps `abstract def` as its own node type,
+        # so abstract defs stay out of the reference as the engine rule intends. It does NOT model `macro` (it parses
+        # as a plain `call`) and a column-0 `fun` falls into an ERROR region, so those engine functions have no
+        # tree-sitter counterpart and will read as extra: that is a limit of the grammar, not a defect to chase here.
+        "func_node_types": {"method_def"},
+        # class_start: class / struct / module / enum / annotation. `lib` is parsed as a `call` and not modelled.
+        # Note the engine's named class extraction is a per-language allowlist (detector.py, #1264) and Crystal is not
+        # on it, so its class names come from the generic fallback, which reads `class HTTP::Client` as `HTTP`. The
+        # class numbers below therefore score that fallback: a namespaced class reads as both a miss and an extra.
+        "class_node_types": {"class_def", "struct_def", "module_def", "enum_def", "annotation_def"},
+    },
+    "erlang": {
+        "ts_lang": "erlang",
+        # GitGalaxy cleaves Erlang at the clause-ending period (detector.py, "terminator cleaving"): a function is a
+        # whole form, so a multi-clause function (clauses joined by `;`) is ONE function named from its first clause,
+        # and `f/0` and `f/1` (each ended by `.`) are two. The grammar wraps every clause in its own fun_decl, so the
+        # reference counts a fun_decl only when the previous form did not end in `;` (see the walk's Erlang rule).
+        # An anonymous `fun(X) -> ... end` is a fun_clause inside an expression, never a fun_decl.
+        "func_node_types": {"fun_decl"},
+        # class_start: `-module(x).`, `-behaviour(x).` and `-record(x, ...)`.
+        "class_node_types": {"module_attribute", "behaviour_attribute", "record_decl"},
+    },
+    "nim": {
+        "ts_lang": "nim",
+        # GitGalaxy's func_start matches a named routine at any indent (proc / func / method / iterator / template /
+        # macro / converter) and, unlike its Ada rule, does not require a body, so a forward declaration counts. The
+        # grammar models all of those as one `routine` node (no `name` field: the name is its first `symbol` child)
+        # and an anonymous `proc (x: int)` as routineExpr, which the engine rule also leaves out (it names nothing).
+        "func_node_types": {"routine"},
+        # class_start: a `type` entry declaring an object / enum / tuple / concept / distinct. One typeDef holds a
+        # whole section, so the class node is the entry's primaryTypeDef and the name its preceding `symbol`
+        # (an alias, `A = int`, declares no class and gets no name).
+        "class_node_types": {"primaryTypeDef"},
+    },
+    "julia": {
+        "ts_lang": "julia",
+        # GitGalaxy's func_start counts a `function name` block (bodiless `function f end` stubs included) and a
+        # short-form `name(args) = ...` at the start of a line; a macro is not a function for it. The grammar gives
+        # the first as function_definition and the second as an `assignment` whose left side is a call, so
+        # `assignment` is a candidate node and _get_node_name returns a name only for the call-shaped ones (a plain
+        # `y = f(3)` has none and is skipped). The name is the callee's last identifier (`Base.show` is `show`).
+        "func_node_types": {"function_definition", "assignment"},
+        # class_start: struct / module / abstract type / primitive type. All but a module name themselves inside a
+        # `type_head` (`B{T} <: V{T}`: the first identifier is the name).
+        "class_node_types": {"struct_definition", "abstract_definition", "primitive_definition", "module_definition"},
+    },
+    "r": {
+        "ts_lang": "r",
+        # R functions are values, so a function is "named" only by the assignment around it. GitGalaxy's func_start
+        # counts `name <- function(`, `name <<- function(`, `name = function(`, a backticked name and the R 4.1 lambda
+        # `name <- \\(x)`; an anonymous function passed as an argument has no name and is not counted. The grammar
+        # gives every one of those as a function_definition, so _get_node_name returns a name only when the function
+        # is the right side of an assignment (the left side names it) and None otherwise.
+        "func_node_types": {"function_definition"},
+        # Classes (setClass / setRefClass / R6Class calls) are calls, not node types: not mapped.
+        "class_node_types": set(),
+    },
+    "fsharp": {
+        "ts_lang": "fsharp",
+        # GitGalaxy's func_start counts a `let` / `let rec` / `let inline` / `and` binding, or a `member` / `override` /
+        # `default`, that takes at least one parameter; a bare `let x = 1`, `let f = fun x -> ...` and `member val` are
+        # values. The grammar separates them: a function_or_value_defn whose left side is a function_declaration_left
+        # is a function (a value_declaration_left is a value), and a method_or_prop_defn with an `args` field is a
+        # method (a property has none). Operator names and multi-line parameter lists are outside the engine rule.
+        "func_node_types": {"function_or_value_defn", "method_or_prop_defn"},
+        # Classes (type / module / namespace / exception) are not mapped yet: several declaration node types carry the
+        # name differently, and the engine's named class extraction is a per-language allowlist (detector.py, #1264)
+        # that F# is not on.
         "class_node_types": set(),
     },
 }
@@ -773,8 +883,6 @@ NODE_MAPS = {
 #     key, a `jobs:` key), not general YAML syntax -- tree-sitter's generic YAML grammar has no
 #     concept of "job" vs. any other mapping key, so there's no structural ground truth to diff
 #     against regardless of node-type mapping.
-#   - ada: language-crucible has no `data/ada` directory at all (as of the v1.2.0 pin) -- nothing to
-#     measure against yet; revisit if/when the corpus adds Ada samples.
 #   - groovy: tri-comparison manual verification (2026-08-31) confirmed tree-sitter-language-pack's
 #     "groovy" grammar has no class_declaration/method_declaration node type at all -- `class Foo {`
 #     parses into a generic command/unit/block soup (3.2% ERROR rate across a 30-file/13K-node
@@ -787,12 +895,20 @@ NODE_MAPS = {
 #     grep-based ground-truth cross-check across the 188-file corpus, three real GitGalaxy engine
 #     defects found and fixed along the way) and docs/self_scan/manual_verification.json for the
 #     resulting verified count. Same shape as cobol above, minus the CI-budget problem.
+#   - assembly: tree-sitter-asm (asm/nasm) tags EVERY label (2,307 `label` nodes on the corpus, 3% ERROR nodes)
+#     and cannot tell a code entry point from a data label. GitGalaxy's func_start deliberately keeps only code
+#     labels (it drops `.L*` locals and labels followed by a data directive such as `.word` / `db`), so a node-type
+#     diff would book every data label as a "missing" function against a rule that excludes it by design. Same
+#     shape as scheme above: it needs content-aware walking, not node-type membership.
+#   - abap, agc_assembly, jcl, livecode, m4, yacc: tree-sitter-language-pack 1.24.0 has NO grammar for any of
+#     them (get_parser raises "not in the download manifest"), so there is nothing to diff against.
+#   - sqlite is mapped for CLASSES only (CREATE TABLE) -- see its NODE_MAPS entry for why functions stay empty.
 
 
 def _gg_only_langs() -> list[str]:
     """Languages GitGalaxy has a func_start rule for but which aren't in NODE_MAPS -- either not
-    yet mapped (a real future candidate: abap/agc_assembly/assembly/embedded_python/jcl/livecode/
-    m4/sqlite/yacc, as of this writing) or permanently excluded for one of the documented reasons
+    yet mapped (abap/agc_assembly/assembly/jcl/livecode/m4/yacc, as of this writing: none has a
+    usable tree-sitter reference, see the comment block above) or permanently excluded for one of the documented reasons
     in the comment block just above (cobol/dockerfile/scheme/yaml). Computed dynamically against
     LANGUAGE_DEFINITIONS rather than hand-listed, so a language added to either side later shows
     up (or drops out) here automatically instead of needing separate bookkeeping. --history/--chart
@@ -823,14 +939,15 @@ def ensure_corpus(lang: str) -> Path:
 
 def run_engine_scan(corpus_dir: Path, tmp_dir: Path) -> Path:
     """Runs the CURRENT checkout's galaxyscope against the pinned corpus, returns the resulting sqlite DB path."""
-    galaxyscope = shutil.which("galaxyscope")
-    if not galaxyscope:
-        sys.exit("tree_sitter_accuracy_audit: galaxyscope not found on PATH -- activate the venv (pip install -e .)")
+    gitgalaxy = shutil.which("gitgalaxy")
+    if not gitgalaxy:
+        sys.exit("tree_sitter_accuracy_audit: gitgalaxy not found on PATH -- activate the venv (pip install -e .)")
 
     output_stub = tmp_dir / "scan.json"
     result = subprocess.run(
         [
-            galaxyscope,
+            gitgalaxy,
+            "scan",
             str(corpus_dir),
             "--config",
             str(REPO_ROOT / ".galaxyscope.yaml"),
@@ -873,7 +990,7 @@ def _cpp_canonical_operator_name(text: str) -> str:
     return stripped
 
 
-def _unwrap_c_style_declarator(node: Any) -> Optional[str]:
+def _unwrap_c_style_declarator(node: Any) -> str | None:
     """Walks a C/C++ declarator subtree down to its terminal identifier-like node. Unlike most
     NODE_MAPS grammars, tree-sitter-c/cpp's `function_definition` has no top-level "name" field --
     the real name sits behind a "declarator" field that can be wrapped in zero or more
@@ -918,20 +1035,25 @@ def _unwrap_c_style_declarator(node: Any) -> Optional[str]:
     return None
 
 
-def _get_zig_container_name(node: Any, max_hops: int = 6) -> Optional[str]:
-    """Zig struct/enum/union/opaque literals ("ContainerDecl") carry no name of their own -- the
+def _get_zig_container_name(node: Any, max_hops: int = 6) -> str | None:
+    """Zig struct/enum/union/opaque/error-set literals carry no name of their own -- the
     grammar treats them as anonymous type EXPRESSIONS, wrapped in a chain of intermediate nodes
     (SuffixExpr/ErrorUnionExpr/GroupedExpr/AssignExpr/...) until they land on the right-hand side
     of a `const`/`var` declaration, which is where the real name actually lives (confirmed
     empirically -- see #1313). This matches GitGalaxy's own class_start rule, which anchors on
     exactly this `const NAME = ... struct|enum|union|opaque` shape rather than the container
-    itself. Walks a bounded number of ancestor hops for the enclosing VarDecl; returns None
+    itself. Walks a bounded number of ancestor hops for the enclosing declaration; returns None
     (skip, don't count) for the rare shapes that never resolve to one within that bound.
     """
     current = node.parent
     hops = 0
+    passed_to_call = False
     while current is not None and hops < max_hops:
-        if current.type == "VarDecl":
+        passed_to_call = passed_to_call or current.type == "arguments"
+        # a struct typing a field, filling an initializer or switch prong, or inside a body takes no outer name
+        if current.type in (*_ZIG_CONTAINERS, "container_field", "initializer_list", "switch_case", "block"):
+            return None
+        if current.type == "variable_declaration":
             # #2168: Ignore anonymous inline enums/structs used as local variable TYPE annotations
             # (e.g. `const name: enum { ... } = value`). GitGalaxy's regex ignores these because it
             # requires the `enum` to be on the right side of the `=`.
@@ -943,9 +1065,12 @@ def _get_zig_container_name(node: Any, max_hops: int = 6) -> Optional[str]:
 
             if eq_node and node.start_byte < eq_node.start_byte:
                 return None
+            # `var poller = f(enum {..})` is a value, not a type called `poller`
+            if passed_to_call and any(child.type == "var" for child in current.children):
+                return None
 
             for child in current.children:
-                if child.type == "IDENTIFIER":
+                if child.type == "identifier":
                     return child.text.decode("utf8")
             return None
         current = current.parent
@@ -953,7 +1078,7 @@ def _get_zig_container_name(node: Any, max_hops: int = 6) -> Optional[str]:
     return None
 
 
-def _find_haskell_signature_for_bind(bind_node: Any) -> Optional[Any]:
+def _find_haskell_signature_for_bind(bind_node: Any) -> Any | None:
     """#1566: a "bind" node (point-free `name = expr`) has no type info of its own -- the arrow
     that would make it a real function lives on a SIBLING "signature" node (`name :: A -> B`)
     under the same parent declarations list, matched by name. Returns None if no such sibling
@@ -973,7 +1098,7 @@ def _find_haskell_signature_for_bind(bind_node: Any) -> Optional[Any]:
     return None
 
 
-def _unwrap_haskell_signature_type(type_node: Optional[Any]) -> Optional[Any]:
+def _unwrap_haskell_signature_type(type_node: Any | None) -> Any | None:
     """#1566: a signature's "type" field isn't always the arrow-chain directly -- a typeclass
     constraint (`Walkable Inline a => a -> a`) wraps it in a "context" node, and an explicit
     `forall a. ...` wraps that again in a "forall" node, both of which expose the real
@@ -986,7 +1111,7 @@ def _unwrap_haskell_signature_type(type_node: Optional[Any]) -> Optional[Any]:
     return type_node
 
 
-def _count_haskell_signature_arrows(type_node: Optional[Any]) -> int:
+def _count_haskell_signature_arrows(type_node: Any | None) -> int:
     """#1566: mirrors detector.py's `_count_haskell_type_arrows` (#1209) on the ground-truth
     side -- curried arity is the top-level arrow count, right-associated (`a -> b -> c` nests as
     `function(a, ->, function(b, ->, c))`), so only the "result" field is ever recursed into.
@@ -1000,7 +1125,7 @@ def _count_haskell_signature_arrows(type_node: Optional[Any]) -> int:
     return 1 + _count_haskell_signature_arrows(type_node.child_by_field_name("result"))
 
 
-def _haskell_signature_type_is_io_action(type_node: Optional[Any]) -> bool:
+def _haskell_signature_type_is_io_action(type_node: Any | None) -> bool:
     """#2934: mirrors detector.py's `_haskell_arrowless_signature_is_action` on the ground-truth
     side. An arrowless signature whose (already-unwrapped) type is a bare `IO ...` application
     (`IO ()`, `IO a`) is a zero-arg IO action -- a real entry point that opens an executable block
@@ -1016,7 +1141,182 @@ def _haskell_signature_type_is_io_action(type_node: Optional[Any]) -> bool:
     return node is not None and node.type == "name" and node.text == b"IO"
 
 
-def _get_node_name(node: Any) -> Optional[str]:
+_ADA_SUBPROGRAM_NODES = frozenset(NODE_MAPS["ada"]["func_node_types"])
+
+
+def _julia_definition_call(node: Any) -> Any | None:
+    """The call_expression (or bare identifier, for a `function f end` stub) that names a Julia function definition."""
+    if node.type == "function_definition":
+        sig = next((c for c in node.named_children if c.type == "signature"), None)
+        inner = sig.named_children[0] if sig is not None and sig.named_children else None
+    elif node.type == "assignment" and node.named_children:
+        inner = node.named_children[0]
+    else:
+        return None
+    while inner is not None and inner.type in ("typed_expression", "where_expression") and inner.named_children:
+        inner = inner.named_children[0]
+    if inner is None:
+        return None
+    if inner.type == "call_expression" or (node.type == "function_definition" and inner.type == "identifier"):
+        return inner
+    return None
+
+
+def _julia_callee_name(call: Any) -> str | None:
+    target = call if call.type == "identifier" else (call.named_children[0] if call.named_children else None)
+    while target is not None and target.type in ("curly_expression", "parametrized_type_expression"):
+        target = target.named_children[0] if target.named_children else None
+    if target is None:
+        return None
+    if target.type == "identifier":
+        return target.text.decode("utf8")
+    if target.type == "field_expression":  # Base.show -> show
+        last = [c for c in target.named_children if c.type == "identifier"]
+        return last[-1].text.decode("utf8") if last else None
+    return None
+
+
+_R_ASSIGN_OPERATORS = frozenset({"<-", "<<-", "=", ":="})
+
+
+def _r_assigned_name(node: Any) -> str | None:
+    """R: the name a function_definition is assigned to (`f <- function`, `obj$f <- function`, `` `a b` <- function ``)."""
+    parent = node.parent
+    if parent is None or parent.type != "binary_operator":
+        return None
+    rhs = parent.child_by_field_name("rhs")
+    op = parent.child_by_field_name("operator")
+    if rhs is None or rhs.start_byte != node.start_byte or op is None or op.type not in _R_ASSIGN_OPERATORS:
+        return None
+    lhs = parent.child_by_field_name("lhs")
+    if lhs is None:
+        return None
+    if lhs.type == "identifier":
+        return lhs.text.decode("utf8").strip("`")
+    if lhs.type == "string":
+        content = next((c for c in lhs.named_children if c.type == "string_content"), None)
+        return content.text.decode("utf8") if content is not None else None
+    if lhs.type in ("extract_operator", "namespace_operator"):  # obj$f / pkg::f -> f
+        ids = [c for c in lhs.named_children if c.type == "identifier"]
+        return ids[-1].text.decode("utf8") if ids else None
+    return None
+
+
+def _fsharp_member_name(node: Any) -> str | None:
+    """A member's method name (`this.Foo(x)` -> `Foo`); only a method (it has `args`) counts, never a property."""
+    if node.child_by_field_name("args") is None:
+        return None
+    nm = node.child_by_field_name("name")
+    if nm is None:
+        return None
+    method = nm.child_by_field_name("method")
+    return (method if method is not None else nm).text.decode("utf8")
+
+
+def _fsharp_and_bindings(node: Any) -> list[tuple[str, int, int]]:
+    """The `and` bindings of an F# `let rec a x = .. and b y = ..` node: (name, line, parameter count) for each
+    function_declaration_left after the first. An `and` value binding is not a function and is skipped."""
+    out: list[tuple[str, int, int]] = []
+    lefts = [c for c in node.named_children if c.type == "function_declaration_left"]
+    for left in lefts[1:]:
+        nm = next((c for c in left.named_children if c.type in ("identifier", "op_identifier")), None)
+        pats = next((c for c in left.named_children if c.type == "argument_patterns"), None)
+        if nm is None or pats is None:
+            continue
+        kids = pats.named_children
+        pc = 0 if len(kids) == 1 and kids[0].text.strip() == b"()" else len(kids)
+        out.append((nm.text.decode("utf8"), left.start_point[0] + 1, pc))
+    return out
+
+
+def _nim_type_name(node: Any) -> str | None:
+    """The name of a Nim `type` entry that declares a class, from its primaryTypeDef node."""
+    declares = any(
+        c.type in ("objectDecl", "enumDecl", "tupleDecl", "conceptDecl")
+        or (c.type == "primaryPrefix" and c.text.split()[:1] == [b"distinct"])
+        for c in node.named_children
+    )
+    sym = node.prev_named_sibling
+    while sym is not None and sym.type != "symbol":
+        sym = sym.prev_named_sibling
+    return sym.text.decode("utf8") if declares and sym is not None else None
+
+
+def _julia_type_name(node: Any) -> str | None:
+    """The name of a Julia type or module definition: the first identifier of its `type_head`, or its own."""
+    head = next((c for c in node.named_children if c.type == "type_head"), node)
+    stack = [head]
+    while stack:
+        cur = stack.pop()
+        if cur.type == "identifier":
+            return cur.text.decode("utf8")
+        stack.extend(reversed(cur.named_children))
+    return None
+
+
+def _objc_is_no_type_declaration(node: Any) -> bool:
+    """#11125: an ObjC bodyless struct/union/enum, or an `@interface A (Cat)` / `A ()` category, declares no type."""
+    if node.type == "class_interface":
+        return any(c.type in ("(", "category") for c in node.children)
+    return node.child_by_field_name("body") is None
+
+
+def _get_node_name(node: Any) -> str | None:
+    if node.type == "primaryTypeDef":
+        return _nim_type_name(node)
+    if node.type in ("struct_definition", "abstract_definition", "primitive_definition") and any(
+        c.type == "type_head" for c in node.named_children
+    ):
+        return _julia_type_name(node)
+    if node.type == "module_definition" and any(c.type == "identifier" for c in node.named_children):
+        return _julia_type_name(node)
+    if node.type == "function_or_value_defn":
+        # F#: a function has a function_declaration_left (name then argument_patterns); a value has a
+        # value_declaration_left and is not a function.
+        left = node.named_children[0] if node.named_children else None
+        if left is not None and left.type == "function_declaration_left":
+            nm = next((c for c in left.named_children if c.type in ("identifier", "op_identifier")), None)
+            return nm.text.decode("utf8") if nm is not None else None
+        return None
+    if node.type == "method_or_prop_defn":
+        return _fsharp_member_name(node)
+    if node.type == "assignment":
+        # Julia short form: only a call-shaped left side defines a function.
+        call = _julia_definition_call(node)
+        return _julia_callee_name(call) if call is not None else None
+    if node.type == "function_definition" and any(c.type == "signature" for c in node.named_children):
+        # Julia only: its function_definition holds a `signature`. Other languages share the node type and fall through.
+        call = _julia_definition_call(node)
+        return _julia_callee_name(call) if call is not None else None
+    if node.type == "routine":
+        # Nim: the routine's name is its first `symbol` child (an operator keeps its backticks); there is no name field.
+        sym = next((c for c in node.named_children if c.type == "symbol"), None)
+        return sym.text.decode("utf8") if sym is not None else None
+    if node.type == "function_definition":
+        # R: the grammar tags the `function` / `\\` keyword token as the node's `name` field, so the generic lookup
+        # would return the word "function". An identifier there means a different language; for the keyword token the
+        # assignment around the function names it (None for an anonymous function).
+        kw = node.child_by_field_name("name")
+        if kw is not None and kw.type in ("function", "\\"):
+            return _r_assigned_name(node)
+    if node.type == "fun_decl":
+        # Erlang: the name lives on the form's first function_clause.
+        clause = next((c for c in node.named_children if c.type == "function_clause"), None)
+        nm = clause.child_by_field_name("name") if clause is not None else None
+        return nm.text.decode("utf8") if nm is not None else None
+    if node.type == "method_def":
+        # Crystal: for a setter `def name=(value)` the grammar reads `name` as the name and misparses `=(value)` as an
+        # assignment, so the name lost its `=`. The engine (correctly) records `name=`: rebuild it when the `=` sits
+        # directly against the name and is not part of an operator (`==`, `=~`, `=>`).
+        nm = node.child_by_field_name("name")
+        if nm is None:
+            return None
+        text = nm.text.decode("utf8")
+        offset = nm.end_byte - node.start_byte
+        following = node.text[offset : offset + 2]
+        if nm.type == "identifier" and following[:1] == b"=" and following[1:2] not in (b"=", b"~", b">"):
+            return text + "="
+        return text
     if node.type == "bind":
         # #1566: only a real function -- see func_node_types' haskell entry for the full
         # rationale. Checked first, ahead of the generic "name" field fast path below, since
@@ -1106,6 +1406,22 @@ def _get_node_name(node: Any) -> Optional[str]:
             if child.type == "operator":
                 seen_keyword = True
         return None
+
+    if node.type in _ADA_SUBPROGRAM_NODES:
+        # Ada: the grammar nests the name inside the node's procedure_/function_specification child.
+        spec = next(
+            (c for c in node.named_children if c.type in ("procedure_specification", "function_specification")),
+            None,
+        )
+        ada_name = spec.child_by_field_name("name") if spec is not None else None
+        return ada_name.text.decode("utf8") if ada_name is not None else None
+
+    if node.type == "create_table":
+        # SQL: the name sits on a nested object_reference (`schema.name` -> the `name` field). The schema prefix is
+        # dropped and the identifier quotes (`"x"`, backticks, `[x]`) are stripped, as GitGalaxy's recorded name does.
+        ref = next((c for c in node.named_children if c.type == "object_reference"), None)
+        nm = ref.child_by_field_name("name") if ref is not None else None
+        return nm.text.decode("utf8").strip('"`[]') if nm is not None else None
 
     name_node = node.child_by_field_name("name")
     if name_node:
@@ -1292,7 +1608,10 @@ def _get_node_name(node: Any) -> Optional[str]:
     if node.type == "function_statement":
         for child in node.children:
             if child.type == "function_name":
-                return child.text.decode("utf8")
+                # #3303: tree-sitter keeps the scope qualifier (`script:Write-Log`); the engine's
+                # func_start deliberately steps over it (`global|script|local|private:`) and
+                # names the function `Write-Log`, so compare on the bare name.
+                return re.sub(r"^(?:global|script|local|private):", "", child.text.decode("utf8"), flags=re.I)
         return None
     # #1295: enum_statement has the identical no-name-field shape as class_statement above --
     # powershell's own class_start regex already intentionally matches "class|enum" (its comment
@@ -1304,14 +1623,8 @@ def _get_node_name(node: Any) -> Optional[str]:
                 return child.text.decode("utf8")
         return None
 
-    # #1313: zig's FnProto has no "name" field -- the identifier is a plainly-typed "IDENTIFIER"
-    # child. ContainerDecl has no name of its own at all -- see _get_zig_container_name.
-    if node.type == "FnProto":
-        for child in node.children:
-            if child.type == "IDENTIFIER":
-                return child.text.decode("utf8")
-        return None
-    if node.type in ("ContainerDecl", "ErrorSetDecl"):
+    # #1313: zig containers have no name of their own -- see _get_zig_container_name.
+    if node.type in _ZIG_CONTAINERS:
         return _get_zig_container_name(node)
 
     # #1295: go's type_declaration (struct/interface/type-alias) has no "name" field of its own --
@@ -1381,7 +1694,7 @@ def _get_node_name(node: Any) -> Optional[str]:
     return None
 
 
-def _find_c_style_parameter_list(node: Any) -> Optional[Any]:
+def _find_c_style_parameter_list(node: Any) -> Any | None:
     """Mirrors `_unwrap_c_style_declarator`'s walk, but stops at the first `function_declarator`
     and returns its "parameters" field instead of a name. Needed for the identical reason: C/C++'s
     `function_definition` has no top-level "parameters" field either -- it sits on the
@@ -1527,11 +1840,71 @@ def _count_perl_real_args(node: Any) -> int:
     return total
 
 
+def _count_ada_params(node: Any) -> int:
+    """Ada parameters: each parameter_specification names one or more parameters (`L, R : Boolean` is two). The names are
+    its unnamed `identifier` children; the type's identifier carries the `subtype_mark` field and is not counted."""
+    spec = next(
+        (c for c in node.named_children if c.type in ("procedure_specification", "function_specification")), None
+    )
+    formal = next((c for c in spec.named_children if c.type == "formal_part"), None) if spec is not None else None
+    if formal is None:
+        return 0
+    total = 0
+    for ps in formal.named_children:
+        if ps.type == "parameter_specification":
+            total += sum(
+                1 for i, c in enumerate(ps.children) if c.type == "identifier" and ps.field_name_for_child(i) is None
+            )
+    return total
+
+
 def _get_param_count(node: Any, lang: str = "") -> int:
+    if lang == "ada" and node.type in _ADA_SUBPROGRAM_NODES:
+        return _count_ada_params(node)
     if lang == "shell" and node.type == "function_definition":
         return _count_shell_real_positional_max(node)
     if lang == "perl" and node.type in _PERL_SUB_NODE_TYPES:
         return _count_perl_real_args(node)
+    if lang == "fsharp" and node.type == "function_or_value_defn":
+        left = node.named_children[0] if node.named_children else None
+        pats = (
+            next((c for c in left.named_children if c.type == "argument_patterns"), None) if left is not None else None
+        )
+        if pats is None:
+            return 0
+        kids = pats.named_children
+        return 0 if len(kids) == 1 and kids[0].text.strip() == b"()" else len(kids)
+    if lang == "fsharp" and node.type == "method_or_prop_defn":
+        args = node.child_by_field_name("args")
+        if args is None or args.type != "paren_pattern":
+            return 0  # `()` is a unit constant, not a parameter
+        inner = args.named_children
+        if not inner:
+            return 0
+        return len(inner[0].named_children) if inner[0].type == "repeat_pattern" else 1
+    if lang == "r" and node.type == "function_definition":
+        params = node.child_by_field_name("parameters")
+        return sum(1 for c in params.named_children if c.type == "parameter") if params is not None else 0
+    if lang == "julia" and node.type in ("function_definition", "assignment"):
+        call = _julia_definition_call(node)
+        args = next((c for c in call.named_children if c.type == "argument_list"), None) if call is not None else None
+        return len(args.named_children) if args is not None else 0
+    if lang == "nim" and node.type == "routine":
+        # each paramColonEquals declares one or more names (`y, z: string` is two): its direct `symbol` children
+        plist = next((c for c in node.named_children if c.type == "paramList"), None)
+        if plist is None:
+            return 0
+        return sum(1 for pc in plist.named_children for c in pc.named_children if c.type == "symbol")
+    if lang == "erlang" and node.type == "fun_decl":
+        # the first clause head's argument expressions are its `args` field (an expr_args node)
+        clause = next((c for c in node.named_children if c.type == "function_clause"), None)
+        args = clause.child_by_field_name("args") if clause is not None else None
+        return len(args.named_children) if args is not None else 0
+    if lang == "crystal" and node.type == "method_def":
+        # Crystal's parameter list is the `params` field (not `parameters`), holding param / splat_param /
+        # double_splat_param / block_param children.
+        params = node.child_by_field_name("params")
+        return sum(1 for c in params.named_children if c.type.endswith("param")) if params is not None else 0
     params_node = node.child_by_field_name("parameters")
     if params_node is None and node.type == "function_definition":
         params_node = _find_c_style_parameter_list(node.child_by_field_name("declarator"))
@@ -1730,7 +2103,9 @@ def _get_param_count(node: Any, lang: str = "") -> int:
         # "parameter" node sitting directly as a sibling of the "(", ")" tokens. Every real swift
         # function with 1+ params was measured as having 0 (confirmed:
         # `func bar(x: Int, y: String) -> Int` measured real=0 against GitGalaxy's correct got=2).
-        return sum(1 for child in node.children if child.type == "parameter")
+        # zig: wrapped in a "parameters" node.
+        holder = next((c for c in node.children if c.type == "parameters"), node)
+        return sum(1 for child in holder.children if child.type == "parameter")
     elif node.type == "init_declaration":
         # swift initializers: same bare "parameter" sibling shape as function_declaration above.
         return sum(1 for child in node.children if child.type == "parameter")
@@ -1740,10 +2115,6 @@ def _get_param_count(node: Any, lang: str = "") -> int:
         for child in node.children:
             if child.type == "class_method_parameter_list":
                 return sum(1 for p in child.children if p.type == "class_method_parameter")
-    elif node.type == "FnProto":
-        for child in node.children:
-            if child.type == "ParamDeclList":
-                return sum(1 for p in child.children if p.type == "ParamDecl")
     elif node.type in ("method_definition", "method_declaration"):
         # #1314 (follow-up): objc's keyword-message methods have no "parameters"/"parameter"
         # field at all -- each `label:(Type)name` segment is its own plainly-typed
@@ -2244,7 +2615,22 @@ def _find_blind_spot_ranges(root_node: Any, ts_lang: str) -> list[tuple[int, int
     return ranges
 
 
-def _find_trailing_error_cascade_start(root_node: Any, min_span_lines: int = 500) -> Optional[int]:
+def _grammar_for(lang: str, ts_lang: str, source: bytes) -> str:
+    """#10791: Flow-annotated javascript needs a grammar that reads types. The 1.28 javascript grammar can make
+    a whole Flow file one ERROR, or stretch one function over its neighbours; tsx parses it."""
+    return "tsx" if lang == "javascript" and b"@flow" in source[:2000] else ts_lang
+
+
+def _tcl_chunk_roots(parser: Any, code_bytes: bytes) -> list[Any]:
+    """#10791: the 1.28 tcl grammar can turn one construct into a root ERROR over the whole file, hiding
+    the procs in it (sqlite's testrunner.tcl: 10 of 40 left). Re-parse such a file one top-level `proc`
+    at a time, padded with newlines so line numbers stay the file's own."""
+    lines = code_bytes.splitlines(True)
+    starts = [0, *(i for i, line in enumerate(lines) if i and line.startswith(b"proc ")), len(lines)]
+    return [parser.parse(b"\n" * a + b"".join(lines[a:b])).root_node for a, b in zip(starts, starts[1:])]
+
+
+def _find_trailing_error_cascade_start(root_node: Any, min_span_lines: int = 500) -> int | None:
     """#1567: some real-world files trigger a grammar parse error on ONE construct that then
     corrupts recovery for everything downstream in the same file -- not a small, cleanly-
     recovered ERROR node, but one that swallows a large trailing region all the way (or nearly)
@@ -2262,7 +2648,7 @@ def _find_trailing_error_cascade_start(root_node: Any, min_span_lines: int = 500
     that recovers before EOF does NOT match this and is left alone, same as before).
     """
     total_lines = root_node.end_point[0] + 1
-    best_start: Optional[int] = None
+    best_start: int | None = None
 
     def walk(node: Any) -> None:
         nonlocal best_start
@@ -2279,7 +2665,7 @@ def _find_trailing_error_cascade_start(root_node: Any, min_span_lines: int = 500
     return best_start
 
 
-def measure_gg_only(lang: str) -> Optional[dict]:
+def measure_gg_only(lang: str) -> dict | None:
     """Plain GitGalaxy-only count for a language with no tree-sitter comparison at all (see
     _gg_only_langs). Runs the same corpus/engine-scan pipeline as measure() but skips the
     tree-sitter parse/diff step entirely -- there's no NODE_MAPS entry to parse against -- and
@@ -2309,6 +2695,12 @@ def measure_gg_only(lang: str) -> Optional[dict]:
         finally:
             conn.close()
     return {"files_scanned": len(files), "found_functions": found_functions, "found_classes": found_classes}
+
+
+def _is_swift_extension(node) -> bool:
+    """True for tree-sitter-swift's `class_declaration` node spelled `extension` (its declaration_kind token)."""
+    kind = node.child_by_field_name("declaration_kind")
+    return kind is not None and kind.text == b"extension"
 
 
 def measure(lang: str, verbose: bool = False) -> dict:
@@ -2366,11 +2758,17 @@ def measure(lang: str, verbose: bool = False) -> dict:
                     continue
                 try:
                     code_bytes = path.read_bytes()
-                    tree = parser.parse(code_bytes)
+                    grammar = _grammar_for(lang, ts_lang, code_bytes)
+                    file_parser = parser if grammar == ts_lang else tree_sitter_language_pack.get_parser(grammar)
+                    tree = file_parser.parse(code_bytes)
                 except Exception:
                     continue
 
-                trailing_error_start = _find_trailing_error_cascade_start(tree.root_node)
+                roots = [tree.root_node]
+                if lang == "tcl" and tree.root_node.type == "ERROR":
+                    roots = _tcl_chunk_roots(parser, code_bytes)
+
+                trailing_error_start = _find_trailing_error_cascade_start(tree.root_node) if len(roots) == 1 else None
                 blind_spot_ranges = _find_blind_spot_ranges(tree.root_node, ts_lang)
                 dead_preproc_ranges = _find_dead_preproc_ranges(tree.root_node, ts_lang)
                 macro_hallucinations = _KNOWN_MACRO_HALLUCINATIONS.get(lang, frozenset())
@@ -2414,9 +2812,17 @@ def measure(lang: str, verbose: bool = False) -> dict:
                             real_func_node_by_occ[(name, abs_line)] = sub_node
                         return
 
+                    if lang == "fsharp" and node.type == "function_or_value_defn":
+                        # #9200: `let rec a x = ... and b x = ...` is ONE node holding two bindings; the first is
+                        # counted below, each `and` binding after it is its own function.
+                        for name, line, pc in _fsharp_and_bindings(node):
+                            raw_ts_funcs.setdefault(name, []).append((line, pc))
+                            real_funcs.setdefault(name, []).append((line, pc))
+                            real_func_node_by_occ[(name, line)] = node
+
                     if node.type in func_node_types:
                         raw_name = _get_node_name(node)
-                        if raw_name and not (lang == "haskell" and is_continuation_clause):
+                        if raw_name and not (lang in ("haskell", "erlang") and is_continuation_clause):
                             raw_ts_funcs.setdefault(raw_name, []).append(
                                 (node.start_point[0] + 1, _get_param_count(node, lang))
                             )
@@ -2462,8 +2868,15 @@ def measure(lang: str, verbose: bool = False) -> dict:
                             c.type in ("ERROR", "class_specifier") for c in node.children
                         )
                         if (
+                            # #11125: a zig `extern fn name(...) T;` has no body (a prototype), so
+                            # func_start no longer counts it; tree-sitter reads it as function_declaration.
                             (lang == "perl" and node.child_by_field_name("body") is None)
-                            or (lang == "haskell" and is_continuation_clause)
+                            or (
+                                lang == "zig"
+                                and node.child_by_field_name("body") is None
+                                and not any(c.type == "block" for c in node.children)
+                            )
+                            or (lang in ("haskell", "erlang") and is_continuation_clause)
                             # #2463: inside a tree-sitter-cpp ERROR span (a `_FORCE_INLINE_`-style
                             # macro before a member desyncs the parse) tree-sitter's names are
                             # noise -- bare `for` / `bool` / `void`, a field name read as a
@@ -2551,7 +2964,9 @@ def measure(lang: str, verbose: bool = False) -> dict:
                                     start_line = node.start_point[0] + 1
                                     real_funcs.setdefault(name, []).append((start_line, _get_param_count(node, lang)))
                                     real_func_node_by_occ[(name, start_line)] = node
-                    elif node.type in class_node_types:
+                    elif node.type in class_node_types and not (lang == "swift" and _is_swift_extension(node)):
+                        # #11122 contract C5: a Swift `extension` adds members to a type declared elsewhere,
+                        # so it is not a type declaration (tree-sitter-swift reuses `class_declaration` for it)
                         raw_class_name = _get_node_name(node)
                         if raw_class_name:
                             raw_ts_classes.add(raw_class_name)
@@ -2562,9 +2977,11 @@ def measure(lang: str, verbose: bool = False) -> dict:
                         # cpp/class/existence/agree[gitgalaxy,tree_sitter]_vs[ctags] (95
                         # occurrences, e.g. godot/editor_node.h:68's `class
                         # AudioStreamPreviewGenerator;`).
-                        if (lang in ("c", "cpp") and node.child_by_field_name("body") is None) or (
-                            lang == "cpp" and _is_cpp_unscoped_enum(node)
-                        ):
+                        # #11122: cpp's class_start now names a plain `enum Name {` too, so an unscoped enum
+                        # with a body is a real class-analog here, as it already is for C
+                        if lang in ("c", "cpp") and node.child_by_field_name("body") is None:
+                            pass
+                        elif lang == "objective-c" and _objc_is_no_type_declaration(node):
                             pass
                         else:
                             name = _get_node_name(node)
@@ -2580,8 +2997,13 @@ def measure(lang: str, verbose: bool = False) -> dict:
                     # by `go LineBreak = " "`), and tree-sitter emits that comment as its
                     # own sibling node in between, which would otherwise wrongly split one
                     # real clause-group into two.
-                    last_clause_name: Optional[str] = None
+                    last_clause_name: str | None = None
+                    erlang_form_open = False  # the previous fun_decl ended in `;`: the next one continues it
                     for child in node.children:
+                        if lang == "erlang" and child.type == "fun_decl":
+                            walk(child, is_continuation_clause=erlang_form_open)
+                            erlang_form_open = child.text.rstrip().endswith(b";")
+                            continue
                         if lang == "haskell" and child.type == "comment":
                             walk(child)
                             continue
@@ -2595,7 +3017,8 @@ def measure(lang: str, verbose: bool = False) -> dict:
                             last_clause_name = None
                         walk(child, is_continuation_clause=child_is_continuation)
 
-                walk(tree.root_node)
+                for root in roots:
+                    walk(root)
 
                 metrics["files_scanned"] += 1
 
@@ -2807,6 +3230,14 @@ _GATED_METRICS = (
 )
 _GROUND_TRUTH_METRICS = ("corpus_path", "files_scanned", "real_functions", "real_classes")
 _INFORMATIONAL_METRICS = ("args_comparable",)
+_GROUND_TRUTH_FOR = {"found_functions": "real_functions", "found_classes": "real_classes"}
+# #11125: a drop in a gated count that the engine intends and the oracle cannot share. Keyed by language, then metric:
+# (baseline value it applies to, lowest accepted current value). It holds only while the committed baseline is still
+# that value, so after `--regenerate` writes the new number the entry is inert and a further drop fails as usual.
+# Fortran: tree-sitter counts the procedure declarations inside `interface ... end interface` (7 in the crucible, 6 of
+# them with arguments); the engine's func_start skips them (`fortran_interface_body` scope filter, they are
+# declarations of a procedure defined elsewhere), so found_functions 246 -> 239 and args_exact_match 244 -> 238.
+_INTENDED_DROPS = {"fortran": {"found_functions": (246, 239), "args_exact_match": (244, 238)}}
 _ALL_BASELINE_KEYS = (*[k for k, _ in _GATED_METRICS], *_GROUND_TRUTH_METRICS, *_INFORMATIONAL_METRICS)
 
 
@@ -2830,6 +3261,14 @@ def _regressions(current: dict, baseline: dict, lang: str | None = None) -> list
             continue
         cur, base = current[key], baseline[key]
         worse = cur < base if direction == "higher_is_better" else cur > base
+        # #11125: when the ground truth behind a found count moved (a NODE_MAPS change that follows a signal
+        # contract), absolute counts no longer compare: judge recall (found / real) instead. extra_* stays absolute.
+        real_key = _GROUND_TRUTH_FOR.get(key)
+        if worse and real_key and baseline.get(real_key) and current.get(real_key) != baseline[real_key]:
+            worse = cur / max(current[real_key], 1) < base / baseline[real_key]
+        allowed = _INTENDED_DROPS.get(lang or "", {}).get(key)
+        if worse and allowed and base == allowed[0] and cur >= allowed[1]:
+            worse = False
         if worse:
             regressions.append(f"{key}: {base} -> {cur} ({direction.replace('_', ' ')}, this got worse)")
     return regressions
@@ -3013,14 +3452,14 @@ _TABLE_END = "<!-- TREE_SITTER_ACCURACY_TABLE:END -->"
 _LANGUAGE_STANDARDS_PATH = REPO_ROOT / "gitgalaxy" / "standards" / "language_standards" / "__init__.py"
 
 
-def _ratio_pct(numerator: int, denominator: int) -> Optional[float]:
+def _ratio_pct(numerator: int, denominator: int) -> float | None:
     """None (-> "N/A") when the denominator is 0, same convention the baseline JSON itself uses."""
     if denominator <= 0:
         return None
     return round(100.0 * numerator / denominator, 1)
 
 
-def _fmt_pct(value: Optional[float]) -> str:
+def _fmt_pct(value: float | None) -> str:
     return "N/A" if value is None else f"{value}%"
 
 
@@ -3499,7 +3938,7 @@ _HISTORY_RAW_FIELDS = (
 )
 
 
-def _try_load_latest_history_batch() -> Optional[tuple[str, str, dict[str, dict[str, int]]]]:
+def _try_load_latest_history_batch() -> tuple[str, str, dict[str, dict[str, int]]] | None:
     """Same as `_load_latest_history_batch` but returns None instead of exiting when the CSV
     doesn't exist yet or is empty, so `run_history` can use it to detect "first run ever" and
     skip the unchanged-batch comparison rather than treating an empty file as an error."""
@@ -3657,15 +4096,15 @@ def generate_chart_svg() -> str:
         col_x = panel_x + badge_col_w
 
         gg_fractions: dict[str, tuple[int, int]] = {}
-        gg_values: dict[str, Optional[float]] = {}
+        gg_values: dict[str, float | None] = {}
         ts_fractions: dict[str, tuple[int, int]] = {}
-        ts_values: dict[str, Optional[float]] = {}
+        ts_values: dict[str, float | None] = {}
         # GG-only languages (see _gg_only_langs): no tree-sitter side at all, so gg_values/
         # ts_values stay None for them (nothing to score as a ratio) -- gg_count instead carries
         # a raw found-count for the one or two panels where that's meaningful (Func Recall always;
         # Class Recall only if this language's own class_start rule exists at all), rendered as a
         # distinct neutral full-width bar rather than a red->blue scored one.
-        gg_count: dict[str, Optional[int]] = {}
+        gg_count: dict[str, int | None] = {}
         for lang in langs_all:
             row = data[lang]
             if row.get("gg_only"):
@@ -3805,7 +4244,7 @@ def run_chart() -> int:
 _BLURB_MIN_DELTA_PP = 1.0  # ignore sub-noise wobble; a real regex/rule change moves this by more.
 
 
-def _load_last_two_batches() -> Optional[tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]]]:
+def _load_last_two_batches() -> tuple[dict[str, dict[str, int]], dict[str, dict[str, int]]] | None:
     """Returns (previous_batch_data, latest_batch_data) -- each {lang: {raw_field: int}} -- for
     the two most recent DISTINCT timestamp_utc values in the history CSV, or None if fewer than
     two batches have been recorded yet (nothing to diff a first-ever run against)."""

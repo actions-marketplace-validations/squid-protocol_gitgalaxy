@@ -22,11 +22,19 @@ import logging
 import math
 from typing import Any
 
+from gitgalaxy.metrics import archetype_parity
 from gitgalaxy.standards import analysis_lens
 
 logger = logging.getLogger(__name__)
 
-NONCODE_FILE_ARCHETYPES = {"Declarative / Non-Code", "Data / Markup / Trivial"}
+# Default non-code labels; the set in force also includes the loaded file brain's own
+# ``noncode_archetypes`` (see archetype_parity.noncode_file_archetypes).
+NONCODE_FILE_ARCHETYPES = set(archetype_parity.DEFAULT_NONCODE_FILE_ARCHETYPES)
+
+
+def noncode_file_archetypes() -> frozenset[str]:
+    return archetype_parity.noncode_file_archetypes(analysis_lens.FILE_ARCHETYPE_BRAIN)
+
 
 # Quantile-range runtime canary (#3125, mechanism c). Each brain ships the frozen
 # reference quantiles a feature was trained over; a scan whose observed values
@@ -47,6 +55,48 @@ def _warn_once(msg: str) -> None:
     if msg not in _logged_parity_warnings:
         _logged_parity_warnings.add(msg)
         logger.warning(msg)
+
+
+def loaded_brains() -> dict[str, dict]:
+    """The four archetype brains this engine classifies with, keyed by
+    ``archetype_parity.LEVELS``."""
+    return {
+        "function": analysis_lens.GENERAL_FUNCTION_INFERENCE_MODEL,
+        "file": analysis_lens.GENERAL_FILE_INFERENCE_MODEL,
+        "composition_file": analysis_lens.FILE_ARCHETYPE_BRAIN,
+        "composition_repo": analysis_lens.REPO_ARCHETYPE_BRAIN,
+    }
+
+
+def validation_status() -> dict[str, Any]:
+    """The per-level archetype trust state for this engine (#4100). Static per
+    engine build -- it depends only on the shipped brains and record."""
+    return archetype_parity.validation_status(loaded_brains(), analysis_lens.ARCHETYPE_VALIDATION)
+
+
+# withheld_levels() hashes the brains; classify_file runs once per file. Cache on
+# the identity of the loaded brain objects so a test that swaps one still sees a
+# fresh answer.
+_withheld_cache: tuple[tuple[int, ...], frozenset[str]] | None = None
+
+
+def withheld_levels() -> frozenset[str]:
+    """Levels that are structurally INVALID for the loaded brains; their labels are
+    replaced by ``archetype_parity.WITHHELD_LABEL``."""
+    global _withheld_cache
+    brains = loaded_brains()
+    key = tuple(id(b) for b in brains.values())
+    if _withheld_cache is None or _withheld_cache[0] != key:
+        problems = archetype_parity.structural_problems(brains)
+        withheld = frozenset(lvl for lvl, ps in problems.items() if any(sev == "INVALID" for sev, _ in ps))
+        for lvl in sorted(withheld):
+            why = "; ".join(m for sev, m in problems[lvl] if sev == "INVALID")
+            _warn_once(
+                f"{lvl} archetype brain is INVALID for this engine; its labels are withheld "
+                f"({archetype_parity.WITHHELD_LABEL!r}) until the brains are retrained (#4100): {why}"
+            )
+        _withheld_cache = (key, withheld)
+    return _withheld_cache[1]
 
 
 def _rank(value: float, ref: list) -> float:
@@ -100,7 +150,7 @@ def _nearest(vec: list, centroids: dict):
     for name, c in centroids.items():
         if len(c) != len(vec):
             continue  # length guard (stale brain) -> unclassified
-        d = sum((a - b) * (a - b) for a, b in zip(vec, c))
+        d = sum((a - b) * (a - b) for a, b in zip(vec, c, strict=True))
         if best_d is None or d < best_d:
             best_d, best = d, name
     return best, (math.sqrt(best_d) if best_d is not None else None)
@@ -112,6 +162,15 @@ def _fit_z(dist, name, brain) -> float:
     if not zp or dist is None:
         return 0.0
     return round((dist - zp["mean"]) / (zp["std"] or 1.0), 3)
+
+
+def _encapsulation_input(tel: dict) -> float:
+    """The frozen brain's `encapsulation_ratio` input. None (#3078, never measured) is 1.0, what the
+    brain was trained on; a missing key stays 0.0."""
+    value = tel.get("encapsulation_ratio", 0.0)
+    if value is None:
+        return 1.0
+    return min(max(float(value or 0.0), 0.0), 1.0)
 
 
 def classify_file(f: dict[str, Any], drift: dict | None = None):
@@ -127,6 +186,8 @@ def classify_file(f: dict[str, Any], drift: dict | None = None):
     coding_loc = float(f.get("coding_loc", 0) or 0)
     if lang in set(b["noncode_languages"]) or coding_loc < b["min_coding_loc"]:
         return b["noncode_bucket"], 0.0
+    if "composition_file" in withheld_levels():
+        return archetype_parity.WITHHELD_LABEL, 0.0
 
     mix = tel.get("function_archetype_mix", {}) or {}
     total = sum(mix.get(a, 0) for a in b["stoich_archetypes"])
@@ -140,7 +201,7 @@ def classify_file(f: dict[str, Any], drift: dict | None = None):
         "log_function_count": math.log1p(len([u for u in f.get("functions", []) if not u.get("calls_only")])),
         "log_class_count": math.log1p(len(f.get("classes", []))),
         "log_import_count": math.log1p(len(f.get("raw_imports", []))),
-        "encapsulation_ratio": min(max(float(tel.get("encapsulation_ratio", 0.0) or 0.0), 0.0), 1.0),
+        "encapsulation_ratio": _encapsulation_input(tel),
         "doc_ratio": min(float(f.get("doc_loc", 0) or 0) / denom, 2.0),
         "control_flow_ratio": min(float(tel.get("control_flow_ratio", 0.0) or 0.0), 5.0),
         "log_pagerank": math.log1p(max(float(net.get("pagerank_score", 0.0) or 0.0), 0.0)),
@@ -188,20 +249,38 @@ def classify_repo(parsed_files: list[dict[str, Any]]):
     file_count = len(parsed_files)
     if file_count < b["min_files"]:
         return b["micro_bucket"], 0.0
+    if "composition_repo" in withheld_levels():
+        return archetype_parity.WITHHELD_LABEL, 0.0
 
     comp_counts: dict[str, int] = {}
+    noncode_labels = noncode_file_archetypes()
     noncode = 0
     total_loc = 0.0
     pageranks = []
     for f in parsed_files:
         tel = f.get("telemetry", {}) or {}
         fa = tel.get("composition_file_archetype")
-        if fa in NONCODE_FILE_ARCHETYPES:
+        if fa in noncode_labels:
             noncode += 1
         elif fa:
             comp_counts[fa] = comp_counts.get(fa, 0) + 1
         total_loc += float(f.get("coding_loc", 0) or 0)
         pageranks.append(float((tel.get("network_metrics", {}) or {}).get("pagerank_score", 0.0) or 0.0))
+
+    # Language overrides carried by the brain (owner 2026-12-13): a repo whose code is mostly one family of
+    # languages is named for it whatever its nearest centroid, e.g. "Mainframe / COBOL & Config" for COBOL/JCL/PL/I/
+    # ABAP/HLASM/REXX/Easytrieve estates. Keyed on the repo's own coding-LOC share, not on a cluster name, so a
+    # retrain that renames or splits clusters cannot silently disable it (the old rule keyed on a cluster name did).
+    overrides = b.get("language_overrides") or []
+    if overrides and total_loc > 0:
+        loc_by_lang: dict[str, float] = {}
+        for f in parsed_files:
+            lang = str(f.get("lang_id", "")).lower()
+            loc_by_lang[lang] = loc_by_lang.get(lang, 0.0) + float(f.get("coding_loc", 0) or 0)
+        for rule in overrides:
+            share = sum(loc_by_lang.get(lang, 0.0) for lang in rule["languages"]) / total_loc
+            if share >= rule["min_code_loc_share"]:
+                return rule["label"], 0.0
 
     total_code = sum(comp_counts.values())
     comp = [

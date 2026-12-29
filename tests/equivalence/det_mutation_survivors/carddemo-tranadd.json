@@ -1,0 +1,466 @@
+{
+ "format": "det-mutation-survivors/1",
+ "issue": "#4628",
+ "about": "#4628: each surviving det-port mutant stated `equivalent` or `unreachable`, with the Java change and why it cannot alter observable behaviour; proposed in a PR, reviewed by the owner. A run that kills a stated mutant fails (the claim was wrong). Ids are mutation.py's; before / after are the Java line.",
+ "verdicts": {
+  "equivalent": "the change cannot alter anything the program shows (output, screen, files, COMMAREA, abend)",
+  "unreachable": "no input of the program reaches the changed code",
+  "undefined-by-ibm": "only non-digit data in a numeric USAGE DISPLAY item, or an over-long input (out-of-range field reads), kills it (or an input an owner ruling names, RULED_UNDEFINED), and IBM documents no result for that",
+  "harness-gap": "the change alters behaviour the proof runs but does not compare (open: the harness must)",
+  "case-gap": "an input the case lacks would kill it (open: strengthen the case)"
+ },
+ "case": "carddemo-tranadd",
+ "survivors": [
+  {
+   "id": "6d5688ccd1",
+   "op": "DEL",
+   "line": 105,
+   "before": "System.arraycopy(IMAGE_s_FEEDBACK_CODE, 0, s_FEEDBACK_CODE.bytes, 0, IMAGE_s_FEEDBACK_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_FEEDBACK_CODE, 0, s_FEEDBACK_CODE.bytes, 0, IMAGE_s_FEEDBACK_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "CSUTLDTC's it VALUE image: every call writes the item before CSUTLDTC reads it (or never reads it)"
+  },
+  {
+   "id": "06062379f6",
+   "op": "DEL",
+   "line": 106,
+   "before": "System.arraycopy(IMAGE_s_LS_DATE, 0, s_LS_DATE.bytes, 0, IMAGE_s_LS_DATE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_LS_DATE, 0, s_LS_DATE.bytes, 0, IMAGE_s_LS_DATE.length); */",
+   "verdict": "equivalent",
+   "reason": "CSUTLDTC's it VALUE image: every call writes the item before CSUTLDTC reads it (or never reads it)"
+  },
+  {
+   "id": "06c737bb16",
+   "op": "CON",
+   "line": 107,
+   "before": "return Field.binary(s_OUTPUT_LILLIAN, 0, 9, 0, true, false);",
+   "after": "return Field.binary(s_OUTPUT_LILLIAN, 0, 9, 1, true, false);",
+   "verdict": "equivalent",
+   "reason": "in the called CSUTLDTC, the Field handed to CEEDAYS for OUTPUT-LILLIAN gets scale 1; CSUTLDTC never reads OUTPUT-LILLIAN after the CALL, so LS-RESULT (what COTRN02C reads back as CSUTLDTC-RESULT) is unchanged",
+   "tried": [
+    "attack-fmt-bad-orig",
+    "attack-fmt-bad-proc",
+    "attack-fmt-dates-differ"
+   ]
+  },
+  {
+   "id": "6c84ca373f",
+   "op": "DEL",
+   "line": 109,
+   "before": "System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length);",
+   "after": "/* System.arraycopy(IMAGE_s_GG_RETURN_CODE, 0, s_GG_RETURN_CODE.bytes, 0, IMAGE_s_GG_RETURN_CODE.length); */",
+   "verdict": "equivalent",
+   "reason": "CSUTLDTC's it VALUE image: every call writes the item before CSUTLDTC reads it (or never reads it)"
+  },
+  {
+   "id": "0a8057ba78",
+   "op": "DEL",
+   "line": 112,
+   "before": "f9_OUTPUT_LILLIAN = Cobol.num(Field.binary(s_OUTPUT_LILLIAN, 0, 9, 0, true, false), CS).longValue();",
+   "after": "/* f9_OUTPUT_LILLIAN = Cobol.num(Field.binary(s_OUTPUT_LILLIAN, 0, 9, 0, true, false), CS).longValue(); */",
+   "verdict": "equivalent",
+   "reason": "in the called CSUTLDTC, the unpack of OUTPUT-LILLIAN after CEEDAYS is emptied; CSUTLDTC never reads OUTPUT-LILLIAN, so CSUTLDTC-RESULT returned to COTRN02C is unchanged",
+   "tried": [
+    "attack-fmt-bad-orig",
+    "attack-fmt-bad-proc",
+    "attack-fmt-dates-differ"
+   ]
+  },
+  {
+   "id": "3e0f86939e",
+   "op": "ROR",
+   "line": 147,
+   "before": "Cobol.move(arg3.get() == null ? \"\" : arg3.get(), f39_LS_RESULT, CS);",
+   "after": "Cobol.move(arg3.get() != null ? \"\" : arg3.get(), f39_LS_RESULT, CS);",
+   "verdict": "equivalent",
+   "reason": "CSUTLDTC-RESULT is MOVEd SPACES before the CALL, so \"\" and arg3's text are the same bytes in LS-RESULT"
+  },
+  {
+   "id": "0835801c4d",
+   "op": "CON",
+   "line": 206,
+   "before": "private int[] performThru = new int[64];",
+   "after": "private int[] performThru = new int[65];",
+   "verdict": "unreachable",
+   "reason": "performThru grows only at a PERFORM nesting depth of 64; COTRN02C nests far less (a handful of paragraphs deep)"
+  },
+  {
+   "id": "f9518240f5",
+   "op": "AOR",
+   "line": 271,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f10_WS_MESSAGE.storage(), f10_WS_MESSAGE.offset() + 0, 4, false), CS);",
+   "after": "Cobol.moveFigurative(Figurative.SPACES, Field.alphanumeric(f10_WS_MESSAGE.storage(), f10_WS_MESSAGE.offset() - 0, 4, false), CS);",
+   "verdict": "equivalent",
+   "reason": "offset() + 0 and offset() - 0 are the same value"
+  },
+  {
+   "id": "de0f012427",
+   "op": "NEG",
+   "line": 321,
+   "before": "} else if ((isFcInvalidEra())) {",
+   "after": "} else if (!((isFcInvalidEra()))) {",
+   "verdict": "equivalent",
+   "reason": "the FEEDBACK-token branches only set the WS-RESULT text (e.g. 'Invalid Era'); COTRN02C reads only the SEV-CD and MSG-NUM of CSUTLDTC-RESULT, never the text"
+  },
+  {
+   "id": "feb50062df",
+   "op": "ROR",
+   "line": 362,
+   "before": "private boolean isFcInvalidEra() { return Cobol.compare(f27_FEEDBACK_TOKEN_VALUE, Cobol.hex(\"\\000\\003\\011\\315Y\\303\\305\\305\", CS), CS) == 0; }",
+   "after": "private boolean isFcInvalidEra() { return Cobol.compare(f27_FEEDBACK_TOKEN_VALUE, Cobol.hex(\"\\000\\003\\011\\315Y\\303\\305\\305\", CS), CS) != 0; }",
+   "verdict": "equivalent",
+   "reason": "the FEEDBACK-token branches only set the WS-RESULT text; COTRN02C reads only the SEV-CD and MSG-NUM of CSUTLDTC-RESULT, never the text"
+  },
+  {
+   "id": "90c05de5a5",
+   "op": "LIT",
+   "line": 365,
+   "before": "private boolean isFcUnsuppRange() { return Cobol.compare(f27_FEEDBACK_TOKEN_VALUE, Cobol.hex(\"\\000\\003\\011\\321Y\\303\\305\\305\", CS), CS) == 0; }",
+   "after": "private boolean isFcUnsuppRange() { return Cobol.compare(f27_FEEDBACK_TOKEN_VALUE, Cobol.hex(\"X00\\003\\011\\321Y\\303\\305\\305\", CS), CS) == 0; }",
+   "verdict": "equivalent",
+   "reason": "the FEEDBACK-token branches only set the WS-RESULT text; COTRN02C reads only the SEV-CD and MSG-NUM of CSUTLDTC-RESULT, never the text"
+  },
+  {
+   "id": "b0c316e207",
+   "op": "ROR",
+   "line": 377,
+   "before": "private boolean isFcYearInEraZero() { return Cobol.compare(f27_FEEDBACK_TOKEN_VALUE, Cobol.hex(\"\\000\\003\\011\\331Y\\303\\305\\305\", CS), CS) == 0; }",
+   "after": "private boolean isFcYearInEraZero() { return Cobol.compare(f27_FEEDBACK_TOKEN_VALUE, Cobol.hex(\"\\000\\003\\011\\331Y\\303\\305\\305\", CS), CS) != 0; }",
+   "verdict": "equivalent",
+   "reason": "the FEEDBACK-token branches only set the WS-RESULT text; COTRN02C reads only the SEV-CD and MSG-NUM of CSUTLDTC-RESULT, never the text"
+  },
+  {
+   "id": "0237e521ae",
+   "op": "LIT",
+   "line": 504,
+   "before": "case \"CCXREF\" -> new DetCics.Store<CardXrefRecord>(cardXrefRecordRepository::findAll, e -> e.toRecord(CS), b -> CardXrefRecord.fromRecord(b, CS), e -> task.write(\"CCXREF\", () -> cardXrefRecordRepository.save(e)), e -> task.write(\"CCXREF\", () -> cardXrefRecordRepository.delete(e)), 0, 16, CS).withFindById(rec -> cardXrefRecordRepository.findById(id_CardXrefRecord(rec))).withLengths(CicsTask.recordLengths(\"CardXrefRecord\"));",
+   "after": "case \"CCXREF\" -> new DetCics.Store<CardXrefRecord>(cardXrefRecordRepository::findAll, e -> e.toRecord(CS), b -> CardXrefRecord.fromRecord(b, CS), e -> task.write(\"CCXREF\", () -> cardXrefRecordRepository.save(e)), e -> task.write(\"XCXREF\", () -> cardXrefRecordRepository.delete(e)), 0, 16, CS).withFindById(rec -> cardXrefRecordRepository.findById(id_CardXrefRecord(rec))).withLengths(CicsTask.recordLengths(\"CardXrefRecord\"));",
+   "verdict": "unreachable",
+   "reason": "delete callback for CCXREF: COTRN02C performs only READ on CCXREF (adding transactions to TRANSACT), and issues no EXEC CICS DELETE FILE('CCXREF') commands; the delete lambda is never invoked",
+   "tried": [
+    "attack-tranadd-first-entry",
+    "attack-tranadd-pf3-return"
+   ]
+  },
+  {
+   "id": "04e0ac853c",
+   "op": "CON",
+   "line": 506,
+   "before": "f23_CSUTLDTC_DATE_FORMAT = Cobol.text(Field.alphanumeric(s_CSUTLDTC_PARM, 10, 10, false), CS);",
+   "after": "f23_CSUTLDTC_DATE_FORMAT = Cobol.text(Field.alphanumeric(s_CSUTLDTC_PARM, 11, 10, false), CS);",
+   "verdict": "equivalent",
+   "reason": "unpack of CSUTLDTC-DATE-FORMAT after each CALL 'CSUTLDTC' reads it one byte to the right; CSUTLDTC never changes LS-DATE-FORMAT, the first call's re-read is overwritten by MOVE WS-DATE-FORMAT TO CSUTLDTC-DATE-FORMAT before the second CALL, and after the second CALL COTRN02C never reads CSUTLDTC-DATE-FORMAT",
+   "tried": [
+    "attack-fmt-bad-orig",
+    "attack-fmt-bad-proc",
+    "attack-fmt-dates-differ"
+   ]
+  },
+  {
+   "id": "5e14a4a7c0",
+   "op": "CON",
+   "line": 627,
+   "before": "System.arraycopy(s_DFHCOMMAREA.bytes, 0, whole, 0, s_DFHCOMMAREA.bytes.length);",
+   "after": "System.arraycopy(s_DFHCOMMAREA.bytes, 0, whole, 1, s_DFHCOMMAREA.bytes.length);",
+   "verdict": "equivalent",
+   "reason": "caWhole restores the full DFHCOMMAREA area from the EIBCALEN-narrowed copy at the end of a task. COTRN02C reads DFHCOMMAREA only as DFHCOMMAREA(1:EIBCALEN) (COTRN02C.cbl line 119, before anything here runs), and the RETURN / XCTL COMMAREA is built from CARDDEMO-COMMAREA, so the restored area's contents (a one-byte shift of them included) are not observable for a terminal task"
+  },
+  {
+   "id": "02858ed027",
+   "op": "DEL",
+   "line": 651,
+   "before": "f10_WS_RESP_CD = 0L;",
+   "after": "/* f10_WS_RESP_CD = 0L; */",
+   "verdict": "equivalent",
+   "reason": "initialState's WS-RESP-CD = ZEROS (COTRN02C.cbl line 47): every read of WS-RESP-CD (the EVALUATE and the WHEN OTHER DISPLAY after lines 584, 617, 648, 681 and 719) directly follows an EXEC CICS with RESP(WS-RESP-CD) that writes it, and the RECEIVE at line 545 only writes it, so neither VALUE ZEROS nor an earlier task's value is ever seen",
+   "tried": [
+    "attack-respcd-no-file-command",
+    "attack-respcd-startbr-fault"
+   ]
+  },
+  {
+   "id": "1218912823",
+   "op": "DEL",
+   "line": 663,
+   "before": "System.arraycopy(IMAGE_s_DFHCOMMAREA, 0, s_DFHCOMMAREA.bytes, 0, IMAGE_s_DFHCOMMAREA.length);",
+   "after": "/* System.arraycopy(IMAGE_s_DFHCOMMAREA, 0, s_DFHCOMMAREA.bytes, 0, IMAGE_s_DFHCOMMAREA.length); */",
+   "verdict": "equivalent",
+   "reason": "without initialState's copy of DFHCOMMAREA's image the area keeps what the last task left; COTRN02C reads only DFHCOMMAREA(1:EIBCALEN), which the task writes from the caller's COMMAREA first, and for a terminal task the area's final contents are not observable"
+  },
+  {
+   "id": "81f9d4cebc",
+   "op": "LIT",
+   "line": 690,
+   "before": "f377_ACCT_ACTIVE_STATUS = \" \";",
+   "after": "f377_ACCT_ACTIVE_STATUS = \"X\";",
+   "verdict": "equivalent",
+   "reason": "ACCT-ACTIVE-STATUS is a VALUE-initialised item of the CVACT01Y copybook; COTRN02C never reads or writes it (its only ACCT names are WS-ACCT-ID-N and XREF-ACCT-ID), so the initial value cannot show"
+  },
+  {
+   "id": "e6e3c8a882",
+   "op": "DEL",
+   "line": 724,
+   "before": "handlers.clear();",
+   "after": "/* handlers.clear(); */",
+   "verdict": "equivalent",
+   "reason": "COTRN02C has no HANDLE CONDITION / HANDLE AID / HANDLE ABEND (and no IGNORE CONDITION), so the handlers map is never filled and clearing it changes nothing"
+  },
+  {
+   "id": "117701fbdf",
+   "op": "AOR",
+   "line": 731,
+   "before": "Cobol.store(f503_EIBDATE, BigDecimal.valueOf((now.getYear() - 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "after": "Cobol.store(f503_EIBDATE, BigDecimal.valueOf((now.getYear() + 1900) * 1000L + now.getDayOfYear()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "COTRN02C reads only EIBAID and EIBCALEN of the EIB (COTRN02C.cbl); EIBDATE is never read, so its value cannot show"
+  },
+  {
+   "id": "f75814a8b6",
+   "op": "AOR",
+   "line": 732,
+   "before": "Cobol.store(f502_EIBTIME, BigDecimal.valueOf(now.getHour() * 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "after": "Cobol.store(f502_EIBTIME, BigDecimal.valueOf(now.getHour() / 10000L + now.getMinute() * 100L + now.getSecond()), false, CS);",
+   "verdict": "equivalent",
+   "reason": "COTRN02C reads only EIBAID and EIBCALEN of the EIB (COTRN02C.cbl); EIBTIME is never read, so its value cannot show"
+  },
+  {
+   "id": "c8fd6e658b",
+   "op": "ROR",
+   "line": 792,
+   "before": "s_DFHCOMMAREA.beyond = raw.length > keep ? java.util.Arrays.copyOfRange(raw, keep, raw.length) : null;",
+   "after": "s_DFHCOMMAREA.beyond = raw.length >= keep ? java.util.Arrays.copyOfRange(raw, keep, raw.length) : null;",
+   "verdict": "unreachable",
+   "reason": "inside `if (raw != null)`: no CardDemo program LINKs COTRN02C (it is reached by terminal transaction CT02 and XCTL only), so task.linkArea() is null and this is never taken"
+  },
+  {
+   "id": "a93d2b3475",
+   "op": "ROR",
+   "line": 794,
+   "before": "caBack = () -> { typed.run(); System.arraycopy(s_DFHCOMMAREA.bytes, 0, raw, 0, Math.min(raw.length, keep)); if (s_DFHCOMMAREA.beyond != null) { System.arraycopy(s_DFHCOMMAREA.beyond, 0, raw, keep, raw.length - keep); } };",
+   "after": "caBack = () -> { typed.run(); System.arraycopy(s_DFHCOMMAREA.bytes, 0, raw, 0, Math.min(raw.length, keep)); if (s_DFHCOMMAREA.beyond == null) { System.arraycopy(s_DFHCOMMAREA.beyond, 0, raw, keep, raw.length - keep); } };",
+   "verdict": "unreachable",
+   "reason": "inside `if (raw != null)`, in the write-back to the LINK area: no CardDemo program LINKs COTRN02C (it is reached by terminal transaction CT02 and XCTL only), so task.linkArea() is null and this is never taken"
+  },
+  {
+   "id": "edfa927fc5",
+   "op": "AOR",
+   "line": 794,
+   "before": "caBack = () -> { typed.run(); System.arraycopy(s_DFHCOMMAREA.bytes, 0, raw, 0, Math.min(raw.length, keep)); if (s_DFHCOMMAREA.beyond != null) { System.arraycopy(s_DFHCOMMAREA.beyond, 0, raw, keep, raw.length - keep); } };",
+   "after": "caBack = () -> { typed.run(); System.arraycopy(s_DFHCOMMAREA.bytes, 0, raw, 0, Math.min(raw.length, keep)); if (s_DFHCOMMAREA.beyond != null) { System.arraycopy(s_DFHCOMMAREA.beyond, 0, raw, keep, raw.length + keep); } };",
+   "verdict": "unreachable",
+   "reason": "inside `if (raw != null)`, in the write-back to the LINK area: no CardDemo program LINKs COTRN02C (it is reached by terminal transaction CT02 and XCTL only), so task.linkArea() is null and this is never taken"
+  },
+  {
+   "id": "e7f75ba182",
+   "op": "ROR",
+   "line": 797,
+   "before": "if (task.exactCommarea() && calen < s_DFHCOMMAREA.bytes.length) {",
+   "after": "if (task.exactCommarea() && calen <= s_DFHCOMMAREA.bytes.length) {",
+   "verdict": "equivalent",
+   "reason": "at calen == the area's length the narrowing copies the area to a same-length array, which changes no byte; for every other calen the comparison agrees"
+  },
+  {
+   "id": "f620465b63",
+   "op": "COR",
+   "line": 797,
+   "before": "if (task.exactCommarea() && calen < s_DFHCOMMAREA.bytes.length) {",
+   "after": "if (task.exactCommarea() || calen < s_DFHCOMMAREA.bytes.length) {",
+   "verdict": "equivalent",
+   "reason": "the narrowing of DFHCOMMAREA to EIBCALEN bytes only matters to a reference past EIBCALEN, and COTRN02C reads DFHCOMMAREA only as DFHCOMMAREA(1:EIBCALEN) (COTRN02C.cbl line 119); with the narrowing applied or not, the bytes read are the same, and the typed COMMAREA the program returns comes from CARDDEMO-COMMAREA"
+  },
+  {
+   "id": "9f3a218857",
+   "op": "DEL",
+   "line": 818,
+   "before": "caWhole(caWhole);",
+   "after": "/* caWhole(caWhole); */",
+   "verdict": "equivalent",
+   "reason": "the finally block's caWhole(caWhole) only restores the full area after an abend or a refusal; on every RETURN / XCTL path caBack's own caWhole(whole) has already restored it, and after an abend the task ends with no COMMAREA, so the area is not observable"
+  },
+  {
+   "id": "41fe0671de",
+   "op": "AOR",
+   "line": 946,
+   "before": "for (int d = mine - 1; d >= 0; d--) {",
+   "after": "for (int d = mine + 1; d >= 0; d--) {",
+   "verdict": "unreachable",
+   "reason": "the scan over outer PERFORMs runs only after a paragraph that is not its range's last returns; every PERFORM in COTRN02C names one paragraph (from == thru) except runTask's perform(0, 17), and MAIN-PARA (0) always ends in RETURN / XCTL, so the scan never iterates"
+  },
+  {
+   "id": "0f1119399a",
+   "op": "NEG",
+   "line": 947,
+   "before": "if (performThru[d] == i) {",
+   "after": "if (!(performThru[d] == i)) {",
+   "verdict": "unreachable",
+   "reason": "the scan over outer PERFORMs runs only after a paragraph that is not its range's last returns; every PERFORM in COTRN02C names one paragraph (from == thru) except runTask's perform(0, 17), and MAIN-PARA (0) always ends in RETURN / XCTL, so the test is never evaluated"
+  },
+  {
+   "id": "0a6d0b894b",
+   "op": "CON",
+   "line": 1035,
+   "before": "f15_WS_ACCT_ID_N = Cobol.zoned(Hfp.fixedStore(v1, 0, false), 11, 0, false, false, CS);",
+   "after": "f15_WS_ACCT_ID_N = Cobol.zoned(Hfp.fixedStore(v1, 1, false), 11, 0, false, false, CS);",
+   "verdict": "equivalent",
+   "reason": "NUMVAL is reached only when ACTIDINI is NUMERIC (otherwise SEND-TRNADD-SCREEN ends the task with EXEC CICS RETURN), so the value is an 11-digit integer and storing it with one decimal place changes no digit of WS-ACCT-ID-N",
+   "tried": [
+    "add-by-leading-zero-account"
+   ]
+  },
+  {
+   "id": "935ea7ac81",
+   "op": "CON",
+   "line": 1061,
+   "before": "task.returnTransid(f3_WS_TRANID.strip(), out_Cotrn02cCarddemoCommarea(f29_CARDDEMO_COMMAREA.storage(), f29_CARDDEMO_COMMAREA.offset()), (Integer) null, Cobol.commarea(f29_CARDDEMO_COMMAREA, 218).bytes);",
+   "after": "task.returnTransid(f3_WS_TRANID.strip(), out_Cotrn02cCarddemoCommarea(f29_CARDDEMO_COMMAREA.storage(), f29_CARDDEMO_COMMAREA.offset()), (Integer) null, Cobol.commarea(f29_CARDDEMO_COMMAREA, 219).bytes);",
+   "verdict": "equivalent",
+   "reason": "the final RETURN TRANSID(CT02) re-enters COTRN02C itself, and the next task is the only reader of the COMMAREA length (its EIBCALEN). COTRN02C uses EIBCALEN twice: IF EIBCALEN = 0 (line 115), false for the length either way; and MOVE DFHCOMMAREA(1:EIBCALEN) TO CARDDEMO-COMMAREA (line 119), whose target CARDDEMO-COMMAREA is 218 bytes, so the one extra byte of the 219-byte mutant is truncated. DFHCOMMAREA is read nowhere else. Proposed for owner review, like the COADM01C line-952 verdict"
+  },
+  {
+   "id": "6e6eebadd5",
+   "op": "LIT",
+   "line": 1087,
+   "before": "f9_WS_ERR_FLG = \"Y\";",
+   "after": "f9_WS_ERR_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "dead store: MOVE 'Y' TO WS-ERR-FLG is followed by PERFORM SEND-TRNADD-SCREEN, which ends in RETURN TRANSID, so nothing reads the flag; its only reader (IF ERR-FLG-ON, line 237) runs on a fresh task where WS-ERR-FLG is 'N'"
+  },
+  {
+   "id": "8b8bdb7457",
+   "op": "DEL",
+   "line": 1165,
+   "before": "Cobol.moveFigurative(Figurative.SPACES, f125_TRNSRCI, CS);",
+   "after": "/* Cobol.moveFigurative(Figurative.SPACES, f125_TRNSRCI, CS); */",
+   "verdict": "unreachable",
+   "reason": "inside IF ERR-FLG-ON of VALIDATE-INPUT-DATA-FIELDS: every MOVE 'Y' TO WS-ERR-FLG is followed by PERFORM SEND-TRNADD-SCREEN, which ends in RETURN TRANSID, and WS-ERR-FLG starts each task as 'N', so the flag is never on here"
+  },
+  {
+   "id": "4836dcdf7d",
+   "op": "CON",
+   "line": 1220,
+   "before": "perform(7, 7);",
+   "after": "perform(7, 8);",
+   "verdict": "unreachable",
+   "reason": "the THRU end of PERFORM SEND-TRNADD-SCREEN is read only after the paragraph returns, and SEND-TRNADD-SCREEN always ends in RETURN TRANSID (a Goback), so perform's range is never reached"
+  },
+  {
+   "id": "1c4985277d",
+   "op": "LIT",
+   "line": 1316,
+   "before": "f9_WS_ERR_FLG = \"Y\";",
+   "after": "f9_WS_ERR_FLG = \"X\";",
+   "verdict": "equivalent",
+   "reason": "dead store: MOVE 'Y' TO WS-ERR-FLG is followed by PERFORM SEND-TRNADD-SCREEN, which ends in RETURN TRANSID, so nothing reads the flag; its only reader (IF ERR-FLG-ON, line 237) runs on a fresh task where WS-ERR-FLG is 'N'"
+  },
+  {
+   "id": "c73925aa47",
+   "op": "CON",
+   "line": 1341,
+   "before": "f18_WS_TRAN_AMT_N = Cobol.zoned(Hfp.fixedStore(v3, 2, false), 11, 2, true, false, CS);",
+   "after": "f18_WS_TRAN_AMT_N = Cobol.zoned(Hfp.fixedStore(v3, 2, false), 12, 2, true, false, CS);",
+   "verdict": "equivalent",
+   "reason": "the COMPUTE runs only after the amount passed its format check (sign, 8 digits, '.', 2 digits: COTRN02C.cbl lines 340-343), so |value| < 10^8 and fits S9(9)V99 (11 digits) with room to spare: one more digit of width changes no stored value"
+  },
+  {
+   "id": "fc997f38ec",
+   "op": "COR",
+   "line": 1532,
+   "before": "if ((Cobol.compareFigurative(f34_CDEMO_TO_PROGRAM, Figurative.LOW_VALUES, CS) == 0 || Cobol.compareFigurative(f34_CDEMO_TO_PROGRAM, Figurative.SPACES, CS) == 0)) {",
+   "after": "if ((Cobol.compareFigurative(f34_CDEMO_TO_PROGRAM, Figurative.LOW_VALUES, CS) == 0 && Cobol.compareFigurative(f34_CDEMO_TO_PROGRAM, Figurative.SPACES, CS) == 0)) {",
+   "verdict": "unreachable",
+   "reason": "RETURN-TO-PREV-SCREEN is performed only after CDEMO-TO-PROGRAM is set: to COSGN00C (EIBCALEN = 0, line 116), to COMEN01C, or to CDEMO-FROM-PROGRAM when that is not blank (PF3, lines 137-141), so the IF is false for either operator; with OR vs AND the branch is never taken"
+  },
+  {
+   "id": "15496d26cf",
+   "op": "ROR",
+   "line": 1549,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (to > 0) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "`to` is what condition() returns, and with no HANDLE CONDITION / ABEND in COTRN02C and only EOC ignored by default (RECEIVE only), condition() throws for any SEND MAP failure and never returns"
+  },
+  {
+   "id": "075c7f418e",
+   "op": "LIT",
+   "line": 1609,
+   "before": "int[] planned19 = task.planned(\"SEND-MAP\", \"COTRN2A\");",
+   "after": "int[] planned19 = task.planned(\"SEND-MAP\", \"XOTRN2A\");",
+   "verdict": "equivalent",
+   "reason": "task.planned('SEND-MAP', ...) queries mock planned faults; COTRN02C scenarios define no planned faults on map COTRN2A, so task.planned returns {0, 0} for both 'COTRN2A' and 'XOTRN2A'",
+   "tried": [
+    "attack-tranadd-first-entry",
+    "attack-tranadd-pf3-return"
+   ]
+  },
+  {
+   "id": "0135feef65",
+   "op": "CON",
+   "line": 1629,
+   "before": "int resp22 = planned23[0] != 0 ? planned23[0] : received20.isPresent() ? 0 : 36;",
+   "after": "int resp22 = planned23[0] != 0 ? planned23[0] : received20.isPresent() ? 0 : 37;",
+   "verdict": "equivalent",
+   "reason": "RECEIVE MAP default condition code: resp22 is stored only into EIBRESP and WS-RESP-CD, which are never read before being overwritten by subsequent file operations in p11/p12 or discarded at task end",
+   "tried": [
+    "attack-tranadd-first-entry",
+    "attack-tranadd-pf3-return"
+   ]
+  },
+  {
+   "id": "0c05c436d6",
+   "op": "CON",
+   "line": 1629,
+   "before": "int resp22 = planned23[0] != 0 ? planned23[0] : received20.isPresent() ? 0 : 36;",
+   "after": "int resp22 = planned23[0] != 0 ? planned23[1] : received20.isPresent() ? 0 : 36;",
+   "verdict": "equivalent",
+   "reason": "planned23[0] vs planned23[1] in RECEIVE MAP: with no planned fault, planned23 is {0, 0} so both operands evaluate to 0; on any path resp22 is stored to unread fields",
+   "tried": [
+    "attack-tranadd-first-entry",
+    "attack-tranadd-pf3-return"
+   ]
+  },
+  {
+   "id": "05e3d1e4b1",
+   "op": "LIT",
+   "line": 1639,
+   "before": "if (typed21.get(\"CURDATE\") != null) {",
+   "after": "if (typed21.get(\"XURDATE\") != null) {",
+   "verdict": "equivalent",
+   "reason": "CURDATE map field unpack: typed CURDATE is moved into f77_CURDATEI, but COTRN02C never reads CURDATEI on any path; POPULATE-HEADER-INFO overwrites CURDATEO directly with system date",
+   "tried": [
+    "attack-tranadd-first-entry",
+    "attack-tranadd-pf3-return"
+   ]
+  },
+  {
+   "id": "08213b10b2",
+   "op": "DEL",
+   "line": 1699,
+   "before": "Cobol.store(f10_WS_RESP_CD, BigDecimal.valueOf(resp22), false, CS);",
+   "after": "/* Cobol.store(f10_WS_RESP_CD, BigDecimal.valueOf(resp22), false, CS); */",
+   "verdict": "equivalent",
+   "reason": "store to f10_WS_RESP_CD after RECEIVE MAP: on paths performing file operations (ENTER) line 1745 overwrites WS-RESP-CD before any read; on non-file paths (PF3/PF4/PF5) WS-RESP-CD is never read",
+   "tried": [
+    "attack-tranadd-first-entry",
+    "attack-tranadd-pf3-return"
+   ]
+  },
+  {
+   "id": "fa0d441df1",
+   "op": "CON",
+   "line": 1873,
+   "before": "return 14;",
+   "after": "return 15;",
+   "verdict": "equivalent",
+   "reason": "the next-paragraph index READPREV-TRANSACT-FILE returns is read only when the paragraph is not its range's last, and every PERFORM of it names that paragraph alone (from == thru), so the index is dropped"
+  },
+  {
+   "id": "36c9d7b310",
+   "op": "NEG",
+   "line": 1884,
+   "before": "if (to >= 0) return GOTO | to;",
+   "after": "if (!(to >= 0)) return GOTO | to;",
+   "verdict": "unreachable",
+   "reason": "`to` is what condition() returns, and with no HANDLE CONDITION / ABEND in COTRN02C and only EOC ignored by default (RECEIVE only), condition() throws for any ENDBR failure and never returns"
+  }
+ ]
+}

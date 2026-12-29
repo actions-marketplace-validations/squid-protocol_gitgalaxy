@@ -1,3 +1,6 @@
+---
+description: "You are operating within awesome-cobol, a static curation repository consisting entirely of Markdown documentation (100% composition)."
+---
 # AGENTS.md: awesome-cobol Architectural Context & Engagement Rules
 
 ## 1. System Context & Paradigm
@@ -16,7 +19,7 @@ The following file is the sole load-bearing artifact within this repository.
 * `README.md` (The Core Monolith - represents 100% of the repository's mass and structural relevance)
 
 ## 4. Threat & Security Boundaries
-**Status: SECURE PERIMETER.** Structural XGBoost Threat Intelligence audits have flagged 0 malicious artifacts, 0 Agentic RCE funnels, and 0 Prompt Injection vectors. 
+**Status: SECURE PERIMETER.** Structural audits have flagged 0 Agentic RCE funnels and 0 Prompt Injection vectors. No malware claim: the malware classifier never ran with a trained model and was removed (2026-11-19, research pending, #8430). 
 * **Operational Note:** As a purely static Markdown repository, standard code vulnerability metrics (Injection Surfaces, Memory Corruption) do not apply. Ensure that any external links added to the list lead to reputable, safe domains to prevent supply chain or phishing risks for users consuming the document.
 
 ## 5. Environmental Tooling (The Oracle)

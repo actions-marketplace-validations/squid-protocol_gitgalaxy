@@ -16,8 +16,9 @@
 
 import logging
 import statistics
-from typing import Any, Optional
+from typing import Any
 
+from gitgalaxy.core.dense_source import DENSE_LANGS
 from gitgalaxy.core.spatial_correlation import weighted_view
 
 # ==============================================================================
@@ -51,10 +52,12 @@ class StatisticalAuditor:
     the same fix; see the note in `audit()`.
     """
 
+    _ANCHORED_CONFIG_LANGS = frozenset({"yaml", "json", "toml", "ini"})
+
     def __init__(
         self,
-        parent_logger: Optional[logging.Logger] = None,
-        lang_defs: Optional[dict[str, Any]] = None,
+        parent_logger: logging.Logger | None = None,
+        lang_defs: dict[str, Any] | None = None,
     ):
         """Initializes the statistical auditor and synchronizes telemetry."""
 
@@ -133,6 +136,38 @@ class StatisticalAuditor:
         physical = max(artifact.get("total_loc", coding), 1)
         avg_line = artifact.get("size_bytes", 0) / physical
         return imports >= self.MANIFEST_IMPORT_SHARE * coding and avg_line <= self.MANIFEST_MAX_AVG_LINE
+
+    # #5460: a hand-written file with named functions beside a big constant table (Helion
+    # `EntityFlags.cs`, gzdoom `gl_load.c`) scores > 3 hits/line like a payload does. A payload
+    # is few, long lines; source with real definitions at an ordinary line width is not.
+    DEFINITION_MIN_FUNCTIONS = 1
+    DEFINITION_MAX_AVG_LINE = 120
+
+    # #7501: dense hand-written source (a whole program on a few dozen 500-3,000 char lines) fails the
+    # width test by construction. In a compiled language -- nobody minifies C, Rust or Go -- named
+    # functions at least every DENSE_LINES_PER_FUNCTION physical lines mark it as source. A packed
+    # payload carrying a function or two over hundreds of wide lines does not reach that rate.
+    DENSE_MIN_FUNCTIONS = 2
+    DENSE_LINES_PER_FUNCTION = 10
+
+    def _has_named_definitions(self, artifact: dict[str, Any]) -> bool:
+        named = [u for u in artifact.get("functions", []) if not u.get("calls_only")]
+        if len(named) < self.DEFINITION_MIN_FUNCTIONS:
+            return False
+        return self._is_ordinary_width(artifact) or self._is_dense_source(artifact, len(named))
+
+    def _is_dense_source(self, artifact: dict[str, Any], named: int) -> bool:
+        physical = max(artifact.get("total_loc", artifact.get("coding_loc", 0)), 1)
+        return (
+            artifact.get("lang_id") in DENSE_LANGS
+            and named >= self.DENSE_MIN_FUNCTIONS
+            and named * self.DENSE_LINES_PER_FUNCTION >= physical
+        )
+
+    def _is_ordinary_width(self, artifact: dict[str, Any]) -> bool:
+        coding = max(artifact.get("coding_loc", 0), 1)
+        physical = max(artifact.get("total_loc", coding), 1)
+        return artifact.get("size_bytes", 0) / physical <= self.DEFINITION_MAX_AVG_LINE
 
     def audit(self, parsed_files: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Executes statistical gating to identify data-dumps and structural outliers."""
@@ -267,6 +302,7 @@ class StatisticalAuditor:
             confidence = artifact.get("telemetry", {}).get("identity_confidence", artifact.get("intensity", 0.0))
             equations = self._scored_equations(artifact)
             signal_hits = sum(v for k, v in equations.items() if k in self.SIGNAL_KEYS and isinstance(v, (int, float)))
+            signal_hits += artifact.get("first_bindings", 0)  # #11125, as in the density gates below
             # a calls-only bucket (Python's module-level unit) is not a named symbol
             named_structure = len([u for u in artifact.get("functions", []) if not u.get("calls_only")]) + len(
                 artifact.get("classes", [])
@@ -275,7 +311,11 @@ class StatisticalAuditor:
             is_real_lang = current_lang not in ("", "unknown", "undeterminable", "plaintext")
             decisive_collision = is_collision and confidence >= 0.85 and signal_hits >= 5
 
-            if is_real_lang and (named_structure > 0 or decisive_collision):
+            # #10715: a header another file resolves an include to is structure too (a `#define`-only
+            # header in a Fortran repo has no C file to vote for it, and dropping it dropped the edge).
+            included_header = ext in (".h", ".hpp", ".inc") and artifact.get("telemetry", {}).get("popularity", 0) > 0
+
+            if is_real_lang and (named_structure > 0 or decisive_collision or included_header):
                 artifact.setdefault("telemetry", {})
                 if decisive_collision:
                     artifact["telemetry"]["identity_source_proof"] = (
@@ -332,9 +372,8 @@ class StatisticalAuditor:
         # 5. Process each species independently
         for lid, group in by_lang.items():
             if lid in ("undeterminable", "unknown"):
-                unparsable_files.extend(
-                    self._format_for_exclusion(artifact, "Pre-filtered Noise (Pre-Audit)") for artifact in group
-                )
+                for artifact in group:
+                    unparsable_files.append(self._format_for_exclusion(artifact, "Pre-filtered Noise (Pre-Audit)"))
                 self.logger.debug(f"[{lid}] Bypassed {len(group)} artifacts (already excluded).")
                 continue
 
@@ -391,14 +430,19 @@ class StatisticalAuditor:
                 try:
                     equations = self._scored_equations(artifact)
                     signal_hits = sum(equations.get(k, 0) for k in self.SIGNAL_KEYS)
+                    # #11125: a first binding is not a write, but a module of constants is still code:
+                    # without it a settings file reads as a data dump and leaves the scan
+                    signal_hits += artifact.get("first_bindings", 0)
                     # Denominator MUST be total physical lines to detect 'hollowness'
                     total_physical_loc = max(artifact.get("total_loc", artifact.get("coding_loc", 1)), 1)
                     artifact["_rho"] = signal_hits / total_physical_loc
 
                     # Polyglot Defense: Only add pure files to the statistical baseline
-                    if not self._is_highly_blended(artifact):
+                    # #4483: a rehydrated file with no recorded signal (sanitised, not measured) would
+                    # drag the baseline toward zero; one with signal still belongs to it.
+                    if not self._is_highly_blended(artifact) and not (artifact.get("rehydrated") and not signal_hits):
                         rhos.append(artifact["_rho"])
-                except Exception as e:  # noqa: PERF203 -- per-iteration isolation: one artifact's failure shouldn't drop the group's stats
+                except Exception as e:
                     self.logger.warning(
                         f"Failed to calculate signal density for '{artifact.get('name', 'unknown')}': {e}"
                     )
@@ -452,6 +496,12 @@ class StatisticalAuditor:
             # 3. Evaluate each artifact against the baseline
             for artifact in group:
                 rho = artifact.pop("_rho", 0.0)
+                if artifact.get("rehydrated"):
+                    # #4483: an unchanged file restored from the baseline already passed this
+                    # audit when it was scanned. Its persisted signal counts are post-sanitisation
+                    # (zeroed for SARIF_IGNORED_PATHS), so judging them again would drop it.
+                    verified_files.append(artifact)
+                    continue
                 is_outlier = False
                 relegation_reason = ""
 
@@ -477,8 +527,14 @@ class StatisticalAuditor:
                     include_langs.get(lid) and artifact.get("telemetry", {}).get("popularity", 0) > 0
                 )
 
+                # #5467: a Tier 0/1 anchor on a config format (`.clang-format`, `.eslintrc`) or a
+                # header claimed by its sibling source file is right about the file, and
+                # such files carry no logic signals by design. Only the "too sparse" test is waived.
+                anchored_sibling = lock_tier <= 1 and str(source_proof).startswith("Sibling Anchor")
+                anchored_data = anchored_sibling or (lock_tier <= 1 and lid in self._ANCHORED_CONFIG_LANGS)
+
                 # ZERO-DENSITY THRESHOLD: Hard Floor check for data dumps disguised as code
-                if included_member and rho <= 3.0:
+                if (included_member or anchored_data) and rho <= 3.0:
                     pass
                 elif loc > 50 and rho == 0 and not is_minified:
                     is_outlier = True
@@ -488,9 +544,34 @@ class StatisticalAuditor:
                 # Normal human code rarely sustains > 1.5 logic hits per physical line.
                 # If a file sustains > 3.0 across 30+ lines, it is mathematically guaranteed
                 # to be minified, obfuscated, or packed with embedded binaries.
-                elif loc > 30 and rho > 3.0 and not is_minified and not self._is_import_manifest(artifact):
+                # #11876: C/C++ macro uses (e.g. X-macro tables like gzdoom's vmops.h) can fire
+                # multiple times per normal line; don't let them trip the Packed Payload Guard.
+                elif (
+                    loc > 30
+                    and (
+                        packed_rho := (
+                            max(
+                                0.0,
+                                rho
+                                - (
+                                    artifact.get("c_macro_use_count", 0)
+                                    / max(artifact.get("total_loc", artifact.get("coding_loc", 1)), 1)
+                                ),
+                            )
+                            if artifact.get("c_macro_use_count")
+                            else rho
+                        )
+                    )
+                    > 3.0
+                    and not is_minified
+                    and not self._is_import_manifest(artifact)
+                    and not self._has_named_definitions(artifact)
+                    # #5467: a header its sibling source file claims (edge-classic `rad_act.h`, a
+                    # page of prototypes) is dense by design; only long packed lines make it a payload.
+                    and not (anchored_sibling and self._is_ordinary_width(artifact))
+                ):
                     is_outlier = True
-                    relegation_reason = f"Packed Payload Guard (Impossible Density: {rho:.2f} hits/line)"
+                    relegation_reason = f"Packed Payload Guard (Impossible Density: {packed_rho:.2f} hits/line)"
 
                 # THE ROBUST Z-SCORE (MAD)
                 # Bypassed if the file is a heavy polyglot (its density is blended)

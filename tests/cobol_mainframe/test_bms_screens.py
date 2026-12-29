@@ -17,7 +17,7 @@ import pytest
 
 import gitgalaxy.cobol_refractor_controller as refractor
 import gitgalaxy.cobol_to_java_controller as java_controller
-from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import scan_to_db
+from scan_server import scan_to_db
 from gitgalaxy.tools.cobol_to_java.java_target import ConfigError, target_from_dict
 
 BMS = (
@@ -31,6 +31,8 @@ BMS = (
             "AMOUNT   DFHMDF POS=(20,43),LENGTH=5,ATTRB=(NUM,UNPROT)",
             "PASSWD   DFHMDF POS=(21,43),LENGTH=8,ATTRB=(DRK,FSET,UNPROT)",
             "ITEMS    DFHMDF POS=(22,1),LENGTH=3,OCCURS=2",
+            "QTY      DFHMDF POS=(23,1),LENGTH=6,ATTRB=(NUM,UNPROT),".ljust(71) + "X",  # col 72
+            "               JUSTIFY=(RIGHT,ZERO)",
             "         DFHMSD TYPE=FINAL",
             "         END",
         ]
@@ -93,18 +95,25 @@ def test_the_view_model_and_the_handlers(scanned, tmp_path):
     java = _generate(scanned, tmp_path)
     vm = (java / SRC / "dto/screen/Sgn0aScreen.java").read_text(encoding="utf-8")
     assert "BMS map SGN0A of mapset SGN00 (bms/SGN00.bms)" in vm
-    assert 'new ScreenField(null, 1, 1, 6, false, false, false, false, false, "Tran :", "BLUE", 1)' in vm  # label
-    assert 'new ScreenField("USERID", 19, 43, 8, true, false, false, false, true, null, null, 1)' in vm  # IC input
-    assert 'new ScreenField("AMOUNT", 20, 43, 5, true, true, false, false, false, null, null, 1)' in vm  # NUM
-    assert 'new ScreenField("PASSWD", 21, 43, 8, true, false, false, true, false, null, null, 1)' in vm  # DRK
+    assert 'new ScreenField(null, 1, 1, 6, false, false, false, false, false, "Tran :", "BLUE", 1, null)' in vm  # label
+    assert (
+        'new ScreenField("USERID", 19, 43, 8, true, false, false, false, true, null, null, 1, null)' in vm
+    )  # IC input
+    assert (
+        'new ScreenField("AMOUNT", 20, 43, 5, true, true, false, false, false, null, null, 1, "RIGHT,ZERO")' in vm
+    )  # NUM, no JUSTIFY: IBM default RIGHT,ZERO (#5116, X54)
+    assert 'new ScreenField("PASSWD", 21, 43, 8, true, false, false, true, false, null, null, 1, null)' in vm  # DRK
+    assert (
+        'new ScreenField("QTY", 23, 1, 6, true, true, false, false, false, null, null, 1, "RIGHT,ZERO")' in vm
+    )  # #5082
     assert "private List<String> items;" in vm and "private String userid;" in vm  # OCCURS=2 -> a list
     assert "Symbolic map USERIDI, USERIDO." in vm
     assert "@Size" not in vm  # ui.flavour none: no validator on the classpath, no annotations
     svc = (java / SRC / "service/SgnonService.java").read_text(encoding="utf-8")
-    assert "public Sgn0aScreen renderSgn0a(Sgn0aScreen screen) {" in svc
-    assert "public ScreenModel submitSgn0a(Sgn0aScreen input, String aid) {" in svc
-    assert "        return renderSgn0a(input);" in svc  # the program also SENDs the map it RECEIVEs
-    assert "RECEIVE MAP(SGN0A) MAPSET(SGN00) INTO(SGN0AI) at cbl/SGNON.cbl:8" in svc
+    # #4342: with ui.flavour none no screen controller calls render / submit, so the service has neither -- they would
+    # be entry points with no COBOL behaviour behind them; the program SENDs and RECEIVEs its maps in runTask
+    assert "renderSgn0a" not in svc and "submitSgn0a" not in svc and "ScreenModel" not in svc
+    assert "import com.gitgalaxy.modernized.dto.screen.Sgn0aScreen;" in svc  # the view model, for the port
     assert "SEND MAP GHOST (mapset NOSUCH) at cbl/SGNON.cbl:12: no single BMS source defines it" in svc
     # the mapset's name sent as a map (CBSA BNK1CCS's CLEAR branch): the maps the mapset does define
     assert (
@@ -112,12 +121,12 @@ def test_the_view_model_and_the_handlers(scanned, tmp_path):
         "in the repository); mapset SGN00 defines SGN0A" in svc
     )
     assert not (java / SRC / "controller/screen").exists() and not (java / "src/main/resources/templates").exists()
-    assert "  • BMS screens (#3619)      : 1 view models (4 fields) for 1 programs" in (
+    assert "  • BMS screens (#3619)      : 1 view models (5 fields) for 1 programs" in (
         java / "java_migration_audit.txt").read_text(encoding="utf-8")  # fmt: skip
 
     manifest = json.loads((java / "traceability.json").read_text(encoding="utf-8"))
     kinds = {a["kind"] for a in manifest["artifacts"]}
-    assert {"screen-view-model", "screen-field", "screen-send", "screen-receive"} <= kinds
+    assert {"screen-view-model", "screen-field"} <= kinds and not {"screen-send", "screen-receive"} & kinds
     field = next(a for a in manifest["artifacts"] if a["symbol"] == "Sgn0aScreen#userid")
     assert field["facts"][0]["source"] == "bms/SGN00.bms:5" and field["facts"][0]["ledger_field"] == "BMS screen fields"
     worklist = json.loads((java / "migration_worklist.json").read_text(encoding="utf-8"))
@@ -133,6 +142,14 @@ def test_thymeleaf_adds_pages_validation_and_its_starters(scanned, tmp_path):
     ctl = (java / SRC / "controller/screen/SgnonScreenController.java").read_text(encoding="utf-8")
     assert '@RequestMapping("/screens/sgnon")' in ctl and "@Controller" in ctl
     assert "ScreenModel next = sgnonService.submitSgn0a(Sgn0aScreen.fromValues(form), aid);" in ctl
+    # the controller's entry points: the service's render / submit, each citing its COBOL lines
+    svc = (java / SRC / "service/SgnonService.java").read_text(encoding="utf-8")
+    assert "public Sgn0aScreen renderSgn0a(Sgn0aScreen screen) {" in svc
+    assert "public ScreenModel submitSgn0a(Sgn0aScreen input, String aid) {" in svc
+    assert "        return renderSgn0a(input);" in svc  # the program also SENDs the map it RECEIVEs
+    assert "RECEIVE MAP(SGN0A) MAPSET(SGN00) INTO(SGN0AI) at cbl/SGNON.cbl:8" in svc
+    kinds = {a["kind"] for a in json.loads((java / "traceability.json").read_text(encoding="utf-8"))["artifacts"]}
+    assert {"screen-send", "screen-receive"} <= kinds
     page = (java / "src/main/resources/templates/screen.html").read_text(encoding="utf-8")
     assert 'th:each="c : ${cells}"' in page and 'value="PF3"' in page
     pom = (java / "pom.xml").read_text(encoding="utf-8")

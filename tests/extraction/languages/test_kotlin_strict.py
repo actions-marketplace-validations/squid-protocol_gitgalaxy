@@ -130,7 +130,6 @@ _KOTLIN_SIMPLE_CASES = [
     ("ssr_boundaries", "call.respond(HttpStatusCode.OK)", "call.enqueue(callback)"),
     ("events", "flow.collect { value -> use(value) }", "flow.count()"),
     ("dependency_injection", "@Inject\nlateinit var foo: Foo", "val item = repository.getById(id)"),
-    ("macros", '@Suppress("unused")', "@JvmStatic"),
     ("pointers", "val p: CPointer<IntVar>", "val p: IntArray = IntArray(5)"),
     ("memory_alloc", "memScoped { }", "val list = mutableListOf<Int>()"),
     ("telemetry", 'Log.i("tag", "message")', "Log.getName()"),
@@ -139,7 +138,7 @@ _KOTLIN_SIMPLE_CASES = [
     ("panics_and_aborts", 'throw RuntimeException("err")', "val result = compute()"),
     ("thread_sleeps", "delay(1000)", "Thread.currentThread().name"),
     ("bitwise_ops", "a xor b", "val valid = a && b"),
-    ("sync_locks", "val mutex = Mutex()", "val lockPosition = getDoorState()"),
+    ("sync_locks", "mutex.withLock { n++ }", "val mutex = Mutex()"),
     ("immutability_locks", "const val X = 5", "val x = 5"),  # #2772 C1: `val` is the ordinary binding
     ("cleanup", "conn.close()", "conn.closeQuietly()"),
     ("encapsulation", "private val x = 5", "public val x = 5"),
@@ -147,7 +146,7 @@ _KOTLIN_SIMPLE_CASES = [
     ("test_skip", "@Ignore", "@Test"),
     ("serialization_parsing", "Json.decodeFromString(str)", "val json = Json { prettyPrint = true }"),
     ("regex_execution", "Regex(pattern)", "val regexLibrary = RegexUtils.compile(pattern)"),
-    ("time_date_logic", "Instant.now()", 'val timestamp = Instant.parse("2024-01-01T00:00:00Z")'),
+    ("time_date_logic", "Instant.now()", "val rate = ClockUtils.tick()"),
     ("ipc_rpc_bridges", "val intent = Intent(this, Foo::class.java)", "val intentFilter = IntentFilter()"),
 ]
 
@@ -243,12 +242,12 @@ def test_kotlin_test_vs_regex_execution_no_false_collision():
     kotlin's `test` signature only matches `@Test`-style annotations,
     `assert*(`/`mockk`/`spyk`/`test(` barewords, or `shouldBe`/`every`/
     `verify` calls -- never a bare `.test(`-style regex method, so it
-    doesn't collide with `regex_execution`'s `Regex(`/`.matches(`/
-    `.find(` forms.
+    doesn't collide with `regex_execution`'s `Regex(`/`.matchEntire(`/
+    `.toRegex(` forms.
     """
     test_pattern = KOTLIN_RULES["test"]
     regex_pattern = KOTLIN_RULES["regex_execution"]
-    snippet = "myRegex.matches(input)"
+    snippet = "myRegex.matchEntire(input)"
     assert regex_pattern.search(snippet)
     assert not test_pattern.search(snippet), "test incorrectly matched a regex method call"
 
@@ -400,3 +399,173 @@ def test_kotlin_api_contract_2730():
 
     # ReDoS detonation on a modifier run that never reaches a declaration.
     assert_redos_immune(api, "public " + "open " * 20000 + "@", timeout_sec=3.0)
+
+
+def test_kotlin_when_method_call_is_not_a_branch_8034():
+    """#8034: `.when(` is a method call (mocking DSLs), not the `when` expression."""
+    branch = KOTLIN_RULES["branch"]
+    for code in ("Mockito.when(repo.find(1))", "stub.when(x)", "a?.when(y)", "val whenTime = 5"):
+        assert not branch.search(code), code
+    for code in ("when (x) {", "val y = when {", "if (a) b else c"):
+        assert branch.search(code), code
+    assert len(branch.findall("val r = when (x) { 1 -> Mockito.when(y) }")) == 1
+
+
+# --- #9423: Kotlin block comments NEST (recursive_block lexical family) ---------------------------------------
+def _kotlin_code_stream(src: str, lang: str = "kotlin") -> str:
+    from gitgalaxy.core.prism import Prism
+    from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS
+
+    return Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS).split_streams(src, lang)["code_stream"]
+
+
+def test_kotlin_is_the_recursive_block_family_9423():
+    assert LANGUAGE_DEFINITIONS["kotlin"]["lexical_family"] == "recursive_block"
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "/* a /* b */ public class Hidden */\n",
+        "/* a\n/* b */\npublic class Hidden\n*/\n",
+        "/* a /* b /* c */ public class Hidden */ public class Hidden2 */\n",
+        "// note /* not a block\n/* x */\n// public class Hidden\n",
+    ],
+    ids=["single_line_nest", "multi_line_nest", "triple_nest", "slash_slash_containing_open"],
+)
+def test_kotlin_nested_block_comment_is_all_comment_9423(src: str):
+    assert "Hidden" not in _kotlin_code_stream(src)
+
+
+def test_kotlin_code_after_a_closed_nest_still_counts_9423():
+    code = _kotlin_code_stream("/* a /* b */ c */\npublic class Real\n")
+    assert "public class Real" in code
+    assert "Hidden" not in code
+
+
+def test_kotlin_unterminated_nest_matches_the_rust_family_behaviour_9423():
+    """An unclosed nest is left in the code stream (recursive_block's existing behaviour, same as rust); the
+    code before it is untouched and the stream is not emptied."""
+    src = "public class Before\n/* a /* b */ public class Hidden\n"
+    code = _kotlin_code_stream(src)
+    assert "public class Before" in code
+    assert code == _kotlin_code_stream(src, "rust")
+
+
+def test_kotlin_block_opener_inside_strings_is_not_a_comment_9423():
+    code = _kotlin_code_stream('val a = "/*"\nval b = """/* raw"""\npublic class Real\n')
+    assert "public class Real" in code
+
+
+def test_kotlin_block_comment_with_multiline_backtick_span_keeps_every_line_9423():
+    """A ``` fence inside a KDoc is a multi-line masked span: the stripped comment must still leave its newlines,
+    or every later function anchors too early (span_anchor_audit)."""
+    src = "/**\n * ```java\n * x()\n * ```\n */\nfun a()\nfun b()\n"
+    code = _kotlin_code_stream(src)
+    assert code.count("\n") == src.count("\n")
+    assert code.split("\n")[5] == "fun a()"
+
+
+@pytest.mark.parametrize("lang", ["kotlin", "rust"])
+def test_closer_after_a_line_comment_marker_inside_a_block_still_closes_it_9423(lang):
+    """Commented-out code often ends `return true; // back side*/`: the `//` is inside the block comment, so its
+    `*/` closes the block. Deleting that line as a line comment left the block open and leaked the code."""
+    src = "fun a()\n/*\nint x = 1; // note*/\nfun b()\n"
+    code = _kotlin_code_stream(src, lang)
+    assert "int x" not in code
+    assert "fun b()" in code
+    assert code.count("\n") == src.count("\n")
+
+
+def test_line_comment_with_a_closer_outside_any_block_is_still_a_line_comment_9423():
+    code = _kotlin_code_stream("fun a() // see */ here\nfun b()\n")
+    assert "see" not in code
+    assert "fun b()" in code
+
+
+# ---- #11121: a `test` call of a name the file declares with `fun` is its own helper, not a framework call ----
+
+
+def _kotlin_test_hits(code: str) -> list[str]:
+    from gitgalaxy.core.detector import _kotlin_test_matches
+
+    matches = list(LANGUAGE_DEFINITIONS["kotlin"]["rules"]["test"].finditer(code))
+    return [m.group(0) for m in _kotlin_test_matches(code, matches)]
+
+
+def test_kotlin_test_scope_filter_is_wired_11121():
+    assert "kotlin_test_declared" in LANGUAGE_DEFINITIONS["kotlin"]["rules"]["_scope_filters"]["test"]
+
+
+def test_kotlin_test_own_helper_and_its_bare_calls_are_not_counted_11121():
+    code = 'private fun assertEager(m: String) {}\nfun t() { assertEager("x")\n assertEager("y") }\n'
+    assert _kotlin_test_hits(code) == []
+
+
+@pytest.mark.parametrize(
+    "decl", ["fun <T> assertThat2(x: T) {}", "fun Foo.assertSame2(x: Int) {}", "private fun assertOk(x: Int) = x"]
+)
+def test_kotlin_test_declaration_forms_are_the_files_own_11121(decl):
+    name = decl.split("(")[0].split()[-1].split(".")[-1]
+    assert _kotlin_test_hits(decl + "\nfun t() { " + name + "(1) }\n") == []
+
+
+def test_kotlin_test_framework_calls_still_count_11121():
+    code = "class A {\n  @Test fun t() { assertEquals(1, 2)\n assertTrue(m) }\n}\n"
+    assert _kotlin_test_hits(code) == ["@Test", "assertEquals(", "assertTrue("]
+
+
+def test_kotlin_test_own_helper_does_not_hide_a_qualified_call_11121():
+    code = "fun assertOk(x: Int) {}\nfun t() { mock.assertOk(1)\n assertTrue(b) }\n"
+    assert _kotlin_test_hits(code) == ["assertOk(", "assertTrue("]
+
+
+def test_kotlin_test_newline_after_identifier_is_not_a_declaration_11121():
+    code = "fun t() {\n  val x = y\n  assertOk(x)\n}\n"
+    assert _kotlin_test_hits(code) == ["assertOk("]
+
+
+# ---- #10807: Kotlin test framework imports, JUnit/Mockito/MockK annotations, and non-double-counted backtick tests ----
+
+
+@pytest.mark.parametrize(
+    "line,expected",
+    [
+        ("import org.mockito.Mockito", 1),
+        ("import org.mockito.junit.jupiter.MockitoExtension", 1),
+        ("import org.junit.jupiter.api.AfterEach", 1),
+        ("import org.junit.Assert.assertEquals", 1),
+        ("import io.mockk.mockk", 1),
+        ("import io.kotest.matchers.shouldBe", 1),
+        ("import kotlin.test.assertEquals", 1),
+        ("import org.assertj.core.api.Assertions.assertThat", 1),
+        ("import com.google.common.truth.Truth.assertThat", 1),
+        ("import com.example.MyService", 0),
+        ("import com.example.testing.Helper", 0),
+    ],
+)
+def test_kotlin_test_framework_imports_count_once_10807(line, expected):
+    """C4 / #9623 / #10807: an import naming a testing framework counts once per import line."""
+    assert len(_kotlin_test_hits(line + "\n")) == expected
+
+
+@pytest.mark.parametrize(
+    "code,expected",
+    [
+        ("@Before fun setUp() {}", 1),
+        ("@AfterEach fun tearDown() {}", 1),
+        ("@BeforeEach fun init() {}", 1),
+        ("@BeforeAll fun initAll() {}", 1),
+        ("@Mock lateinit var repo: Repo", 1),
+        ("@ExtendWith(MockitoExtension::class)\nclass FooTest {}", 1),
+        ("@MockK lateinit var svc: Svc", 1),
+        ("val m = Mockito.mock(Foo::class.java)", 1),
+        ("coEvery { svc.load() } returns 1\ncoVerify { svc.load() }", 2),
+        ("@Test\nfun `should return true when valid`() {}", 1),
+        ("fun `is`(x: Int) = x == 1", 0),
+        ("@Testing fun f() {}", 0),
+        ("@BeforeSave fun hook() {}", 0),
+    ],
+)
+def test_kotlin_test_annotations_and_backtick_functions_10807(code, expected):
+    assert len(_kotlin_test_hits(code)) == expected

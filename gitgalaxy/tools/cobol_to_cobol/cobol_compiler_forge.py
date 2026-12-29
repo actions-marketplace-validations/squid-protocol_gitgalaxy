@@ -18,6 +18,8 @@ import re
 import sys
 from pathlib import Path
 
+from gitgalaxy.core.source_text import read_source
+
 # Execution constraint to prevent resource starvation from cyclic copybooks
 MAX_RECURSION_DEPTH = 10
 
@@ -67,7 +69,7 @@ def flatten_copybooks(source_text: str, base_dir: Path, current_depth: int = 0) 
 
                     # Pass current_depth + 1 into the recursive call to advance the safety counter
                     inlined_text = flatten_copybooks(
-                        copy_file.read_text(errors="ignore"),
+                        read_source(copy_file).text,
                         base_dir,
                         current_depth + 1,
                     )
@@ -166,13 +168,16 @@ def generate_build_jcl(source_text: str, prog_name: str, files: set, dialect: st
 
 def main():
     from gitgalaxy.licensing import enforce_licensing_guard
+    from gitgalaxy.tools.readiness.offline import add_flag, enforce
 
     enforce_licensing_guard("MVS 3.8j COBOL Compiler Scaffolding")
 
     parser = argparse.ArgumentParser(description="GitGalaxy COBOL Compiler Scaffolding")
     parser.add_argument("source_dir", help="Path to the original COBOL source files")
     parser.add_argument("out_dir", help="Path to save the generated Compiler JCLs")
+    add_flag(parser)  # #8624
     args = parser.parse_args()
+    enforce(args)
 
     src_path = Path(args.source_dir).resolve()
     out_path = Path(args.out_dir).resolve()
@@ -180,7 +185,7 @@ def main():
         sys.exit(1)
     out_path.mkdir(parents=True, exist_ok=True)
 
-    cobol_files = [f for f in src_path.rglob("*.cbl") if "PROGRAM-ID" in f.read_text(errors="ignore").upper()]
+    cobol_files = [f for f in src_path.rglob("*.cbl") if "PROGRAM-ID" in read_source(f).text.upper()]
 
     print("\n" + "=" * 70)
     print(" 🏗️  GITGALAXY MAINFRAME COMPILER GENERATOR (PRE-COMPILER ACTIVE)")
@@ -188,7 +193,7 @@ def main():
 
     for file_path in cobol_files:
         try:
-            raw_text = file_path.read_text(encoding="utf-8", errors="ignore")
+            raw_text = read_source(file_path).text
 
             # 1. Flatten the copybooks
             flattened_source = flatten_copybooks(raw_text, src_path)
@@ -204,7 +209,7 @@ def main():
             output_file.write_text(jcl_payload, encoding="utf-8")
 
             print(f"  [+] Generated {dialect} Pipeline : {output_file.name}")
-        except Exception as e:  # noqa: PERF203 -- per-iteration isolation: one bad COBOL file shouldn't fail the whole forge run
+        except Exception as e:
             print(f"  [!] Failed to process {file_path.name}: {e}")
 
     print("=" * 70 + "\n")

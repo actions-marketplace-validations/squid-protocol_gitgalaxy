@@ -73,8 +73,10 @@
 # pattern anchored inside a single bounded string.
 # ==============================================================================
 import bisect
+import json
 import re
-from typing import Any, Optional
+from collections.abc import Callable
+from typing import Any
 
 # #3344: the DB2 DECLARE TABLE / DCLGEN channel lives in its own module (it is
 # not a DATA DIVISION construct) and rides out of extract_boundary as `sql_tables`.
@@ -83,10 +85,15 @@ from gitgalaxy.core.bms_screen_fields import bms_screen_fields
 # #3351-#3354: CICS resource operations (FILE/MAP/QUEUE/CONTAINER/CHANNEL) live in
 # their own module and ride out of extract_boundary as `cics_resources`.
 from gitgalaxy.core.call_using import blank_stream, call_using_args, entry_points
-from gitgalaxy.core.cics_resources import cobol_move_literals, extract_cics_resources
+from gitgalaxy.core.cics_macro_tables import cics_macro_table_resources, cics_macro_table_transactions
+from gitgalaxy.core.cics_resources import bll_cell_records, cobol_move_literals, extract_cics_resources
 from gitgalaxy.core.cics_tasks import extract_cics_tasks
+from gitgalaxy.core.cobol_conditional import active_source
+from gitgalaxy.core.cobol_preprocessor import COPY_LIBRARY, COPY_OR_INCLUDE_HEAD, continued_literal
+from gitgalaxy.core.cobol_preprocessor import copy_replacing as _copy_replacing  # #5648: shared with det/
+from gitgalaxy.core.compiler_options import compiler_options, effective
 from gitgalaxy.core.data_moves import data_moves
-from gitgalaxy.core.db2_declare_table import extract_sql_tables
+from gitgalaxy.core.db2_declare_table import _blank_sequence_fields, extract_sql_tables
 from gitgalaxy.core.db2_sql_statements import extract_sql_statements
 from gitgalaxy.core.dli_calls import extract_dli_calls
 from gitgalaxy.core.file_control import cobol_file_control, jcl_vsam_defines
@@ -94,14 +101,16 @@ from gitgalaxy.core.hlasm_cics import cics_stream, dc_values
 from gitgalaxy.core.ims_gen import ims_gen_macros, jcl_ims_regions
 from gitgalaxy.core.jcics import jcics
 from gitgalaxy.core.jcl_runners import runner_targets
-from gitgalaxy.core.job_flow import jcl_job_flow
+from gitgalaxy.core.job_flow import jcl_assembler_instream, jcl_job_flow
 from gitgalaxy.core.job_submits import cobol_job_cards, jcl_intrdr_dds
 from gitgalaxy.core.mq_calls import extract_mq_calls
 from gitgalaxy.core.pli_calls import blank_sequence_fields, pli_cics_stream, pli_external_calls
 from gitgalaxy.core.pli_data_moves import pli_data_moves
 from gitgalaxy.core.pli_on_units import pli_on_units
+from gitgalaxy.core.special_names import special_names
 from gitgalaxy.core.uow_handlers import extract_uow_handlers
 from gitgalaxy.core.web_services import jcl_web_services
+from gitgalaxy.standards.language_standards.identifiers import NATIONAL, WIDE_DIGITS, WIDE_HYPHENS
 
 # The dialects that carry a top-level `boundary_extraction` declaration. It is
 # top level rather than inside `rules` because language_lens.py re.compile()s
@@ -123,7 +132,7 @@ TRANSACTION_ROUTING_VERBS = ("RETURN TRANSID", "START TRANSID", "RUN TRANSID")
 # COBOL's optional sequence-number area (cols 1-6) plus the indicator column,
 # the same prefix cobol.py's own anchored rules carry. Accepted source may or
 # may not number its lines; both forms appear in the pinned corpora.
-_COBOL_AREA_A = r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*"
+_COBOL_AREA_A = r"^(?:[0-9a-zA-Z" + NATIONAL + r" \t]{6}[ \-]?)?[ \t\u3000]*"
 
 # A data description entry opens with a level number. 01-49 plus the special
 # levels 66/77/88; `77` carries a VALUE as often as `01` does in real source.
@@ -134,13 +143,67 @@ _COBOL_AREA_A = r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*"
 # holds a letter (`02 50702-KEY PIC X(08)`, walmartlabs/zECS ZECS001.cbl), so the
 # name is any word with a letter in it -- a bare number (a continued VALUE list) is not.
 _LEVEL_START = re.compile(
-    _COBOL_AREA_A + r"(\d{1,2})[ \t]+((?=[0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]*)(?![A-Z0-9-])", re.I | re.M
+    _COBOL_AREA_A
+    + r"(\d{1,2})[ \t\u3000]+("
+    # #4265: a copybook written for COPY ... REPLACING names its entries with a pseudo-text tag
+    # (`05 :TAG:-ID PIC X(6).`, replaced by `COPY PAYTPL REPLACING ==:TAG:== BY ==EMP==`): the name
+    # is kept as written, tag included, and the reader applies the REPLACING (galaxy_ir).
+    + r"(?=[^\s.]*:[A-Z"
+    + NATIONAL
+    + r"0-9][A-Z"
+    + NATIONAL
+    + r"0-9-]*:)(?:[A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-]|:[A-Z"
+    + NATIONAL
+    + r"0-9][A-Z"
+    + NATIONAL
+    + r"0-9-]*:)+"
+    + r"|(?=[0-9"
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"-]*[A-Z"
+    + NATIONAL
+    + r"])[A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + r"0-9][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-]*)(?![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9:-])",
+    re.I | re.M,
 )
+
+# #4246: a data description entry may omit its name -- an implicit FILLER (`2 PIC X(40) VALUE '...'`,
+# DBB MortgageApplication EPSCSMRD). Its first word after the level number is then a clause keyword, which
+# is a reserved word and never a data name; the entry's clauses start at that word.
+_IMPLICIT_FILLER_CLAUSES = frozenset(
+    {
+        "PIC", "PICTURE", "USAGE", "VALUE", "VALUES", "OCCURS", "SIGN", "LEADING", "TRAILING", "JUSTIFIED",
+        "JUST", "BLANK", "SYNC", "SYNCHRONIZED", "EXTERNAL", "GLOBAL", "BINARY", "PACKED-DECIMAL", "DISPLAY",
+        "DISPLAY-1", "NATIONAL", "INDEX", "POINTER", "PROCEDURE-POINTER", "FUNCTION-POINTER", "COMP",
+        "COMPUTATIONAL", *(f"COMP-{n}" for n in range(1, 7)), *(f"COMPUTATIONAL-{n}" for n in range(1, 7)),
+    }
+)  # fmt: skip
 
 # The period that ends a data description entry (not a decimal point), and an
 # entry left open mid VALUE list (#3452).
-_ENTRY_END = re.compile(r"\.(?=[ \t\n]|$)")
-_OPEN_VALUE_LIST = re.compile(r"(?:(?<![A-Z0-9-])VALUES?(?:[ \t]+(?:IS|ARE))?|,)[ \t\n]*$", re.I)
+_ENTRY_END = re.compile(r"\.(?=[ \t\n\u3000]|$)")
+_OPEN_VALUE_LIST = re.compile(
+    r"(?:(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])VALUES?(?:[ \t\u3000]+(?:IS|ARE))?|,)[ \t\n\u3000]*$",
+    re.I,
+)
 
 # A data description entry runs to the next level number. Capped so the last
 # entry before PROCEDURE DIVISION cannot swallow the procedure body and read a
@@ -150,14 +213,26 @@ _ENTRY_LIMIT = 600
 
 # `VALUE 'LIT'` / `VALUE IS "LIT"` inside one already-bounded entry. The literal
 # body cannot contain the quote that opened it, so neither branch can run away.
-_VALUE_LITERAL = re.compile(r"\bVALUE[ \t]+(?:IS[ \t]+)?(?:'([^']*)'|\"([^\"]*)\")", re.I)
+_VALUE_LITERAL = re.compile(r"\bVALUE[ \t\u3000]+(?:IS[ \t\u3000]+)?(?:'([^']*)'|\"([^\"]*)\")", re.I)
 
 # `SELECT <internal-file-name> ASSIGN TO <name>`, inside one accumulated
 # sentence. TO is optional (IBM accepts `ASSIGN <name>`), and the assign operand
 # may be a literal in some dialects, so both forms are read.
 _SELECT_ASSIGN = re.compile(
-    r"\bSELECT[ \t]+(?:OPTIONAL[ \t]+)?([A-Z][A-Z0-9-]*)[ \t\n]+"
-    r"ASSIGN[ \t\n]+(?:TO[ \t\n]+)?(?:'([^']*)'|\"([^\"]*)\"|([A-Z][A-Z0-9@#$-]*))",
+    r"\bSELECT[ \t\u3000]+(?:OPTIONAL[ \t\u3000]+)?([A-Z"
+    + NATIONAL
+    + r"][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-]*)[ \t\n\u3000]+"
+    r"ASSIGN[ \t\n\u3000]+(?:TO[ \t\n\u3000]+)?(?:'([^']*)'|\"([^\"]*)\"|([A-Z"
+    + NATIONAL
+    + r"][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9@#$-]*))",
     re.I,
 )
 
@@ -167,7 +242,17 @@ _OPEN_MODES = ("INPUT", "OUTPUT", "I-O", "EXTEND")
 
 # The OPEN verb itself. `-` is a COBOL name character, so plain `\b` would fire
 # inside `WS-OPEN-FLAG`; both guards exclude it explicitly.
-_OPEN_ANCHOR = re.compile(r"(?<![A-Z0-9-])OPEN(?![A-Z0-9-])")
+_OPEN_ANCHOR = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])OPEN(?![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])"
+)
 
 # Environment-division device prefixes that are not part of the ddname
 # (`ASSIGN TO UT-S-CUSTFILE` binds DD CUSTFILE). Stripped for `dd_name`; the
@@ -175,26 +260,46 @@ _OPEN_ANCHOR = re.compile(r"(?<![A-Z0-9-])OPEN(?![A-Z0-9-])")
 _ASSIGN_DEVICE_PREFIX = re.compile(r"^(?:UT|UR|DA|UT-S|UR-S|DA-S)-(?:S-)?", re.I)
 
 # `CALL 'PROG'` / `CALL "PROG"` -- the static, link-edited form.
-_CALL_LITERAL = re.compile(r"\bCALL[ \t\n]+(?:'([^']*)'|\"([^\"]*)\")", re.I)
+_CALL_LITERAL = re.compile(r"\bCALL[ \t\n\u3000]+(?:'([^']*)'|\"([^\"]*)\")", re.I)
 
 # `CALL WS-PROGRAM-NAME` -- the dynamic form, resolved through the data item's
 # own VALUE clause when it has one. The negative lookahead keeps the literal
 # form above from matching twice, and `END-CALL` cannot match because the verb
 # is anchored on a word boundary that `-` does not close.
-_CALL_IDENTIFIER = re.compile(r"(?<![A-Z0-9-])CALL[ \t\n]+(?!['\"])([A-Z][A-Z0-9-]*)", re.I)
+_CALL_IDENTIFIER = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])CALL[ \t\n\u3000]+(?!['\"])([A-Z"
+    + NATIONAL
+    + r"][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-]*)",
+    re.I,
+)
 
-# An `EXEC CICS LINK`/`XCTL` block, up to its END-EXEC. The body bound is
+# #4304: any EXEC ... END-EXEC block (SQL, CICS, DLI, ...): a CALL inside one is not a COBOL CALL.
+# A block never runs across another EXEC, so a missing END-EXEC masks nothing beyond it.
+_EXEC_BLOCK = re.compile(r"(?<![\w-])EXEC\s+\w++(?:(?!(?<![\w-])EXEC\s)[\s\S])*?(?<![\w-])END-EXEC(?![\w-])", re.I)
+
+# An `EXEC CICS LINK`/`XCTL`/`LOAD` block, up to its END-EXEC (#6876: LOAD PROGRAM names a program the
+# task loads and never runs, an edge to it all the same; its LENGTH is the image's, not a COMMAREA's). The body bound is
 # generous enough for the real multi-option blocks (PROGRAM/COMMAREA/RESP/
 # RESP2/SYNCONRETURN) and hard-capped so an unterminated EXEC cannot scan the
 # rest of the file.
-_CICS_TRANSFER = re.compile(r"\bEXEC[ \t\n]+CICS[ \t\n]+(LINK|XCTL)\b", re.I)
+_CICS_TRANSFER = re.compile(r"\bEXEC[ \t\n\u3000]+CICS[ \t\n\u3000]+(LINK|XCTL|LOAD)\b", re.I)
 # #3495: the identifier form also takes HLASM symbols (`_`, `@#$`) -- zECS's
 # `START TRANSID(Z_EXP)` read as `Z`. COBOL names never contain them.
 # The operand of PROGRAM(...) / TRANSID(...): a quoted literal, or a data name --
 # HLASM symbols included (#3495), and a PL/I qualified reference kept whole (#3491:
 # DSF's `TRANSID(TRANS_OPPL_OMR.TRANSKODE)`); COBOL names contain neither `_` nor `.`.
-_OPERAND_NAME = r"[A-Z@#$_][A-Z0-9@#$_-]*"
-_OPERAND_VALUE = r"[ \t\n]*\([ \t\n]*(?:'([^']*)'|\"([^\"]*)\"|(" + _OPERAND_NAME + r"(?:\." + _OPERAND_NAME + r")*))"
+_OPERAND_NAME = r"[A-Z" + NATIONAL + r"@#$_][A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9@#$_-]*"
+_OPERAND_VALUE = (
+    r"[ \t\n\u3000]*\([ \t\n\u3000]*(?:'([^']*)'|\"([^\"]*)\"|(" + _OPERAND_NAME + r"(?:\." + _OPERAND_NAME + r")*))"
+)
 _CICS_PROGRAM_OPERAND = re.compile(r"\bPROGRAM" + _OPERAND_VALUE, re.I)
 # Longest real LINK block in the pinned corpora is 6 lines / ~220 chars; 2000
 # leaves an order of magnitude of headroom without ever crossing a paragraph.
@@ -206,7 +311,7 @@ _CICS_BLOCK_LIMIT = 2000
 # `EXEC CICS RETURN` (no TRANSID) is not routing and draws nothing. `START` is
 # `\bSTART\b`, so `STARTBR` (a file browse) cannot match. Read as an EXEC block
 # up to END-EXEC, the same bounded shape as the LINK/XCTL transfer above.
-_CICS_TRANSID_VERB = re.compile(r"\bEXEC[ \t\n]+CICS[ \t\n]+(RETURN|START|RUN)\b", re.I)
+_CICS_TRANSID_VERB = re.compile(r"\bEXEC[ \t\n\u3000]+CICS[ \t\n\u3000]+(RETURN|START|RUN)\b", re.I)
 # The TRANSID operand: a 4-char literal (`TRANSID('OCRA')`) or a data-name
 # resolved through its working-storage VALUE (`TRANSID(WS-TRANID)` where
 # `05 WS-TRANID PIC X(4) VALUE 'CC00'`). A name with no readable VALUE (populated
@@ -221,11 +326,20 @@ _CICS_TRANSID_OPERAND = re.compile(r"\bTRANSID" + _OPERAND_VALUE, re.I)
 # paren-balanced scan (`LENGTH(LENGTH OF X)`, `COMMAREA(WS-AREA(1:10))`) capped at
 # `_CICS_OPERAND_LIMIT`, inside the already END-EXEC-bounded block.
 _CICS_CONTRACT_OPERANDS = (
-    ("commarea", re.compile(r"(?<![A-Z0-9-])COMMAREA[ \t\n]*\(", re.I)),
-    ("commarea_length", re.compile(r"(?<![A-Z0-9-])LENGTH[ \t\n]*\(", re.I)),
-    ("commarea_datalength", re.compile(r"(?<![A-Z0-9-])DATALENGTH[ \t\n]*\(", re.I)),
+    (
+        "commarea",
+        re.compile(r"(?<![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-])COMMAREA[ \t\n\u3000]*\(", re.I),
+    ),
+    (
+        "commarea_length",
+        re.compile(r"(?<![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-])LENGTH[ \t\n\u3000]*\(", re.I),
+    ),
+    (
+        "commarea_datalength",
+        re.compile(r"(?<![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-])DATALENGTH[ \t\n\u3000]*\(", re.I),
+    ),
     # #3494: the region a LINK / START ships to (Distributed Program Link).
-    ("sysid", re.compile(r"(?<![A-Z0-9-])SYSID[ \t\n]*\(", re.I)),
+    ("sysid", re.compile(r"(?<![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-])SYSID[ \t\n\u3000]*\(", re.I)),
 )
 _CICS_OPERAND_LIMIT = 160
 
@@ -234,27 +348,36 @@ _CICS_OPERAND_LIMIT = 160
 # `<NAME>` is an installation placeholder of template JCL (IBM samples such as
 # CICS GENAPP ship `//<CMASAPPL> JOB` / `DSN=<USRHLQ>.GENAPP.KSDSCUST`): kept as
 # written, like an unresolved symbol, so the job and its datasets are not lost.
-_JCL_STATEMENT = re.compile(r"^//([A-Z0-9_#$@<>]*)[ \t]+([A-Z]+)(?:[ \t]+(.*))?$", re.I)
+_JCL_STATEMENT = re.compile(
+    r"^//([A-Z" + NATIONAL + r"0-9_#$@<>]*)[ \t\u3000]+([A-Z" + NATIONAL + r"]+)(?:[ \t\u3000]+(.*))?$", re.I
+)
 # `EXEC PGM=X`. `EXEC name` / `EXEC PROC=name` invoke a PROCEDURE, not a
 # program: jcl.py's `api` rule already owns that relation and #3200 asks for
 # PGM= specifically.
-_JCL_EXEC_PGM = re.compile(r"\bPGM=([A-Z0-9_#$@]+)", re.I)
+_JCL_EXEC_PGM = re.compile(r"\bPGM=([A-Z" + NATIONAL + r"0-9_#$@]+)(?![&A-Z" + NATIONAL + r"0-9_#$@])", re.I)
+# #10713: a program named by a symbol (`PGM=&MOD`, `PGM=DFH&SFX`), and by the DD of an earlier step that holds its
+# load module (`PGM=*.LKED.SYSLMOD`; z/OS MVS JCL Reference, PGM parameter).
+_JCL_EXEC_PGM_SYMBOL = re.compile(r"\bPGM=([A-Z" + NATIONAL + r"0-9_#$@]*&[A-Z" + NATIONAL + r"0-9_#$@&.]+)", re.I)
+_JCL_EXEC_PGM_BACKREF = re.compile(
+    r"\bPGM=\*\.([A-Z" + NATIONAL + r"0-9#$@]+)\.([A-Z" + NATIONAL + r"0-9#$@]+)(?!\.)", re.I
+)
+_JCL_MEMBER = re.compile(r"\(([A-Z" + NATIONAL + r"#$@][A-Z" + NATIONAL + r"0-9#$@]{0,7})\)\Z", re.I)
 # `DSN=`/`DSNAME=` on a DD. `&&NAME` is a job-local temporary dataset and `*`
 # opens an in-stream payload -- neither is an external binding, and jcl.py's
 # `_dependency_capture` already excludes both for the same reason. `+` is in the
 # class for a relative GDG generation (`DSN=X.BKUP(+1)`), which it used to cut to
 # `X.BKUP(` (#3345).
-_JCL_DSN = re.compile(r"\bDSN(?:AME)?=(?!(?:&&|\*))([A-Z0-9_#$@.&()+<>-]+)", re.I)
+_JCL_DSN = re.compile(r"\bDSN(?:AME)?=(?!(?:&&|\*))([A-Z" + NATIONAL + r"0-9_#$@.&()+<>-]+)", re.I)
 
 # ---- #3345: JCL symbolic-parameter resolution -------------------------------
 # A symbol reference: `&NAME` (1-8 chars) with an optional delimiting period that
 # substitution consumes (`&HLQ..DATA` -> `PROD.DATA`). `&&` is matched first so a
 # temporary-dataset prefix is never read as a symbol. Bounded: {0,7}.
-_JCL_SYMBOL_REF = re.compile(r"&&|&([A-Z@#$][A-Z0-9@#$]{0,7})(\.?)", re.I)
+_JCL_SYMBOL_REF = re.compile(r"&&|&([A-Z" + NATIONAL + r"@#$][A-Z" + NATIONAL + r"0-9@#$]{0,7})(\.?)", re.I)
 # `KEY=` at the head of one operand. A dotted key (`PARM.STEP1=`) is an EXEC
 # keyword aimed at a procedure step, never a symbol; the class admits the dot so
 # the caller can see and skip it.
-_JCL_OPERAND_KEY = re.compile(r"([A-Z@#$][A-Z0-9@#$.]{0,24})=", re.I)
+_JCL_OPERAND_KEY = re.compile(r"([A-Z" + NATIONAL + r"@#$][A-Z" + NATIONAL + r"0-9@#$.]{0,24})=", re.I)
 # EXEC keywords: an `EXEC proc,KEY=value` operand with one of these names is a
 # step parameter, not a symbolic-parameter override.
 _JCL_EXEC_KEYWORDS = frozenset(
@@ -288,55 +411,175 @@ _JCL_RESOLVE_DEPTH = 8
 # All of these are searched INSIDE one already-bounded data-description entry
 # (`_LEVEL_START` to the next level number, capped at `_ENTRY_LIMIT`), so none
 # can run away across the whole file -- the same bounding `_cobol_value_map`
-# relies on. `[ \t\n]` where a clause can wrap onto a continuation line, which
+# relies on. `[ \t\n\u3000]` where a clause can wrap onto a continuation line, which
 # real source does constantly (`USAGE\n IS COMP-3.`, `REDEFINES\n WS-FOO.`).
 
 # The division/section that owns the entries that follow it. Only the data
 # sections matter; `FILE SECTION` additionally carries FD record layouts.
 _SECTION_HEADER = re.compile(
-    _COBOL_AREA_A + r"(FILE|WORKING-STORAGE|LOCAL-STORAGE|LINKAGE|COMMUNICATION|REPORT|SCREEN)[ \t]+SECTION[ \t]*\.",
+    _COBOL_AREA_A
+    + r"(FILE|WORKING-STORAGE|LOCAL-STORAGE|LINKAGE|COMMUNICATION|REPORT|SCREEN)[ \t\u3000]+SECTION[ \t\u3000]*\.",
     re.I | re.M,
 )
 # The DATA DIVISION / PROCEDURE DIVISION boundaries: record layouts live only
 # between them (a copybook has neither header and is parsed whole).
-_DATA_DIVISION = re.compile(_COBOL_AREA_A + r"DATA[ \t]+DIVISION[ \t]*\.", re.I | re.M)
-_PROCEDURE_DIVISION = re.compile(_COBOL_AREA_A + r"PROCEDURE[ \t]+DIVISION", re.I | re.M)
+_DATA_DIVISION = re.compile(_COBOL_AREA_A + r"DATA[ \t\u3000]+DIVISION[ \t\u3000]*\.", re.I | re.M)
+_PROCEDURE_DIVISION = re.compile(_COBOL_AREA_A + r"PROCEDURE[ \t\u3000]+DIVISION", re.I | re.M)
 # `FD <file>` / `SD <sort-file>` binds the `01` record(s) that follow it in the
 # FILE SECTION to a logical file. It is not a data-description entry (no level
 # number), so it is tracked separately and joined by position.
-_FD_START = re.compile(_COBOL_AREA_A + r"(?:FD|SD)[ \t]+([A-Z][A-Z0-9-]*)(?![A-Z0-9-])", re.I | re.M)
-# `PIC`/`PICTURE [IS] <chars>`. The character class is the COBOL picture symbol
-# set (X A 9 S V P Z * B / , . $ + - CR/DB and the `(n)` repeat); it contains no
-# whitespace, so it stops at the first space and cannot cross into the next
-# clause. A clause-terminating period is stripped by the caller.
-_PIC_CLAUSE = re.compile(r"\bPIC(?:TURE)?[ \t]+(?:IS[ \t]+)?([-A-Z0-9(),.$/*+]+)", re.I)
+_FD_START = re.compile(
+    _COBOL_AREA_A
+    + r"(?:FD|SD)[ \t\u3000]+([A-Z"
+    + NATIONAL
+    + r"][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-]*)(?![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])",
+    re.I | re.M,
+)
+# `PIC`/`PICTURE [IS] <chars>`: the whole character-string, up to the first space
+# (or a `;` separator), so it cannot cross into the next clause. It used to be the
+# picture-symbol class `[-A-Z0-9(),.$/*+]`, which knew only `$` as a currency sign
+# (#3820): a UK `PIC £££9.99` (the default currency byte 0x5B decodes as `£` on
+# CP285) read as no PIC at all, and `PIC 9(5)€` as `9(5)`, one byte short. The
+# PIC is kept as written; what each symbol is worth is the reader's (galaxy_ir,
+# with the program's SPECIAL-NAMES currency strings). A clause-terminating period
+# is stripped by the caller.
+_PIC_CLAUSE = re.compile(r"\bPIC(?:TURE)?[ \t\u3000]+(?:IS[ \t\u3000]+)?([^\s;]+)", re.I)
 # USAGE, with or without the `USAGE [IS]` keyword (COBOL allows a bare `COMP-3`).
 # The keyword is delimited by COBOL name-character boundaries, not `\b`: `-` is a
 # name character, so `\bBINARY\b` otherwise matches inside `TWO-BYTES-BINARY`
 # (the name in a `REDEFINES TWO-BYTES-BINARY` clause) and mislabels a group item.
+# #3816: N / G with national editing only (fullmatch: a lookahead finds the N / G, one possessive pass reads it; #3641)
+_NATIONAL_PICTURE = re.compile(r"\A(?=[B/()0-9]*[NG])[NGB/()0-9]*+")
+# #3816: USAGE NATIONAL, looked for only inside the entry's own text (see _cobol_records)
+_NATIONAL_USAGE = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])NATIONAL(?![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])",
+    re.I,
+)
+_QUOTED = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")  # a quoted literal on one line
 _USAGE_CLAUSE = re.compile(
-    r"(?:\bUSAGE[ \t\n]+(?:IS[ \t\n]+)?)?"
-    r"(?<![A-Z0-9-])(COMPUTATIONAL(?:-[1-6])?|COMP(?:-[1-6])?|BINARY|PACKED-DECIMAL|DISPLAY(?:-1)?|INDEX|POINTER)"
-    r"(?![A-Z0-9-])",
+    r"(?:\bUSAGE[ \t\n\u3000]+(?:IS[ \t\n\u3000]+)?)?"
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])(COMPUTATIONAL(?:-[1-6])?|COMP(?:-[1-6])?|BINARY|PACKED-DECIMAL|DISPLAY(?:-1)?|INDEX|PROCEDURE-POINTER|FUNCTION-POINTER|POINTER)"
+    r"(?![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-])",
     re.I,
 )
 # `OCCURS <n> [TO <m>] [TIMES]` plus the optional `DEPENDING [ON] <name>`.
-_OCCURS_CLAUSE = re.compile(r"\bOCCURS[ \t\n]+(\d+)(?:[ \t\n]+TO[ \t\n]+(\d+))?", re.I)
-_DEPENDING_CLAUSE = re.compile(r"\bDEPENDING[ \t\n]+(?:ON[ \t\n]+)?([A-Z][A-Z0-9-]*)", re.I)
-# `REDEFINES <name>` -- the storage-overlay pointer.
-_REDEFINES_CLAUSE = re.compile(r"\bREDEFINES[ \t\n]+([A-Z][A-Z0-9-]*)", re.I)
-# `VALUE [IS] <literal>`: a quoted string, or a numeric / figurative constant
-# (`ZERO`, `SPACES`, `HIGH-VALUES`, `-1`, `12.5`).
-_VALUE_CLAUSE = re.compile(
-    r"\bVALUE[ \t\n]+(?:IS[ \t\n]+)?(?:'([^']*)'|\"([^\"]*)\"|([A-Z0-9][A-Z0-9+.-]*))",
+_OCCURS_CLAUSE = re.compile(r"\bOCCURS[ \t\n\u3000]+(\d+)(?:[ \t\n\u3000]+TO[ \t\n\u3000]+(\d+))?", re.I)
+_COBOL_NAME = r"[A-Z" + NATIONAL + r"][A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-]*"
+# #4282: the DEPENDING ON object keeps its qualifiers (`B OF A`, `X IN Y OF Z`, cobol-check
+# EXR001.CBL:5 `DEPENDING ON BETA OF ALPHA`) -- a bare `BETA` can name a different item.
+_DEPENDING_CLAUSE = re.compile(
+    r"\bDEPENDING[ \t\n\u3000]+(?:ON[ \t\n\u3000]+)?("
+    + _COBOL_NAME
+    + r"(?:[ \t\n\u3000]+(?:OF|IN)[ \t\n\u3000]+"
+    + _COBOL_NAME
+    + r"){0,15})",
     re.I,
 )
+# #4266: the clauses that shape an item without naming storage -- `SYNCHRONIZED [LEFT|RIGHT]` (slack bytes
+# before a binary / floating / pointer item), `JUSTIFIED [RIGHT]` and `BLANK [WHEN] ZERO[S|ES]` -- and a 66
+# entry's `RENAMES a [THRU b]` (qualifiers kept, `IN` read as `OF`). Each is read from the entry's own text
+# (before its period, literals blanked) and bounded by COBOL-name boundaries, so `WS-SYNC-FLAG` is no clause.
+# A COBOL-word character (national letters and #3991's full-width digits / hyphens included), so a clause
+# keyword inside a longer name (`WS-SYNC-FLAG`, `#SYNC`) is not read as the clause.
+_CLAUSE_EDGE = r"[A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-]"
+_SYNC_CLAUSE = re.compile(
+    "(?<!" + _CLAUSE_EDGE + r")SYNC(?:HRONIZED)?(?:[ \t\n\u3000]+(LEFT|RIGHT))?(?!" + _CLAUSE_EDGE + ")", re.I
+)
+_JUSTIFIED_CLAUSE = re.compile("(?<!" + _CLAUSE_EDGE + r")JUST(?:IFIED)?(?!" + _CLAUSE_EDGE + ")", re.I)
+_BLANK_WHEN_ZERO_CLAUSE = re.compile(
+    "(?<!" + _CLAUSE_EDGE + r")BLANK[ \t\n\u3000]+(?:WHEN[ \t\n\u3000]+)?ZERO(?:E?S)?(?!" + _CLAUSE_EDGE + ")", re.I
+)
+_RENAMES_OPERAND = _COBOL_NAME + r"(?:[ \t\n\u3000]+(?:OF|IN)[ \t\n\u3000]+" + _COBOL_NAME + r"){0,15}"
+_RENAMES_CLAUSE = re.compile(
+    "(?<!"
+    + _CLAUSE_EDGE
+    + r")RENAMES[ \t\n\u3000]+("
+    + _RENAMES_OPERAND
+    + r")(?:[ \t\n\u3000]+(?:THRU|THROUGH)[ \t\n\u3000]+("
+    + _RENAMES_OPERAND
+    + r"))?",
+    re.I,
+)
+
+
+def _renames_operand(text: str) -> str:
+    """`A IN B` / `A  OF\n B` -> `A OF B`: one spelling, as galaxy_ir's operand reader splits it."""
+    return " ".join("OF" if w == "IN" else w for w in text.upper().split())
+
+
+# `REDEFINES <name>` -- the storage-overlay pointer.
+_REDEFINES_CLAUSE = re.compile(
+    r"\bREDEFINES[ \t\n\u3000]+([A-Z" + NATIONAL + r"][A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9-]*)", re.I
+)
+# `VALUE [IS] <literal>`: a quoted string, or a numeric / figurative constant
+# (`ZERO`, `SPACES`, `HIGH-VALUES`, `-1`, `12.5`). #4277: a numeric literal may open
+# with its sign (`VALUE +0`, `VALUE -1`, GenApp lgicdb01.cbl:35); before, the sign could
+# not start the bareword and the VALUE was dropped.
+# #4354: a literal may carry a class prefix glued to its opening quote -- `G'...'` (DBCS), `N'...'`
+# (national), `NX'...'` / `X'...'` (hex), `B'...'` (binary), `Z'...'` (null-terminated). The prefix is part
+# of the literal, so it is kept (`G'漢字欄名'`); before, the bareword alternative read it as the value `G`.
+# Group 1 prefix, 2 / 3 the single / double quoted body, 4 the bareword.
+# #3943: `VALUES [ARE]` too -- the plural condition-names use (`88 OK VALUES 1, 2, 3.`); a COBOL-name
+# boundary, not `\b`, so `HIGH-VALUES` is never read as the keyword.
+_VALUE_CLAUSE = re.compile(
+    r"(?<![A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9-])VALUES?[ \t\n\u3000]+(?:(?:IS|ARE)[ \t\n\u3000]+)?(?:(?:(NX|[BGNXZ])(?=['\"]))?(?:'([^']*)'|\"([^\"]*)\")|((?:[+-](?=\.?[0-9]))?(?:\.(?=[0-9]))?[A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + r"0-9][A-Z"
+    + NATIONAL
+    + WIDE_DIGITS
+    + WIDE_HYPHENS
+    + r"0-9+.-]*))",
+    re.I,
+)
+# #3911: under DECIMAL-POINT IS COMMA a numeric literal's decimal point is a comma between digits
+# (`VALUE 12345,67`), which the bareword above stops at. A comma followed by a space separates
+# (`VALUES 1, 2, 3`), so only a comma touching a digit on both sides continues the literal.
+_COMMA_FRACTION = re.compile(r",[0-9]{1,31}")
+
+
+_continued_literal = continued_literal  # #5648: the one rule, shared with det/ (tests import this name)
+
+
+_NUMERIC_BAREWORD = re.compile(r"[+-]?[0-9]{0,31}")
 # #3355: `COPY <member>` inside one data-description entry's window -- the
 # copybook that expands at that point (`01 DFHCOMMAREA.` + `COPY INQCUST.`). The
 # member is recorded on the entry it follows (`copy_members`); expanding it is the
 # reader's job (galaxy_ir), exactly as for every other cross-file layout. Quotes
 # and a trailing `OF/IN library` are allowed; the member name is what is kept.
-_COPY_IN_ENTRY = re.compile(r"(?<![A-Z0-9-])COPY[ \t\n]+['\"]?([A-Z0-9@#$][A-Z0-9@#$-]*)", re.I)
+# #4278: `EXEC SQL INCLUDE member END-EXEC` expands a member in place exactly as
+# COPY does (carddemo COTRTLIC.cbl:304 `EXEC SQL INCLUDE CSDB2RWY END-EXEC`, GenApp
+# `01 DFHCOMMAREA.` + `EXEC SQL INCLUDE LGCMAREA END-EXEC.`), so it is recorded the
+# same way.
+# #5618: a quoted GnuCOBOL file literal may carry the copybook's extension (`COPY "ws-state.cpy".`): the
+# `.ext` is swallowed only when a closing quote follows it, so the member stays the stem and the
+# `IN|OF` / `REPLACING` phrase after the quote still parses.
+_COPY_IN_ENTRY = COPY_OR_INCLUDE_HEAD  # #5648: the one rule, in core.cobol_preprocessor
+_COPY_LIBRARY = COPY_LIBRARY
 # The special levels: 88 condition-names and 66 RENAMES describe the item above
 # them rather than nesting by level number, so they attach to the last real
 # item and are never pushed as a potential parent themselves.
@@ -350,15 +593,22 @@ _DFHCSDUP = re.compile(r"\bPGM=DFHCSDUP\b", re.I)
 # indentation): DEFINE a resource, or a structural command (DELETE/ADD/LIST/...).
 # Only DEFINE carries a resource we capture; the rest merely terminate the record
 # that precedes them.
-_CSD_COMMAND = re.compile(r"^[ \t]*(DEFINE|DELETE|ALTER|ADD|REMOVE|LIST|UPGRADE|COPY)\b", re.I)
+_CSD_COMMAND = re.compile(r"^[ \t\u3000]*(DEFINE|DELETE|ALTER|ADD|REMOVE|LIST|UPGRADE|COPY)\b", re.I)
 # The head of a DEFINE record: the resource type and its name. The name run is
 # permissive (a CICS transaction id is 4 chars, a program 8; an over-long name is
 # DFHCSDUP's diagnostic, not ours).
-_CSD_DEFINE_HEAD = re.compile(r"^[ \t]*DEFINE[ \t]+([A-Z0-9]+)[ \t]*\([ \t]*([A-Z0-9@#$]+)[ \t]*\)", re.I)
+_CSD_DEFINE_HEAD = re.compile(
+    r"^[ \t\u3000]*DEFINE[ \t\u3000]+([A-Z"
+    + NATIONAL
+    + r"0-9]+)[ \t\u3000]*\([ \t\u3000]*([A-Z"
+    + NATIONAL
+    + r"0-9@#$]+)[ \t\u3000]*\)",
+    re.I,
+)
 # A `KEYWORD(` attribute opener. The value is read by a paren-balanced scan
 # (values carry spaces, commas `WAITTIME(0,0,0)`, slashes and quoted strings), so
 # this only finds the keyword and the opening paren.
-_CSD_ATTR_KEY = re.compile(r"\b([A-Z][A-Z0-9]*)[ \t]*\(", re.I)
+_CSD_ATTR_KEY = re.compile(r"\b([A-Z" + NATIONAL + r"][A-Z" + NATIONAL + r"0-9]*)[ \t\u3000]*\(", re.I)
 # Attribute-name abbreviations DFHCSDUP accepts (seen in carddemo inline JCL).
 # Only the ones that touch a field we keep need mapping; the rest pass through.
 # #3356: the longest value `_csd_attributes` will scan before calling it unterminated.
@@ -444,8 +694,8 @@ def _cobol_value_map(code_stream: str) -> dict[str, str]:
             continue
         text = literal.group(1) if literal.group(1) is not None else literal.group(2)
         text = (text or "").strip()
-        if not text:
-            continue
+        if not text or level.group(2).upper() in _IMPLICIT_FILLER_CLAUSES:
+            continue  # #4246: an unnamed entry's VALUE belongs to no name
         # First declaration wins: a name redefined later in the same program is
         # ambiguous, and taking the first matches the answer key's reading.
         values.setdefault(level.group(2).upper(), text)
@@ -485,17 +735,20 @@ def _cics_contract_operands(block: str) -> dict[str, str]:
     return out
 
 
-def _identifier_value(values: dict[str, str], operand: str) -> Optional[str]:
+def _identifier_value(values: dict[str, str], operand: str) -> str | None:
     """The fixed value of a data name, or of a PL/I qualified reference's field
     (`TRANS_OPPL_OMR.TRANSKODE` -> the INIT of TRANSKODE): the INIT belongs to the field."""
     return values.get(operand) or (values.get(operand.rsplit(".", 1)[-1]) if "." in operand else None)
 
 
-def _cobol_calls(code_stream: str, values: dict[str, str], cics_only: bool = False) -> list[dict[str, Any]]:
+def _cobol_calls(
+    code_stream: str, values: dict[str, str], cics_only: bool = False, loads: bool = False
+) -> list[dict[str, Any]]:
     """Every COBOL invocation site: `CALL`, and CICS `LINK`/`XCTL PROGRAM(...)`.
 
     `cics_only` (#3495) reads just the EXEC CICS sites, for a host language whose
-    own CALL is not COBOL's (HLASM's `CALL` macro)."""
+    own CALL is not COBOL's (HLASM's `CALL` macro). `loads` (#6876) also records `EXEC CICS LOAD PROGRAM` as an
+    edge: COBOL hosts only, since PL/I's and HLASM's answer keys list no LOAD site."""
     calls: list[dict[str, Any]] = []
 
     # Line numbers come from a precomputed newline index. Counting newlines per
@@ -512,10 +765,20 @@ def _cobol_calls(code_stream: str, values: dict[str, str], cics_only: bool = Fal
         line_start = newlines[index - 1] + 1 if index else 0
         return _opens_inside_literal(code_stream, line_start, offset)
 
+    # #4304: a CALL inside an EXEC ... END-EXEC block is that block's language -- `EXEC SQL CALL
+    # MYSCHEMA.GETCUST (...)` is a DB2 stored procedure (sql_statement_data records it), not a
+    # COBOL CALL whose identifier operand is the schema.
+    exec_spans = [(m.start(), m.end()) for m in _EXEC_BLOCK.finditer(code_stream) if not _shielded(m.start())]
+    exec_starts = [s for s, _ in exec_spans]
+
+    def _in_exec(offset: int) -> bool:
+        i = bisect.bisect_right(exec_starts, offset) - 1
+        return i >= 0 and offset < exec_spans[i][1]
+
     # 1. EXEC CICS LINK / XCTL. Read first so the PROGRAM(...) operand is
     #    attributed to its own verb, and recorded at the line of the EXEC.
     for match in _CICS_TRANSFER.finditer(code_stream):
-        if _shielded(match.start()):
+        if _shielded(match.start()) or (match.group(1).upper() == "LOAD" and not loads):
             continue
         block = code_stream[match.end() : match.end() + _CICS_BLOCK_LIMIT]
         end = block.upper().find("END-EXEC")
@@ -523,7 +786,7 @@ def _cobol_calls(code_stream: str, values: dict[str, str], cics_only: bool = Fal
             block = block[:end]
         operand_match = _CICS_PROGRAM_OPERAND.search(block)
         # #3355: the record this transfer passes, and its declared length(s).
-        contract = _cics_contract_operands(block)
+        contract = {} if match.group(1).upper() == "LOAD" else _cics_contract_operands(block)
         if not operand_match:
             # A LINK with no PROGRAM operand is a CHANNEL-only transfer or
             # malformed source. Recorded with no operand: the site exists.
@@ -567,7 +830,7 @@ def _cobol_calls(code_stream: str, values: dict[str, str], cics_only: bool = Fal
 
     # 2. CALL 'LITERAL'
     for match in () if cics_only else _CALL_LITERAL.finditer(code_stream):
-        if _shielded(match.start()):
+        if _shielded(match.start()) or _in_exec(match.start()):
             continue
         literal = match.group(1) if match.group(1) is not None else match.group(2)
         literal = (literal or "").strip()
@@ -584,7 +847,7 @@ def _cobol_calls(code_stream: str, values: dict[str, str], cics_only: bool = Fal
 
     # 3. CALL IDENTIFIER
     for match in () if cics_only else _CALL_IDENTIFIER.finditer(code_stream):
-        if _shielded(match.start()):
+        if _shielded(match.start()) or _in_exec(match.start()):
             continue
         operand = match.group(1).upper()
         calls.append(
@@ -640,11 +903,11 @@ def _cobol_calls(code_stream: str, values: dict[str, str], cics_only: bool = Fal
     return calls
 
 
-def _cobol_datasets(code_stream: str) -> list[dict[str, Any]]:
-    """`SELECT ... ASSIGN TO <dd>` with the OPEN modes each file is actually opened in."""
-    records: dict[str, dict[str, Any]] = {}
-    sentences = _cobol_sentences(code_stream)
-
+def _select_assigns(sentences: list[tuple[int, str]]) -> dict[str, dict[str, Any]]:
+    """Internal file name -> {internal_name, assign_name, dd_name, line}, one per
+    `SELECT [OPTIONAL] <file> ASSIGN [TO] <name | literal>`; the first SELECT of a
+    name wins."""
+    selects: dict[str, dict[str, Any]] = {}
     for line_no, sentence in sentences:
         match = _SELECT_ASSIGN.search(sentence)
         if not match:
@@ -654,19 +917,47 @@ def _cobol_datasets(code_stream: str) -> list[dict[str, Any]]:
         assign = assign.strip()
         if not assign:
             continue
-        records.setdefault(
+        selects.setdefault(
             internal,
             {
                 "internal_name": internal,
                 "assign_name": assign.upper(),
                 "dd_name": _ASSIGN_DEVICE_PREFIX.sub("", assign).upper(),
-                "modes": set(),
                 "line": line_no,
-                # #3348: every OPEN of the file, (mode, line), so a consumer can drop the
-                # ones in unreachable code (the refractor masks dead paragraphs by line).
-                "open_sites": set(),
             },
         )
+    return selects
+
+
+def cobol_select_assigns(code_stream: str) -> dict[str, str]:
+    """Internal file name -> the DD (or path) it is ASSIGNed to, device prefix
+    stripped: the SELECT half of dataset_data (#3998). `code_stream` must still
+    carry its literals (`ASSIGN TO "./IN-FILE"`); comments should be gone. The
+    refractor's no-scan lineage (cobol_dag_architect) reads it so it maps files
+    exactly as the scan does."""
+    return {
+        k: v["dd_name"]
+        for k, v in _select_assigns(_cobol_sentences(_blank_sequence_fields(code_stream, "cobol"))).items()
+    }
+
+
+def _cobol_datasets(code_stream: str) -> list[dict[str, Any]]:
+    """`SELECT ... ASSIGN TO <dd>` with the OPEN modes each file is actually opened in."""
+    # #4264: sequence fields blanked, as file_control reads them -- `ASSIGN TO` at a line's end,
+    # its name on the next line behind a `003400` sequence area, otherwise captured `TO`.
+    sentences = _cobol_sentences(_blank_sequence_fields(code_stream, "cobol"))
+    records: dict[str, dict[str, Any]] = {}
+    for internal, sel in _select_assigns(sentences).items():
+        # #3348: every OPEN of the file, (mode, line), so a consumer can drop the
+        # ones in unreachable code (the refractor masks dead paragraphs by line).
+        records[internal] = {
+            "internal_name": internal,
+            "assign_name": sel["assign_name"],
+            "dd_name": sel["dd_name"],
+            "modes": set(),
+            "line": sel["line"],
+            "open_sites": set(),
+        }
 
     # OPEN walks its operand run, switching mode at each mode keyword. Only
     # operands that a SELECT declared are credited, which is what keeps a
@@ -680,7 +971,7 @@ def _cobol_datasets(code_stream: str) -> list[dict[str, Any]]:
                 break
             anchor = found.end()
             at = line_no + upper.count("\n", 0, found.start())
-            mode: Optional[str] = None
+            mode: str | None = None
             for token in upper[found.end() :].replace(",", " ").replace(".", " ").split():
                 if token in _OPEN_MODES:
                     mode = token
@@ -701,11 +992,31 @@ def _cobol_datasets(code_stream: str) -> list[dict[str, Any]]:
 
 
 # #3694: `SIGN IS LEADING SEPARATE [CHARACTER]` / `TRAILING SEPARATE`: the sign takes a byte of its own.
-_SIGN_SEPARATE_CLAUSE = re.compile(r"\b(?:LEADING|TRAILING)\s+SEPARATE\b", re.IGNORECASE)
+# SIGN [IS] [LEADING | TRAILING] SEPARATE [CHARACTER] -- TRAILING when neither is coded. (SEPARATE is a reserved
+# word of the DATA DIVISION's SIGN clause only.)
+_SIGN_SEPARATE_CLAUSE = re.compile(r"(?:\b(LEADING)\s+|\bTRAILING\s+|\bSIGN\s+(?:IS\s+)?)SEPARATE\b", re.IGNORECASE)
 
 
-def _cobol_records(code_stream: str) -> list[dict[str, Any]]:
+def _sign_separate(window: str) -> int | None:
+    """#3694: 1 for SIGN [TRAILING] SEPARATE, 2 for SIGN LEADING SEPARATE, None for an embedded sign."""
+    m = _SIGN_SEPARATE_CLAUSE.search(window)
+    if not m:
+        return None
+    return 2 if m.group(1) else 1
+
+
+def _cobol_records(
+    code_stream: str, decimal_comma: bool | None = None, section_copies: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     """The DATA DIVISION item tree and FD record layouts of one COBOL file (#3246).
+
+    #4457: `section_copies`, when given, is filled with the `COPY ... REPLACING` statements no entry
+    carries (`copy_replacing` rides the entry a COPY follows; a COPY after a section header / FD, or
+    before the first entry of one, follows none): {member, library, replacing, line, section, fd_name,
+    after_ordinal} -- `after_ordinal` the entry above it (None when no entry of its window precedes it).
+
+    #3911: `decimal_comma` is the file's DECIMAL-POINT IS COMMA (read from its SPECIAL-NAMES when None):
+    a numeric VALUE keeps its comma as written (`12345,67`); the reader of the literal applies it.
 
     Each entry is a flat dict; the tree is rebuilt by the reader from `ordinal`
     and `parent_ordinal`, so the row order here IS the source order:
@@ -722,6 +1033,8 @@ def _cobol_records(code_stream: str) -> list[dict[str, Any]]:
     describe the item above them and never become a parent.
     """
     newlines = [i for i, ch in enumerate(code_stream) if ch == "\n"]
+    if decimal_comma is None:
+        decimal_comma = any(sn["clause"] == "DECIMAL-POINT" for sn in special_names(code_stream))
 
     def _line_of(offset: int) -> int:
         return bisect.bisect_left(newlines, offset) + 1
@@ -733,6 +1046,30 @@ def _cobol_records(code_stream: str) -> list[dict[str, Any]]:
     data_start = dd_match.end() if dd_match else 0
     proc_match = _PROCEDURE_DIVISION.search(code_stream, data_start)
     data_end = proc_match.start() if proc_match else len(code_stream)
+    # #4245: a source may hold several programs (nested, or batch-compiled siblings -- DBB
+    # epscsmrd.cbl has 13 PROGRAM-IDs), each with its own DATA DIVISION. Every program's
+    # window is read, not only the first one's; the owning program is the PROGRAM-ID the
+    # entry's line falls under (derivable from `line`, as galaxy_ir does for units).
+    windows: list[tuple[int, int]] = []
+    if dd_match:
+        for dd in _DATA_DIVISION.finditer(code_stream):
+            if windows and dd.start() < windows[-1][1]:
+                continue
+            nxt_proc = _PROCEDURE_DIVISION.search(code_stream, dd.end())
+            windows.append((dd.end(), nxt_proc.start() if nxt_proc else len(code_stream)))
+    else:
+        windows.append((data_start, data_end))
+    window_starts = [w[0] for w in windows]
+
+    def _window_end(offset: int) -> int | None:
+        """The end of the DATA DIVISION window holding `offset`, or None when it is in none."""
+        i = bisect.bisect_right(window_starts, offset) - 1
+        return windows[i][1] if i >= 0 and windows[i][0] <= offset < windows[i][1] else None
+
+    # #3942: a copybook has no SPECIAL-NAMES -- DECIMAL-POINT IS COMMA belongs to the program that COPYs it.
+    # A separator comma is a comma followed by a space, so `12345,67` can only be one literal: kept as
+    # written, which is right in every program that includes it (the reader applies that program's point).
+    keep_comma = decimal_comma or (dd_match is None and proc_match is None)
 
     # Section and FD markers, joined to the entries below them by position.
     sections = [(m.start(), m.group(1).upper()) for m in _SECTION_HEADER.finditer(code_stream)]
@@ -740,7 +1077,7 @@ def _cobol_records(code_stream: str) -> list[dict[str, Any]]:
     section_offsets = [s[0] for s in sections]
     fd_offsets = [f[0] for f in fds]
 
-    def _context(offset: int) -> tuple[Optional[str], Optional[str]]:
+    def _context(offset: int) -> tuple[str | None, str | None]:
         """The (section, fd_name) in force at `offset`. fd only inside FILE SECTION."""
         s_idx = bisect.bisect_right(section_offsets, offset) - 1
         section = sections[s_idx][1] if s_idx >= 0 else None
@@ -766,35 +1103,84 @@ def _cobol_records(code_stream: str) -> list[dict[str, Any]]:
         ):
             continue
         entries.append(m)
+    # #3816: a bare PIC N is USAGE NATIONAL (UTF-16) unless the compiler option NSYMBOL(DBCS) makes it DISPLAY-1
+    is_dbcs = effective(compiler_options(code_stream)).get("NSYMBOL") == "DBCS"
+
     records: list[dict[str, Any]] = []
-    stack: list[tuple[int, int]] = []  # (level, ordinal) of the open group items
-    last_item_ordinal: Optional[int] = None
+    entry_starts: list[tuple[int, int]] = []  # (offset, ordinal) of each entry, for the #4457 section COPYs
+    captured: set[int] = set()  # offsets of the COPY statements an entry carries
+    stack: list[tuple[int, int, str | None]] = []  # (level, ordinal, usage) of the open group items
+    last_item_ordinal: int | None = None
+    open_window: int | None = None
 
     for pos, level_match in enumerate(entries):
         start = level_match.start()
-        if start < data_start or start >= data_end:
+        entry_window_end = _window_end(start)
+        if entry_window_end is None:
             continue
+        if entry_window_end != open_window:
+            # #4245: a new program's DATA DIVISION -- nothing of the previous program stays open.
+            open_window, stack, last_item_ordinal = entry_window_end, [], None
         level = int(level_match.group(1))
         name = level_match.group(2).upper()
-
-        # The entry body: from just after the name to the next level number.
+        # The entry body: from just after the name to the next level number -- or, for an unnamed entry
+        # (#4246: `2 PIC X(40)`, an implicit FILLER), from the clause keyword the name position holds.
+        body = level_match.end()
+        if name in _IMPLICIT_FILLER_CLAUSES:
+            name, body = "FILLER", level_match.start(2)
         stop = entries[pos + 1].start() if pos + 1 < len(entries) else len(code_stream)
-        window = code_stream[level_match.end() : min(stop, level_match.end() + _ENTRY_LIMIT)]
+        window = code_stream[body : min(stop, body + _ENTRY_LIMIT)]
 
         ordinal = len(records)
         if level in _CONDITION_LEVELS:
-            parent_ordinal: Optional[int] = last_item_ordinal
+            parent_ordinal: int | None = last_item_ordinal
+            parent_usage = stack[-1][2] if stack else None
         else:
-            while stack and stack[-1][0] >= level:
+            while stack and (stack[-1][0] >= level or level == 77):
                 stack.pop()
             parent_ordinal = stack[-1][1] if stack else None
-            stack.append((level, ordinal))
-            last_item_ordinal = ordinal
+            parent_usage = stack[-1][2] if stack else None
 
         pic_match = _PIC_CLAUSE.search(window)
         pic = pic_match.group(1).rstrip(".") if pic_match else None
-        usage_match = _USAGE_CLAUSE.search(window)
-        usage = usage_match.group(1).upper() if usage_match else None
+        # #3816: NATIONAL counts only in this entry's own text -- before the period that ends it and outside
+        # quoted literals: it is also prose (NIST's `VALUE "... NATIONAL INSTITUTE ..."`) and a verb option
+        # (`XML PARSE ... RETURNING NATIONAL`, which the last item's window runs on into).
+        # #4329: so does every other usage -- the last DATA DIVISION entry's window runs into the PROCEDURE
+        # DIVISION, where a `DISPLAY` verb or a `'BINARY'` literal became its USAGE (and `PIC 9(4)` sized
+        # as 2 bytes). A usage is read only from the entry's own text too.
+        entry = _ENTRY_END.split(_QUOTED.sub(lambda q: " " * len(q.group(0)), window), maxsplit=1)[0]
+        usage: str | None
+        if _NATIONAL_USAGE.search(entry):
+            usage = "NATIONAL"
+        else:
+            usage_match = _USAGE_CLAUSE.search(entry)
+            usage = usage_match.group(1).upper() if usage_match else None
+
+        # #3816: PIC G is always DISPLAY-1 (DBCS); PIC N is NATIONAL unless NSYMBOL(DBCS).
+        if usage is None and pic and _NATIONAL_PICTURE.fullmatch(pic.upper()):
+            # (a real national picture only: GnuCOBOL's malformed `PIC USAGE BINARY-SHORT` has a G in it)
+            usage = "DISPLAY-1" if "G" in pic.upper() or is_dbcs else "NATIONAL"
+        # #4525: a group's USAGE applies to every item under it that has none of its own (IBM Enterprise
+        # COBOL, COBOL 2002): `01 COMP-VARIABLES COMP.` + `05 CR-CNT PIC S9(4).` is a 2-byte binary, not
+        # 4 zoned bytes. The nearest enclosing group's (effective) usage wins -- `parent_usage` is already
+        # inherited itself -- so a nested group's own USAGE overrides an outer one for its members. A
+        # 66 / 88 entry (no storage) keeps the #3816 shape: only a NATIONAL / DISPLAY-1 usage rides on it.
+        # An inherited DISPLAY is the default anyway: it is not recorded, but it still stops an outer
+        # group's usage (`01 G COMP.` + `05 S DISPLAY.` + `10 X PIC 9.` is one zoned byte).
+        in_force = usage or parent_usage
+        if (
+            usage is None
+            and parent_usage
+            and parent_usage.upper() != "DISPLAY"
+            and (level not in _CONDITION_LEVELS or parent_usage in ("NATIONAL", "DISPLAY-1"))
+        ):
+            usage = parent_usage
+
+        if level not in _CONDITION_LEVELS:
+            stack.append((level, ordinal, in_force))
+            last_item_ordinal = ordinal
+
         occurs_match = _OCCURS_CLAUSE.search(window)
         occurs_min = occurs_max = None
         depending = None
@@ -802,32 +1188,63 @@ def _cobol_records(code_stream: str) -> list[dict[str, Any]]:
             occurs_min = int(occurs_match.group(1))
             occurs_max = int(occurs_match.group(2)) if occurs_match.group(2) else occurs_min
             dep_match = _DEPENDING_CLAUSE.search(window)
-            depending = dep_match.group(1).upper() if dep_match else None
+            depending = " ".join(dep_match.group(1).upper().split()) if dep_match else None
         redefines_match = _REDEFINES_CLAUSE.search(window)
         redefines = redefines_match.group(1).upper() if redefines_match else None
+        # #4266: SYNC / JUSTIFIED / BLANK WHEN ZERO, and a 66 entry's RENAMES range
+        sync_match = _SYNC_CLAUSE.search(entry)
+        sync = ("SYNC " + sync_match.group(1).upper() if sync_match.group(1) else "SYNC") if sync_match else None
+        renames_match = _RENAMES_CLAUSE.search(entry) if level == 66 else None
+        renames = None
+        if renames_match:
+            renames = _renames_operand(renames_match.group(1))
+            if renames_match.group(2):
+                renames += " THRU " + _renames_operand(renames_match.group(2))
         value_match = _VALUE_CLAUSE.search(window)
         value = None
         if value_match:
-            if value_match.group(1) is not None or value_match.group(2) is not None:
+            if value_match.group(2) is not None or value_match.group(3) is not None:
                 # A quoted literal is kept verbatim (it may legitimately end in a period).
-                value = value_match.group(1) if value_match.group(1) is not None else value_match.group(2)
+                value = value_match.group(2) if value_match.group(2) is not None else value_match.group(3)
+                if "\n" in value:
+                    # #4391: a nonnumeric literal continued onto the next line(s) (`-` in column 7)
+                    group = 2 if value_match.group(2) is not None else 3
+                    value = _continued_literal(code_stream, body + value_match.start(group) - 1) or value
+                if value_match.group(1):
+                    # #4354: a prefixed literal (G / N / NX / X / B / Z) keeps its prefix and quotes, so it
+                    # is not mistaken for a plain character literal of the same body.
+                    quote = "'" if value_match.group(2) is not None else '"'
+                    value = value_match.group(1) + quote + value + quote
             else:
                 # A bareword numeric / figurative constant: strip the clause-terminating
                 # period the character class swallowed (`VALUE 0.` -> `0`, not `0.`).
-                value = value_match.group(3).rstrip(".")
+                value = value_match.group(4).rstrip(".")
+                fraction = _COMMA_FRACTION.match(window, value_match.end(4)) if keep_comma else None
+                if fraction and _NUMERIC_BAREWORD.fullmatch(value_match.group(4)):
+                    value += fraction.group(0)  # #3911: `12345,67` -- the comma is the decimal point
 
         # #3355: the copybook(s) that expand right after this entry. Searched only
         # up to the next section header / FD and the PROCEDURE DIVISION, so a
         # section-level `LINKAGE SECTION.` + `COPY X.` (a COPY that belongs to no
         # entry) and a procedure-division COPY are never attributed to the entry
         # above them.
-        copy_stop = min(stop, level_match.end() + _ENTRY_LIMIT, data_end)
+        copy_stop = min(stop, level_match.end() + _ENTRY_LIMIT, entry_window_end)
         for offsets in (section_offsets, fd_offsets):
             nxt = bisect.bisect_right(offsets, level_match.end())
             if nxt < len(offsets):
                 copy_stop = min(copy_stop, offsets[nxt])
         copy_window = code_stream[level_match.end() : max(copy_stop, level_match.end())]
-        copy_members = [m.group(1).upper() for m in _COPY_IN_ENTRY.finditer(copy_window)]
+        copy_matches = list(_COPY_IN_ENTRY.finditer(copy_window))
+        copy_members = [m.group(1).upper() for m in copy_matches]
+        entry_starts.append((start, ordinal))
+        captured.update(level_match.end() + m.start() for m in copy_matches)
+        # #4265: the library-name a COPY names (`COPY DATEWS IN SHRCPY`), "" when none, per member above
+        copy_libraries = [
+            (lib.group(1).upper() if (lib := _COPY_LIBRARY.match(copy_window, m.end())) else "") for m in copy_matches
+        ]
+        # #4265: each COPY's REPLACING operands, [[from, to], ...] as written (pseudo-text without its
+        # `==` delimiters), or None when the COPY replaces nothing.
+        copy_replacing = [_copy_replacing(copy_window, m.end()) for m in copy_matches]
 
         section, fd_name = _context(start)
         records.append(
@@ -848,10 +1265,64 @@ def _cobol_records(code_stream: str) -> list[dict[str, Any]]:
                 "line": _line_of(start),
                 # Presence-keyed: an entry with no COPY after it keeps its pre-#3355 shape.
                 **({"copy_members": ",".join(copy_members)} if copy_members else {}),
+                # #4265: presence-keyed -- only when a COPY names its library.
+                **({"copy_libraries": ",".join(copy_libraries)} if any(copy_libraries) else {}),
+                # #4265: presence-keyed likewise -- only when a COPY replaces something.
+                **({"copy_replacing": json.dumps(copy_replacing)} if any(copy_replacing) else {}),
                 # #3694: presence-keyed likewise -- only a SEPARATE sign is recorded.
-                **({"sign_separate": True} if _SIGN_SEPARATE_CLAUSE.search(window) else {}),
+                # (1 a TRAILING separate sign, 2 a LEADING one)
+                **({"sign_separate": _sign_separate(window)} if _sign_separate(window) else {}),
+                # #4266: presence-keyed likewise -- an entry without the clause keeps its pre-#4266 shape.
+                **({"sync": sync} if sync else {}),
+                **({"justified": True} if _JUSTIFIED_CLAUSE.search(entry) else {}),
+                **({"blank_when_zero": True} if _BLANK_WHEN_ZERO_CLAUSE.search(entry) else {}),
+                **({"renames": renames} if renames else {}),
             }
         )
+    if section_copies is not None:
+        offsets = [e[0] for e in entry_starts]
+        for w_start, w_end in windows:
+            for m in _COPY_IN_ENTRY.finditer(code_stream, w_start, w_end):
+                if m.start() in captured:
+                    continue
+                # #5618: a plain COPY no entry carries is recorded too, `replacing` empty (the reader applies
+                # only a REPLACING); it was dropped, so a copybook named before the first entry had no row.
+                replacing = _copy_replacing(code_stream, m.end())
+                lib = _COPY_LIBRARY.match(code_stream, m.end())
+                section, fd_name = _context(m.start())
+                above = bisect.bisect_left(offsets, m.start()) - 1
+                section_copies.append(
+                    {
+                        "member": m.group(1).upper(),
+                        "library": lib.group(1).upper() if lib else "",
+                        "replacing": json.dumps(replacing) if replacing else "",
+                        "line": _line_of(m.start()),
+                        "section": section,
+                        "fd_name": fd_name,
+                        "after_ordinal": entry_starts[above][1]
+                        if above >= 0 and entry_starts[above][0] >= w_start
+                        else None,
+                    }
+                )
+        # #5618: a COPY in a PROCEDURE DIVISION (paragraph text, `COPY "pd-level.cpy".`) is outside every
+        # data window; recorded with section PROCEDURE so the statement and its copybook edge are not lost.
+        proc_starts = [pm.start() for pm in _PROCEDURE_DIVISION.finditer(code_stream)]
+        for m in _COPY_IN_ENTRY.finditer(code_stream):
+            if _window_end(m.start()) is not None or not bisect.bisect_right(proc_starts, m.start()):
+                continue
+            replacing = _copy_replacing(code_stream, m.end())
+            lib = _COPY_LIBRARY.match(code_stream, m.end())
+            section_copies.append(
+                {
+                    "member": m.group(1).upper(),
+                    "library": lib.group(1).upper() if lib else "",
+                    "replacing": json.dumps(replacing) if replacing else "",
+                    "line": _line_of(m.start()),
+                    "section": "PROCEDURE",
+                    "fd_name": None,
+                    "after_ordinal": None,
+                }
+            )
     return records
 
 
@@ -890,12 +1361,12 @@ _PLI_FRAGMENT = re.compile(r"\d{1,3}[ \t\r\n]+(?:[^\W\d]|[@#$(*])")
 # Fixed-format source carries a sequence number in columns 73-80 (navikt/DSF:
 # `00000110`). Blanked in place so offsets and line numbers are unchanged. A line
 # over 80 columns is free-format and left alone.
-_PLI_SEQ_FIELD = re.compile(r"[ \t]*[A-Z]{0,4}[0-9]{2,8}[ \t]*", re.I)
+_PLI_SEQ_FIELD = re.compile(r"\A[ \t\u3000]*[A-Z" + NATIONAL + r"]{0,4}[0-9]{2,8}[ \t\u3000]*", re.I)
 # PRISM removes a comment but not the sequence number after it, so a line such as
 # `2 X CHAR(1), /* note */ 00000160` leaves the number at a column other than 73.
 # It then sits alone before a newline at the start of the next item or statement --
 # several in a row when consecutive lines each lost a comment.
-_PLI_LEADING_SEQ = re.compile(r"[ \t\r\n]*[A-Z]{0,4}[0-9]{2,8}[ \t]*(?=\r?\n)", re.I)
+_PLI_LEADING_SEQ = re.compile(r"[ \t\r\n]*[A-Z" + NATIONAL + r"]{0,4}[0-9]{2,8}[ \t\u3000]*(?=\r?\n)", re.I)
 # Canonical spellings of the attribute keywords this reader interprets.
 _PLI_SYNONYMS = {
     "CHARACTER": "CHAR",
@@ -948,7 +1419,7 @@ def _pli_split(text: str, sep: str) -> list[tuple[int, str]]:
     """(offset, piece) for `text` split on `sep` outside quotes and parentheses."""
     pieces: list[tuple[int, str]] = []
     depth = 0
-    quote: Optional[str] = None
+    quote: str | None = None
     start = 0
     for i, ch in enumerate(text):
         if quote is not None:
@@ -970,7 +1441,7 @@ def _pli_split(text: str, sep: str) -> list[tuple[int, str]]:
 def _pli_balanced(text: str, open_at: int) -> int:
     """The index just past the `)` closing the `(` at `open_at` (quote-aware), or len(text)."""
     depth = 0
-    quote: Optional[str] = None
+    quote: str | None = None
     for i in range(open_at, len(text)):
         ch = text[i]
         if quote is not None:
@@ -991,7 +1462,7 @@ def _pli_upper(text: str) -> str:
     """Upper-cased outside quoted literals, whitespace runs collapsed to one space
     and dropped just inside parentheses (`POS( 4)` reads `POS(4)`)."""
     out: list[str] = []
-    quote: Optional[str] = None
+    quote: str | None = None
     for ch in text:
         if quote is not None:
             out.append(ch)
@@ -1017,7 +1488,7 @@ def _pli_tokens(text: str) -> list[str]:
     raw: list[str] = []
     buf: list[str] = []
     depth = 0
-    quote: Optional[str] = None
+    quote: str | None = None
     for ch in text:
         if quote is not None:
             buf.append(ch)
@@ -1049,7 +1520,7 @@ def _pli_tokens(text: str) -> list[str]:
     return [_pli_upper(t) for t in tokens if not t.isdigit()]
 
 
-def _pli_unquote(literal: str) -> Optional[str]:
+def _pli_unquote(literal: str) -> str | None:
     """The body of a single quoted literal (`''` folded to `'`), or None if it is not one."""
     literal = literal.strip()
     if len(literal) >= 2 and literal[0] in "'\"" and literal[-1] == literal[0]:
@@ -1060,7 +1531,7 @@ def _pli_unquote(literal: str) -> Optional[str]:
     return None
 
 
-def _pli_extent(dims: str) -> tuple[Optional[int], Optional[str]]:
+def _pli_extent(dims: str) -> tuple[int | None, str | None]:
     """(extent, REFER name) of the first dimension of a `(...)` dimension list."""
     first = _pli_split(dims, ",")[0][1].strip()
     refer = None
@@ -1078,12 +1549,12 @@ def _pli_extent(dims: str) -> tuple[Optional[int], Optional[str]]:
         return None, refer
 
 
-def _pli_item_attributes(tokens: list[str]) -> Optional[dict[str, Any]]:
+def _pli_item_attributes(tokens: list[str]) -> dict[str, Any] | None:
     """The record_data fields of one item from its attribute tokens, or None when
     the declaration is not data (a FILE, BUILTIN, CONDITION, ENTRY constant ...)."""
     parsed: list[tuple[str, str]] = []
     for tok in tokens:
-        m = re.match(r"[A-Z_]+", tok)
+        m = re.match(r"[A-Z" + NATIONAL + r"_]+", tok)
         keyword = m.group(0) if m else ""
         parsed.append((_PLI_SYNONYMS.get(keyword, keyword), tok[len(keyword) :]))
     keywords = {k for k, _ in parsed}
@@ -1134,7 +1605,7 @@ def _pli_item_attributes(tokens: list[str]) -> Optional[dict[str, Any]]:
             section = keyword
 
     if scale or base:
-        usage: Optional[str] = " ".join(x for x in (scale, base) if x) + (precision or "")
+        usage: str | None = " ".join(x for x in (scale, base) if x) + (precision or "")
     elif string_type:
         usage = string_type + (f" {varying}" if varying else "")
     else:
@@ -1150,7 +1621,7 @@ def _pli_item_attributes(tokens: list[str]) -> Optional[dict[str, Any]]:
     }
 
 
-def _pli_items(body: str) -> list[tuple[int, Optional[int], str, Optional[str], list[str]]]:
+def _pli_items(body: str) -> list[tuple[int, int | None, str, str | None, list[str]]]:
     """Split one DECLARE body into (offset, level, name, dims, attribute tokens) items.
 
     A factored declaration (`DCL (A, B) CHAR(5)`, `2 (X, Y) FIXED BIN`) expands to
@@ -1160,7 +1631,7 @@ def _pli_items(body: str) -> list[tuple[int, Optional[int], str, Optional[str], 
     it comes back as a marker, (offset, None, "%INCLUDE", member, []), where it sits
     (#3728).
     """
-    out: list[tuple[int, Optional[int], str, Optional[str], list[str]]] = []
+    out: list[tuple[int, int | None, str, str | None, list[str]]] = []
     for offset, piece in _pli_split(body, ","):
         i = _pli_skip_leading(piece)
         if i >= len(piece):
@@ -1250,7 +1721,7 @@ def _pli_records(code_stream: str) -> list[dict[str, Any]]:
             continue
         body_start = start + i + (declare.end() if declare else 0)
         statement_first = len(records)
-        stack: list[tuple[int, int, Optional[str]]] = []  # (level, ordinal, root storage class)
+        stack: list[tuple[int, int, str | None]] = []  # (level, ordinal, root storage class)
         for offset, level, name, dims, tokens in _pli_items(text[body_start : start + len(statement)]):
             if name == "%INCLUDE":  # #3728: the member expands right after the item before it
                 if len(records) > statement_first:
@@ -1320,7 +1791,7 @@ def _jcl_statements(code_stream: str) -> list[tuple[int, str, str, str]]:
     the continuing comma nor joins the operands (#3345).
     """
     statements: list[tuple[int, str, str, str]] = []
-    pending: Optional[list] = None
+    pending: list | None = None
 
     for idx, line in enumerate(code_stream.split("\n"), start=1):
         stripped = line.rstrip()
@@ -1359,7 +1830,7 @@ def _jcl_statements(code_stream: str) -> list[tuple[int, str, str, str]]:
     return statements
 
 
-def _jcl_operands(field: str) -> list[tuple[Optional[str], str]]:
+def _jcl_operands(field: str) -> list[tuple[str | None, str]]:
     """One operand field split on its top-level commas into (KEY, value) pairs.
 
     Commas inside apostrophes or parentheses do not split
@@ -1384,7 +1855,7 @@ def _jcl_operands(field: str) -> list[tuple[Optional[str], str]]:
             start = idx + 1
     parts.append(field[start:])
 
-    out: list[tuple[Optional[str], str]] = []
+    out: list[tuple[str | None, str]] = []
     for part in parts:
         key = _JCL_OPERAND_KEY.match(part)
         if key:
@@ -1440,7 +1911,7 @@ def _jcl_substitute(text: str, table: dict[str, str], depth: int = 0) -> tuple[s
     return _JCL_SYMBOL_REF.sub(_replace, text), complete
 
 
-def _jcl_resolve_dsn(dsn: str, table: dict[str, str]) -> Optional[str]:
+def _jcl_resolve_dsn(dsn: str, table: dict[str, str]) -> str | None:
     """The DSN with its symbols substituted, or None unless every one resolved.
 
     After substitution JCL re-reads the operand, so a blank or comma a value
@@ -1473,7 +1944,7 @@ def _jcl_resolve_datasets(
     Precedence inside a procedure is EXEC override > PROC default > SET.
     """
 
-    def _mark(row: dict[str, Any], resolved: Optional[str], status: str) -> None:
+    def _mark(row: dict[str, Any], resolved: str | None, status: str) -> None:
         row["dsn_resolved"] = resolved
         row["dsn_resolution"] = status
 
@@ -1562,7 +2033,7 @@ def _jcl_boundary(code_stream: str) -> dict[str, list[dict[str, Any]]]:
     job_rows: list[tuple[dict[str, Any], dict[str, str]]] = []
     procs: list[dict[str, Any]] = []
     procs_by_name: dict[str, dict[str, Any]] = {}
-    current: Optional[dict[str, Any]] = None
+    current: dict[str, Any] | None = None
 
     for line, name, operation, operands in _jcl_statements(code_stream):
         if operation == "JOB":
@@ -1608,6 +2079,19 @@ def _jcl_boundary(code_stream: str) -> dict[str, list[dict[str, Any]]]:
                         "line": line,
                     }
                 )
+            elif (named := _JCL_EXEC_PGM_SYMBOL.search(operands)) is not None:
+                held: dict[str, Any] = {"dsn": named.group(1).upper()}
+                calls.append({"verb": "EXEC PGM", "form": "symbolic", "operand": held["dsn"], "line": line, "": held})
+                if current is not None:
+                    current["rows"].append((held, dict(current["sets"])))
+                else:
+                    job_rows.append((held, dict(job_sets)))
+            elif (built := _JCL_EXEC_PGM_BACKREF.search(operands)) is not None:
+                step_dd = (built.group(1).upper(), built.group(2).upper())
+                # the last DD of that name before this step
+                held = next((d for d in reversed(datasets) if (d["step_name"], d["dd_name"]) == step_dd), {})
+                operand = f"*.{step_dd[0]}.{step_dd[1]}"
+                calls.append({"verb": "EXEC PGM", "form": "backref", "operand": operand, "line": line, "": held})
             elif current is None:
                 ops = _jcl_operands(operands)
                 proc_name = next((v for k, v in ops if k == "PROC"), None) or next(
@@ -1647,7 +2131,21 @@ def _jcl_boundary(code_stream: str) -> dict[str, list[dict[str, Any]]]:
                     job_rows.append((row, dict(job_sets)))
 
     _jcl_resolve_datasets(job_rows, procs)
-    return {"calls": calls, "datasets": datasets}
+    return {"calls": [c for c in calls if _jcl_named_program(c)], "datasets": datasets}
+
+
+def _jcl_named_program(call: dict[str, Any]) -> bool:
+    """Whether an `EXEC PGM=` names its program in this file; a symbol's or a back reference's `target` is set here.
+    One whose value only the submission or another member supplies stays out."""
+    if "" not in call:
+        return True
+    name = str(call.pop("").get("dsn_resolved") or "")
+    if call["form"] == "backref":
+        member = _JCL_MEMBER.search(name)
+        name = member.group(1) if member else ""
+    line = call.pop("line")
+    call.update(target=name.upper(), line=line)
+    return bool(re.fullmatch(r"[^\W\d][\w#$@]{0,7}|[#$@][\w#$@]{0,7}", name))
 
 
 def _csd_attributes(record: str) -> dict[str, str]:
@@ -1672,7 +2170,7 @@ def _csd_attributes(record: str) -> dict[str, str]:
         # characters is unterminated, and without the bound a record of stray
         # parens or quotes rescans to its end from every keyword (quadratic).
         stop = min(len(record), i + _CSD_VALUE_MAX)
-        quote: Optional[str] = None
+        quote: str | None = None
         chars: list[str] = []
         while i < stop and depth > 0:
             ch = record[i]
@@ -1714,7 +2212,7 @@ def _csd_records(code_stream: str) -> list[tuple[int, str]]:
     and so cleanly separate the DEFINE records they surround.
     """
     records: list[tuple[int, list[str]]] = []
-    current: Optional[tuple[int, list[str]]] = None
+    current: tuple[int, list[str]] | None = None
 
     def _flush() -> None:
         nonlocal current
@@ -1748,11 +2246,11 @@ def _csd_records(code_stream: str) -> list[tuple[int, str]]:
 def _csd_transactions(code_stream: str) -> list[dict[str, Any]]:
     """The CICS transaction map: transaction id -> program, from a CSD deck.
 
-    Two record shapes yield the same fact:
-      - `DEFINE TRANSACTION(TTTT) ... PROGRAM(PPPP)` -- the transaction names its
-        program directly.
-      - `DEFINE PROGRAM(PPPP) ... TRANSID(TTTT)` -- an autoinstall pairing that
-        declares the same edge from the program's side (carddemo's inline JCL).
+    Only `DEFINE TRANSACTION(TTTT) ... PROGRAM(PPPP)` routes a transaction (#4503).
+    `DEFINE PROGRAM(PPPP) ... TRANSID(TTTT)` is NOT a route: in CICS that attribute
+    is the mirror transaction for a remote DPL request, so several programs may
+    carry the same one (carddemo's COCRDLIC and COSGN00C both carry CC00). It stays
+    readable as a program attribute on the `csd_resources` record.
     `DEFINE DB2TRAN(...)` also carries a `TRANSID(...)`, but that is a DB2 plan
     attribute, not a CICS transaction definition, and is excluded.
     """
@@ -1768,8 +2266,6 @@ def _csd_transactions(code_stream: str) -> list[dict[str, Any]]:
         attrs = _csd_attributes(record)
         if resource == _CSD_TXN_RESOURCE:
             transid, program = name, (attrs.get("PROGRAM") or "").upper() or None
-        elif resource == _CSD_PGM_RESOURCE and attrs.get("TRANSID"):
-            transid, program = attrs["TRANSID"].upper(), name
         else:
             continue
         out.append(
@@ -1799,13 +2295,13 @@ def _jcl_csd_transactions(code_stream: str) -> list[dict[str, Any]]:
     return _csd_transactions(code_stream)
 
 
-def _csd_int(value: Optional[str]) -> Optional[int]:
+def _csd_int(value: str | None) -> int | None:
     """A numeric CSD attribute (`KEYLENGTH(16)`), or None when absent or not a number."""
     value = (value or "").strip()
     return int(value) if value.isdigit() and len(value) <= 9 else None
 
 
-def _csd_upper(value: Optional[str]) -> Optional[str]:
+def _csd_upper(value: str | None) -> str | None:
     """A name-valued CSD attribute, upper-cased, or None when absent or empty."""
     return (value or "").strip().upper() or None
 
@@ -1850,7 +2346,7 @@ def _csd_resources(code_stream: str) -> list[dict[str, Any]]:
         name = head.group(2).upper()
         attrs = _csd_attributes(record[head.end() :])
         if resource == _CSD_TXN_RESOURCE:
-            transid: Optional[str] = name
+            transid: str | None = name
         else:
             transid = _csd_upper(attrs.get("TRANSID") or attrs.get("TRANSACTION"))
         program = name if resource == _CSD_PGM_RESOURCE else _csd_upper(attrs.get("PROGRAM"))
@@ -1884,6 +2380,20 @@ def _jcl_csd_resources(code_stream: str) -> list[dict[str, Any]]:
     if not _DFHCSDUP.search(code_stream):
         return []
     return _csd_resources(code_stream)
+
+
+def _jcl_macro_table_resources(code_stream: str) -> list[dict[str, Any]]:
+    """The CICS macro tables (DFHFCT ... DFHMCT) in the inline SYSIN of a JCL assembler step (#5154), or [].
+
+    Reads only the in-stream source an assembler step takes (`jcl_assembler_instream`), so a table in any other
+    step's deck reads nothing; a step whose SYSIN is a separate member yields nothing here (that member is
+    read as assembler). Row lines stay the lines of the job."""
+    return cics_macro_table_resources(jcl_assembler_instream(code_stream))
+
+
+def _jcl_macro_table_transactions(code_stream: str) -> list[dict[str, Any]]:
+    """The DFHPCT transaction routes in the inline SYSIN of a JCL assembler step (#5154), or []."""
+    return cics_macro_table_transactions(jcl_assembler_instream(code_stream))
 
 
 def _pli_value_map(records: list[dict[str, Any]]) -> dict[str, str]:
@@ -1930,7 +2440,7 @@ def _pli_calls(code_stream: str, values: dict[str, str]) -> list[dict[str, Any]]
 # A procedure statement: one or more `label:` prefixes, PROC / PROCEDURE, then its
 # parameter list (#3720). Labels are bounded names, so the repeat cannot backtrack.
 _PLI_PROC_STMT = re.compile(
-    r"((?:(?:[^\W\d]|[@#$])[\w@#$]*[ \t\r\n]*:[ \t\r\n]*)+)PROC(?:EDURE)?(?![\w@#$])[ \t\r\n]*", re.I
+    r"\A((?:(?:[^\W\d]|[@#$])[\w@#$]*[ \t\r\n]*:[ \t\r\n]*)+)PROC(?:EDURE)?(?![\w@#$])[ \t\r\n]*", re.I
 )
 
 
@@ -1974,7 +2484,9 @@ def _pli_uow_handlers(code_stream: str, values: dict[str, str]) -> list[dict[str
     return rows
 
 
-def _cics_resources(code_stream: str, values: dict[str, str], dialect: str) -> list[dict[str, Any]]:
+def _cics_resources(
+    code_stream: str, values: dict[str, str], dialect: str, records: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
     """The CICS FILE/MAP/QUEUE/CONTAINER/CHANNEL operations of one file (#3351-#3354).
 
     Operands resolve through the same-file VALUE map (as LINK targets do), then a
@@ -1990,7 +2502,8 @@ def _cics_resources(code_stream: str, values: dict[str, str], dialect: str) -> l
         return _opens_inside_literal(code_stream, line_start, offset)
 
     moves = cobol_move_literals(code_stream, values) if dialect == "cobol" else {}  # #3578: + MOVE chains
-    return extract_cics_resources(code_stream, values, moves, dialect, _shielded)
+    cells = bll_cell_records(records) if records else None  # #5119: SET(BLL cell) -> its record
+    return extract_cics_resources(code_stream, values, moves, dialect, _shielded, cells)
 
 
 def _cics_tasks(
@@ -2016,7 +2529,8 @@ def _cics_tasks(
     for r in records:
         if r.get("name") and r.get("pic"):
             pics.setdefault(str(r["name"]).upper(), str(r["pic"]))
-    return extract_cics_tasks(code_stream, values, moves, pics, dialect, _shielded)
+    cells = bll_cell_records(records) if records else None  # #5119: SET(BLL cell) -> its record
+    return extract_cics_tasks(code_stream, values, moves, pics, dialect, _shielded, cells or None)
 
 
 def _dli_calls(code_stream: str) -> list[dict[str, Any]]:
@@ -2076,6 +2590,111 @@ def _cobol_job_cards(code_stream: str) -> list[dict[str, Any]]:
     return cobol_job_cards(code_stream, _shielded)
 
 
+# #5736: SQL routine call sites (`call_site_data`). `calls_out_to` (#5635) is the function-level reading;
+# this is the program-level one, as for COBOL and PL/I: a `CALL name` leaving the file. A CALL of a procedure the
+# same file creates is a function-level edge only; one naming a routine defined elsewhere is a site, resolved by
+# invocation_resolver against the repository's SQL routines. Only the `CALL` verb counts (`PERFORM f()` /
+# `SELECT f()` are expressions). Comments are already gone from the code stream; `shielded` skips quoted text.
+_SQL_ID = r"[\w#$@]"
+_SQL_NAME = r'(?:"[^"\n]{1,128}"|' + _SQL_ID + r"{1,128})"
+_SQL_CALL = re.compile(
+    r"(?<![\w#$@.])CALL[ \t\r\n]+((?:" + _SQL_NAME + r"[ \t]*\.[ \t]*){0,2})(" + _SQL_NAME + r")(?![\w#$@])",
+    re.I,
+)
+_SQL_DEFINED = re.compile(
+    r"(?<![\w#$@.])CREATE[ \t\r\n]+(?:OR[ \t\r\n]+REPLACE[ \t\r\n]+)?(?:PROCEDURE|FUNCTION)[ \t\r\n]+"
+    r"(?:" + _SQL_NAME + r"[ \t]*\.[ \t]*){0,2}(" + _SQL_NAME + r")(?![\w#$@])",
+    re.I,
+)
+
+
+def _sql_bare(name: str) -> str:
+    return name.strip('"').upper()
+
+
+def sql_external_calls(code_stream: str, shielded: Callable[[int], bool] | None = None) -> list[dict[str, Any]]:
+    """`CALL name` sites whose routine is not created in this file (see the header)."""
+    if "CALL" not in code_stream.upper():
+        return []
+    local = {_sql_bare(m.group(1)) for m in _SQL_DEFINED.finditer(code_stream)}
+    newlines = [i for i, ch in enumerate(code_stream) if ch == "\n"]
+    rows = []
+    for m in _SQL_CALL.finditer(code_stream):
+        name = _sql_bare(m.group(2))
+        if name in local or (shielded is not None and shielded(m.start())):
+            continue
+        rows.append(
+            {
+                "verb": "CALL",
+                "form": "literal",
+                "operand": name,
+                "target": name,
+                "line": bisect.bisect_left(newlines, m.start()) + 1,
+            }
+        )
+    return rows
+
+
+# CALL-REXX-019..026: TSO / ISPF / ADDRESS LINKMVS / ATTCHMVS host-command invocations.
+_REXX_HOST_PATTERNS = (
+    # ADDRESS LINKMVS|ATTCHMVS|LINKPGM|ATTCHPGM "MAINPGM ..."
+    re.compile(
+        r"(?im)^[ \t]*ADDRESS[ \t]+(?:LINKMVS|ATTCHMVS|LINKPGM|ATTCHPGM)[ \t]+['\"][ \t]*([A-Z"
+        + NATIONAL
+        + r"@#$][\w@#$]{0,7})\b"
+    ),
+    # ADDRESS ISPEXEC "SELECT PGM(MAINPGM)" or "ISPEXEC SELECT PGM(MAINPGM)"
+    re.compile(
+        r"(?im)^[ \t]*(?:ADDRESS[ \t]+ISPEXEC[ \t]+['\"][^'\"]*?|['\"][ \t]*ISPEXEC[ \t]+[^'\"]*?)"
+        r"\bSELECT[ \t]+[^'\"\n]*?\bPGM[ \t]*\([ \t]*([A-Z" + NATIONAL + r"@#$][\w@#$]{0,7})[ \t]*\)"
+    ),
+    # ADDRESS ISPEXEC "SELECT CMD(%SUBPGM)" or "ISPEXEC SELECT CMD(%SUBPGM)"
+    re.compile(
+        r"(?im)^[ \t]*(?:ADDRESS[ \t]+ISPEXEC[ \t]+['\"][^'\"]*?|['\"][ \t]*ISPEXEC[ \t]+[^'\"]*?)"
+        r"\bSELECT[ \t]+[^'\"\n]*?\bCMD[ \t]*\([ \t]*%?([A-Z" + NATIONAL + r"@#$][\w@#$]{0,7})\b"
+    ),
+    # ADDRESS TSO "EXEC 'USER1.EXEC(SUBPGM)'" or "EXEC 'USER1.EXEC(SUBPGM)'"
+    re.compile(
+        r"(?im)^[ \t]*(?:ADDRESS[ \t]+TSO[ \t]+)?[\"'][ \t]*(?:EXEC|EX)[ \t]+['\"][^'\"\n]*?\(([A-Z"
+        + NATIONAL
+        + r"@#$][\w@#$]{0,7})\)['\"]"
+    ),
+    # ADDRESS TSO "CALL 'USER1.LOAD(MAINPGM)'" or "CALL 'USER1.LOAD(MAINPGM)'"
+    re.compile(
+        r"(?im)^[ \t]*(?:ADDRESS[ \t]+TSO[ \t]+)?[\"'][ \t]*CALL[ \t]+['\"][^'\"\n]*?\(([A-Z"
+        + NATIONAL
+        + r"@#$][\w@#$]{0,7})\)['\"]"
+    ),
+    # Standalone TSO "%SUBPGM" invocation
+    re.compile(r"(?im)^[ \t]*[\"'][ \t]*%([A-Z" + NATIONAL + r"@#$][\w@#$]{0,7})(?:[ \t][^\"'\n]*)?[\"'][ \t]*$"),
+)
+
+
+def _rexx_host_calls(code_stream: str) -> list[dict[str, Any]]:
+    """REXX host-command invocations (TSO EXEC/%member/CALL, ADDRESS LINKMVS/ATTCHMVS, ISPF SELECT)."""
+    newlines = [i for i, ch in enumerate(code_stream) if ch == "\n"]
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[int, str]] = set()
+    for rx in _REXX_HOST_PATTERNS:
+        for m in rx.finditer(code_stream):
+            target = m.group(1).upper()
+            line = bisect.bisect_left(newlines, m.start()) + 1
+            if (line, target) in seen:
+                continue
+            seen.add((line, target))
+            rows.append(
+                {
+                    "verb": "REXX_HOST",
+                    "form": "literal",
+                    "operand": target,
+                    "target": target,
+                    "line": line,
+                }
+            )
+    rows.sort(key=lambda r: (r["line"], r["target"]))
+    return rows
+
+
 def extract_boundary(dialect: str, code_stream: str) -> dict[str, list[dict[str, Any]]]:
     """The named invocation, dataset, record-layout and transaction facts for one mainframe file.
 
@@ -2112,27 +2731,38 @@ def extract_boundary(dialect: str, code_stream: str) -> dict[str, list[dict[str,
     mode and keys) and jcl `vsam_defines` (IDCAMS DEFINE CLUSTER / AIX / PATH).
     #3452: cobol also carries `data_moves` -- one source -> target pair per MOVE /
     COMPUTE / ADD / SUBTRACT / MULTIPLY / DIVIDE / STRING / UNSTRING / INITIALIZE.
+    #3820: cobol also carries `special_names` -- the SPECIAL-NAMES CURRENCY and
+    DECIMAL-POINT clauses, which change what a PIC's symbols are worth.
+    #3828: cobol also carries `compiler_options` -- the CBL / PROCESS card options
+    (INTDATE, TRUNC, ARITH, NUMPROC ...), which change what some statements compute.
     #3496: jcl also carries `web_services` -- the web-services assistant steps
     (DFHLS2WS / DFHLS2JS providers, DFHWS2LS / DFHJS2LS requesters).
     #3497: java carries JCICS `calls` (Program.link) and `cics_resources`.
     #3477: hlasm carries `ims_gen` (IMS PSB / DBD macros) and jcl adds the IMS
     region steps (DFSRRC00 PARM) to it.
+    #5120: hlasm also carries `csd_resources` from the DFHFCT / DFHPCT / DFHPPT /
+    DFHDCT / DFHTST macro tables, with `source` / `macro_table` provenance.
     #3451: jcl also carries `job_flow` -- job / step order, COND / IF conditions,
     PROC calls, and each DSN DD's disposition and GDG generation (job_flow).
     """
     if not code_stream:
         return {"calls": [], "datasets": [], "records": [], "transactions": []}
     if dialect == "cobol":
+        options = compiler_options(code_stream)  # read before >>IF drops anything
+        code_stream = active_source(code_stream)  # #5648: a branch `>>IF` does not take is not source
         values = _cobol_value_map(code_stream)
-        records = _cobol_records(code_stream)
+        specials = special_names(code_stream)
+        section_copies: list[dict[str, Any]] = []
+        records = _cobol_records(code_stream, any(sn["clause"] == "DECIMAL-POINT" for sn in specials), section_copies)
         return {
-            "calls": _cobol_calls(code_stream, values),
+            "section_copies": section_copies,  # #4457
+            "calls": _cobol_calls(code_stream, values, loads=True),
             "datasets": _cobol_datasets(code_stream),
             "records": records,
             "transactions": [],
             "sql_tables": extract_sql_tables(code_stream, "cobol"),  # #3344
             "sql_statements": extract_sql_statements(code_stream, "cobol"),  # #3446
-            "cics_resources": _cics_resources(code_stream, values, "cobol"),  # #3351-#3354
+            "cics_resources": _cics_resources(code_stream, values, "cobol", records),  # #3351-#3354
             "entry_points": entry_points(code_stream),  # #3454
             "dli_calls": _dli_calls(code_stream),  # #3450
             "cics_tasks": _cics_tasks(code_stream, values, records, "cobol"),  # #3449
@@ -2141,12 +2771,16 @@ def extract_boundary(dialect: str, code_stream: str) -> dict[str, list[dict[str,
             "uow_handlers": _uow_handlers(code_stream, values),  # #3453
             "file_control": cobol_file_control(code_stream),  # #3455
             "data_moves": data_moves(code_stream),  # #3452
+            "special_names": specials,  # #3820
+            "compiler_options": options,  # #3828
         }
     if dialect == "jcl":
         boundary = _jcl_boundary(code_stream)
         boundary["records"] = []
-        boundary["transactions"] = _jcl_csd_transactions(code_stream)
-        boundary["csd_resources"] = _jcl_csd_resources(code_stream)  # #3356
+        boundary["transactions"] = _jcl_csd_transactions(code_stream) + _jcl_macro_table_transactions(code_stream)
+        boundary["csd_resources"] = _jcl_csd_resources(code_stream) + _jcl_macro_table_resources(
+            code_stream
+        )  # #3356, #5154
         boundary["job_submits"] = jcl_intrdr_dds(_jcl_statements(code_stream))  # #3448
         boundary["vsam_defines"] = jcl_vsam_defines(code_stream)  # #3455
         boundary["job_flow"] = jcl_job_flow(code_stream)  # #3451
@@ -2166,14 +2800,23 @@ def extract_boundary(dialect: str, code_stream: str) -> dict[str, list[dict[str,
         # COBOL walkers read (core/hlasm_cics.py); operands resolve through DC constants.
         stream, dc = cics_stream(code_stream), dc_values(code_stream)
         return {
-            "calls": _cobol_calls(stream, dc, cics_only=True),
+            "calls": _cobol_calls(stream, dc, cics_only=True, loads=True),
             "datasets": [],
             "records": [],
-            "transactions": [],
+            "transactions": cics_macro_table_transactions(code_stream),
             "ims_gen": ims_gen_macros(code_stream),
+            # #5120: DFHFCT / DFHPCT / DFHPPT / DFHDCT / DFHTST macro tables, as CSD-shaped rows.
+            "csd_resources": cics_macro_table_resources(code_stream),
             "cics_resources": _cics_resources(stream, dc, "hlasm"),
             "cics_tasks": _cics_tasks(stream, dc, [], "hlasm"),
             "uow_handlers": _uow_handlers(stream, dc),
+        }
+    if dialect == "rexx":
+        return {
+            "calls": _rexx_host_calls(code_stream),
+            "datasets": [],
+            "records": [],
+            "transactions": [],
         }
     if dialect == "csd":
         return {
@@ -2200,6 +2843,20 @@ def extract_boundary(dialect: str, code_stream: str) -> dict[str, list[dict[str,
             "uow_handlers": _pli_uow_handlers(code_stream, _pli_value_map(pli_records)),  # #3491
             "data_moves": pli_data_moves(code_stream),  # #3491 part 3
             "entry_points": _pli_entry_points(code_stream),  # #3720
+        }
+    if dialect == "sql":
+        # #5736: `CALL name` to a routine the file does not create (db2_sql).
+        newlines = [i for i, ch in enumerate(code_stream) if ch == "\n"]
+
+        def _sql_shielded(offset: int) -> bool:
+            index = bisect.bisect_left(newlines, offset)
+            return _opens_inside_literal(code_stream, newlines[index - 1] + 1 if index else 0, offset)
+
+        return {
+            "calls": sql_external_calls(code_stream, _sql_shielded),
+            "datasets": [],
+            "records": [],
+            "transactions": [],
         }
     if dialect == "bms":
         # #3347: BMS map field layouts ride their own key (`screen_fields`), read

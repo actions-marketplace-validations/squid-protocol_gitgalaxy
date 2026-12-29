@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import hashlib
 import importlib.util
 import os
 import re
@@ -37,11 +38,20 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Optional
 from unittest.mock import patch
 
 REPO_ROOT = Path(os.environ.get("GITGALAXY_CODE_ROOT") or Path(__file__).resolve().parents[2]).resolve()
 sys.path.insert(0, str(REPO_ROOT))
+from launcher_exe import launcher_executable  # noqa: E402
+from maven_exe import (  # noqa: E402
+    GRADLE_DAEMON_ARG,
+    gradle_utf8_env,
+    maven_utf8_env,
+    mvn_executable,
+    run_gradle_retrying_resolution,
+    run_maven_retrying_resolution,
+)
+
 _TIMESTAMP = re.compile(rb"gitgalaxy_(clean|java_spring)_[0-9]{8}_[0-9]{6}")
 
 MATRIX: dict[str, dict] = {
@@ -77,17 +87,77 @@ def _jdk(version: int) -> str:
     return os.environ.get(f"JDK_{version}") or os.environ.get("JAVA_HOME", "")
 
 
-def refactor(corpus: Path, work: Path, scan: bool = False) -> Path:
+# What decides an engine scan: the whole package, but not the translator and the two controllers (the generation side),
+# except the stand-in copybooks and the CICS container table the scan itself reads (#5142).
+_SCAN_FREE = (
+    "gitgalaxy/tools/cobol_to_java/",
+    "gitgalaxy/cobol_to_java_controller.py",
+    "gitgalaxy/cobol_refractor_controller.py",
+)
+_SCAN_READS = ("gitgalaxy/tools/cobol_to_java/det/copy/", "gitgalaxy/tools/cobol_to_java/cics_task_containers.py")
+
+
+def scan_key(root: Path, corpus: Path) -> str:
+    """A digest of everything an engine scan of `corpus` depends on: the scan-deciding files of the checkout at
+    `root`, the corpus bytes and the Python version. A scan kept under it is the scan this code would make."""
+    h = hashlib.blake2b(digest_size=16)
+    h.update(f"{sys.version_info[:2]}|{corpus.name}".encode())
+    for base, is_code in ((root, True), (corpus, False)):
+        for f in sorted(base.rglob("*")):
+            rel = f.relative_to(base).as_posix()
+            if not f.is_file() or "__pycache__" in f.parts or ".git" in f.parts or f.suffix == ".pyc":
+                continue
+            if is_code and (
+                not rel.startswith("gitgalaxy/") or (rel.startswith(_SCAN_FREE) and not rel.startswith(_SCAN_READS))
+            ):
+                continue
+            h.update(f"{'E' if is_code else 'C'}:{rel}\0".encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()
+
+
+def refactor(corpus: Path, work: Path, scan: bool = False, scan_cache: Path | None = None) -> Path:
+    """Refactor `corpus` into a clean room. With `scan_cache`, the engine scan (about 90 s on dsf) is kept under
+    `scan_key` and reused by any run whose scan-deciding code and corpus are the same (#5142)."""
     from gitgalaxy import cobol_refractor_controller
+    from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import scan_to_db
 
     src = work / corpus.name
+    if src.exists():  # a clean room left by an earlier run in the same --work: start it again from the corpus
+        shutil.rmtree(src)
     shutil.copytree(corpus, src, ignore=shutil.ignore_patterns(".git"))
-    with patch("sys.argv", ["cobol-refractor", str(src), *(["--scan"] if scan else [])]):
+    args = [str(src)]
+    if scan and scan_cache is not None:
+        kept = scan_cache / scan_key(REPO_ROOT, corpus)
+        db = kept / f"{corpus.name}_galaxy_master.db"
+        if not (kept / ".complete").is_file():
+            # the head and the base side scan side by side and may share this key: build aside, publish by rename
+            aside = scan_cache / f"{kept.name}.{os.getpid()}.tmp"
+            shutil.rmtree(aside, ignore_errors=True)
+            made = scan_to_db(src, aside)
+            if made.name != db.name:
+                raise FileNotFoundError(f"scan wrote {made}, not {db.name}")
+            (aside / ".complete").write_text("", encoding="utf-8")
+            try:
+                aside.rename(kept)
+            except OSError:  # the other side published first (or a stale half dir is there): ours is the same scan
+                if not (kept / ".complete").is_file():
+                    shutil.rmtree(kept, ignore_errors=True)
+                    aside.rename(kept)
+                else:
+                    shutil.rmtree(aside, ignore_errors=True)
+        mine = work / "scan_db" / db.name  # the refactor may write beside its DB: never the kept copy
+        mine.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(db, mine)
+        args += ["--galaxy-db", str(mine)]
+    elif scan:
+        args.append("--scan")
+    with patch("sys.argv", ["cobol-refractor", *args]):
         cobol_refractor_controller.main()
     return next(work.glob(f"{corpus.name}_gitgalaxy_clean_*"))
 
 
-def generate(clean: Path, name: str, config: dict, work: Path, header: Optional[Path] = None) -> Path:
+def generate(clean: Path, name: str, config: dict, work: Path, header: Path | None = None) -> Path:
     """cobol-to-java on a clean room under `config`; `header` is a text file every generated Java
     file starts with (as a block comment), none by default."""
     import json
@@ -161,7 +231,12 @@ def _keep(cache: Path | None, tree: Path) -> None:
 
 
 def same_as(
-    corpus: Path, base: Path, only: list[str] | None, work: Path, base_cache: Path | None = None
+    corpus: Path,
+    base: Path,
+    only: list[str] | None,
+    work: Path,
+    base_cache: Path | None = None,
+    scan_cache: Path | None = None,
 ) -> tuple[bool, str]:
     """(identical, why): generate with this checkout and with `base`, both paths, and compare
     what the build reads (`build_input`). The generations are independent processes, so they
@@ -179,6 +254,7 @@ def same_as(
                 continue
             cmd = [sys.executable, str(me), str(corpus), "--work", str(out), "--no-build"]
             cmd += (["--scan"] if scan else []) + (["--only", *only] if only else [])
+            cmd += ["--scan-cache", str(scan_cache)] if scan and scan_cache else []
             env = dict(os.environ, GITGALAXY_CODE_ROOT=str(root), PYTHONPATH=str(root))
             runs.append((side, scan, out, cmd, env))
 
@@ -214,22 +290,49 @@ def same_as(
     return True, "every generated file is identical to the base's"
 
 
+_ERROR_MARKERS = ("ERROR", "error:", "FAILURE:", "What went wrong", "Could not ", "Execution failed")
+
+
+def build_errors(output: str) -> str:
+    """The lines that say why a build failed. Gradle's failure text carries neither ERROR nor
+    `error:`, so it is matched by its own markers; output with no marker falls back to its last
+    lines, never an empty cause (#8090). A "What went wrong" block is kept whole, up to Gradle's
+    next `* ` header: the `> cause` follows a line that carries a marker itself (#10056)."""
+    lines = output.splitlines()
+    keep: list[str] = []
+    in_wrong = False
+    for ln in lines:
+        if "What went wrong" in ln:
+            in_wrong = True
+        elif ln.startswith("* "):
+            in_wrong = False
+        if any(m in ln for m in _ERROR_MARKERS) or (in_wrong and ln.strip()):
+            keep.append(ln)
+    if not keep:
+        keep = [ln for ln in lines if ln.strip()][-8:]
+    return "\n".join(keep[:12])
+
+
 def build(project: Path, version: int, m2: Path) -> tuple[bool, str]:
     env = dict(os.environ, JAVA_HOME=_jdk(version))
     env["PATH"] = str(Path(env["JAVA_HOME"]) / "bin") + os.pathsep + env["PATH"]
     if (project / "build.gradle").exists():
         cmd = [
-            "gradle",
+            launcher_executable("gradle", env),
             "-q",
             "--no-daemon",
             "compileJava",
             f"-Dorg.gradle.java.installations.paths={env['JAVA_HOME']}",
+            GRADLE_DAEMON_ARG,
         ]
+        env = gradle_utf8_env(env)
+        run = run_gradle_retrying_resolution  # #8671
     else:
-        cmd = ["mvn", "-q", "-B", "compile", f"-Dmaven.repo.local={m2}"]
-    proc = subprocess.run(cmd, cwd=project, env=env, capture_output=True, text=True, timeout=1800)  # noqa: S603
-    errors = [ln for ln in (proc.stdout + proc.stderr).splitlines() if "ERROR" in ln or "error:" in ln]
-    return proc.returncode == 0, "\n".join(errors[:8])
+        run = run_maven_retrying_resolution  # #8674: a Central hiccup earns one -U rerun with backoff
+        cmd = [mvn_executable(), "-q", "-B", "compile", f"-Dmaven.repo.local={m2}"]
+        env = maven_utf8_env(env)
+    proc = run(cmd, cwd=project, env=env, timeout=1800)
+    return proc.returncode == 0, build_errors(proc.stdout + proc.stderr)
 
 
 def main() -> int:
@@ -248,6 +351,12 @@ def main() -> int:
         "--base-cache", type=Path, default=None, help="with --same-as: keep / reuse the base's generation here"
     )
     ap.add_argument(
+        "--scan-cache",
+        type=Path,
+        default=None,
+        help="keep / reuse the engine scan here, keyed on the scan-deciding code and the corpus (#5142)",
+    )
+    ap.add_argument(
         "--generated",
         type=Path,
         default=None,
@@ -261,7 +370,7 @@ def main() -> int:
     work = args.work or Path(tempfile.mkdtemp(prefix="java_matrix_"))
     work.mkdir(parents=True, exist_ok=True)
     if args.same_as:
-        identical, why = same_as(args.corpus.resolve(), args.same_as, args.only, work, args.base_cache)
+        identical, why = same_as(args.corpus.resolve(), args.same_as, args.only, work, args.base_cache, args.scan_cache)
         print(f"{'IDENTICAL' if identical else 'CHANGED'}: {args.corpus.name}: {why}", flush=True)
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
@@ -278,7 +387,9 @@ def main() -> int:
     if origin is None or origin.parents[1] != REPO_ROOT:
         print(f"error: gitgalaxy would be imported from {origin}, not {REPO_ROOT}", file=sys.stderr)
         return 2
-    clean = None if args.generated else refactor(args.corpus.resolve(), work, scan=args.scan)
+    clean = (
+        None if args.generated else refactor(args.corpus.resolve(), work, scan=args.scan, scan_cache=args.scan_cache)
+    )
     failed = 0
     rows = [
         f"### Generated Java compiles: {args.corpus.name}{' (engine scan)' if args.scan else ''}",

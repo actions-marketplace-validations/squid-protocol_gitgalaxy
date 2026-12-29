@@ -8,21 +8,28 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
+
+from gitgalaxy.core.pli_calls import pli_function_ref_callees
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
 
 from .._shared_patterns import CALLS_OUT_CALL_VERB, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
 # PL/I identifiers are letters, digits, `_`, `@`, `#` and `$` (IBM Enterprise PL/I
 # Language Reference, "Identifiers"), and real mainframe source also carries national
 # letters -- navikt/DSF names procedures `KONTROLLER_AU_SØKER`. `\w` is Unicode-aware
-# on a str pattern, so `[\w@#$]` covers both. `@#$` are regex NON-word characters, so
+# on a str pattern, so `[\w@#$]` covers both; `§` and `£` (cp273 / cp280 / cp285 national bytes,
+# #3814) are not letters, so they are listed. `@#$` are regex NON-word characters, so
 # a plain `\b` cannot guard a keyword against them (`$STOP` would satisfy `\bSTOP`):
 # every bare keyword below uses these explicit guards instead. `%` joins the left
 # guard wherever the same word is also a preprocessor statement (`%IF`, `%DO`, `%END`).
-_ID = r"[\w@#$]"
-_L = r"(?<![\w@#$%])"
-_R = r"(?![\w@#$])"
+_ID = r"[\w@#$§£]"
+_L = r"(?<![\w@#$§£%])"
+_R = r"(?![\w@#$§£])"
+
+# #10726: `++INCLUDE member` (CA Panvalet) and `-INC member` (CA Librarian) stand in for %INCLUDE. `-INC` is read in
+# column 1 only: outside the source margins, so it is never a subtraction.
+_LIBRARY_DIRECTIVE = r"^(?:[ \t]*\+\+INCLUDE|-INC)"
 
 # Condition names an ON statement can install a handler for (Language Reference,
 # "Conditions"), with their documented abbreviations. The file conditions and
@@ -82,6 +89,8 @@ DEFINITION: dict[str, Any] = {
     # ECOSYSTEM ANCHORS: sibling mainframe sources that live beside PL/I in the same
     # repository (the BMS maps and JCL that compile and run it).
     "discriminators": [".pli", ".pl1", ".jcl", ".bms"],
+    # #7064: an extensionless PDS member under a dataset-qualifier directory (see hlasm.py); content evidence still required.
+    "library_directory_suffixes": ["pli", "pl1"],
     # EXECUTION SIGNATURES: PL/I is compiled; no interpreter shebang exists.
     "shebangs": [],
     # Rationale (how_to_add_a_language.md Step 4 item 8): PL/I's comment is `/* ... */`
@@ -104,9 +113,12 @@ DEFINITION: dict[str, Any] = {
     # language_lens.py re.compile()s every string value there, so the dialect would
     # silently extract nothing while every unit test stayed green (#2806).
     "boundary_extraction": "pli",
+    "scarcity_bounds_dialect": "pli",
     # %INCLUDE member names resolve to PDS members, which are case-insensitive:
     # `%INCLUDE p0019908;` binds the same member as `%INCLUDE P0019908;`.
     "case_insensitive_imports": True,
+    # IMP-PLI-011: `%INCLUDE` inside a string literal is data, not a directive. Keep quoted paths right after INCLUDE.
+    "import_capture_blank": r"(?i)(?<!INCLUDE[ \t])(?<!INCLUDE[ \t][ \t])(?:'(?:''|[^'\n]){0,4000}'|\"(?:\"\"|[^\"\n]){0,4000}\")",
     # #3199: this language's import statement names a library MEMBER that the
     # compiler pastes into the importing compilation unit (PL/I `%INCLUDE`). A member is
     # source in this same language by construction, so when a copied name is
@@ -120,6 +132,10 @@ DEFINITION: dict[str, Any] = {
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_CALL_VERB,
+        # #4304: `EXEC SQL CALL MYSCHEMA.GETCUST (:A);` is a Db2 stored-procedure call, not a PL/I CALL. Every
+        # `EXEC <word> ... ;` command (SQL, CICS, DLI) is blanked before calls_out scans the unit. Bounded body.
+        "_calls_out_masked_blocks": re.compile(r"(?i)(?<![\w@#$])EXEC[ \t\r\n]+[A-Z]+(?![\w@#$])[^;]{0,2000};"),
+        "_calls_out_file_pass": pli_function_ref_callees,
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # branch: IF / ELSE, the SELECT group and its WHEN / OTHERWISE arms, and the loop
         # openers (DO WHILE / UNTIL / LOOP / FOREVER and the iterative `DO I = ...`). A
@@ -157,7 +173,7 @@ DEFINITION: dict[str, Any] = {
             r"(?:PROC(?:EDURE)?|ENTRY)[ \t\r\n]{0,20}\(([^()]{0,500})\)",
             re.I,
         ),
-        # structural_boundaries: #1142's ask (PROCEDURE / BEGIN / END) plus RETURN, the
+        # structural_boundaries (Structural Keywords): #1142's ask (PROCEDURE / BEGIN / END) plus RETURN, the
         # DECLARE statement and PACKAGE -- the vocabulary tally of PL/I's block structure.
         "structural_boundaries": re.compile(
             _L + r"(?:PROC(?:EDURE)?|BEGIN|END|RETURN|DCL|DECLARE|PACKAGE)" + _R,
@@ -191,7 +207,7 @@ DEFINITION: dict[str, Any] = {
             re.I,
         ),
         # --- PHASE 2: SAFETY & EXECUTION RISK ---
-        # safety (#2869): an ON-unit installs a handler for a condition -- PL/I's
+        # safety (Defensive Checks: ON-unit handlers) (#2869): an ON-unit installs a handler for a condition -- PL/I's
         # try/catch -- except the null on-unit `ON cond;`, which swallows it
         # (safety_bypasses'). An enabling condition prefix `(SUBSCRIPTRANGE):` switches a
         # runtime check on for the statement. The CICS / SQL / DLI vocabulary is cobol's,
@@ -212,7 +228,7 @@ DEFINITION: dict[str, Any] = {
             r"|" + _L + r"(?:IF|SELECT)[ \t]*\(?[ \t]*(?:SQLCODE|SQLSTATE)" + _R,
             re.I,
         ),
-        # safety_bypasses: a disabling condition prefix `(NOSIZE):` switches a runtime
+        # safety_bypasses (Unsafe Constructs: disabled checks, null on-units, GO TO): a disabling condition prefix `(NOSIZE):` switches a runtime
         # check off; a null on-unit `ON CONVERSION;` swallows the condition; GO TO is an
         # unstructured jump (cobol's GO TO, same key). The CICS / SQL error-swallowing
         # forms are cobol's: IGNORE CONDITION, NOHANDLE, WHENEVER ... CONTINUE. The GO TO
@@ -381,8 +397,13 @@ DEFINITION: dict[str, Any] = {
         # ui_framework: the CICS terminal surface (BMS maps and 3270 control), cobol's
         # vocabulary verbatim (#2990).
         "ui_framework": re.compile(
-            r"\bEXEC\s+CICS\s+(?:SEND|CONVERSE|ROUTE|PURGE\s+MESSAGE|ISSUE\s+ERASEAUP)\b"
-            r"|\b(?:DFHMDF|DFHMDI|DFHMSD)\b",
+            _L
+            + r"EXEC\s+CICS\s+(?:SEND|CONVERSE|ROUTE|PURGE\s+MESSAGE|ISSUE\s+ERASEAUP)"
+            + _R
+            + r"|"
+            + _L
+            + r"(?:DFHMDF|DFHMDI|DFHMSD)"
+            + _R,
             re.I,
         ),
         # closures: PL/I has no anonymous procedure; every procedure carries a label.
@@ -435,8 +456,9 @@ DEFINITION: dict[str, Any] = {
         # `%INCLUDE name;`, `%INCLUDE ddname(member);`, `%INCLUDE 'file';` -- and the
         # precompiler's `EXEC SQL INCLUDE`. One statement is one hit.
         "import": re.compile(
-            r"%[ \t]*X?INCLUDE" + _R + r"|\bEXEC[ \t\r\n]+SQL[ \t\r\n]+INCLUDE\b",
-            re.I,
+            r"%[ \t]*X?INCLUDE" + _R + r"|\bEXEC[ \t\r\n]+SQL[ \t\r\n]+INCLUDE\b"
+            r"|" + _LIBRARY_DIRECTIVE + r"(?=[ \t]+" + _ID + r")",
+            re.I | re.M,
         ),
         # _dependency_capture: the included member. `ddname(member)` and `(member)` bind
         # the member, not the DD name; a quoted path binds the path; `SQLCA`/`SQLDA` from
@@ -448,15 +470,18 @@ DEFINITION: dict[str, Any] = {
             r"(?:" + _ID + r"{1,8}[ \t]*\([ \t]*(" + _ID + r"{1,64})[ \t]*\)"
             r"|\([ \t]*(" + _ID + r"{1,64})[ \t]*\)"
             r"|['\"]([^'\"\n]{1,200})['\"]"
-            r"|(" + _ID + r"{1,64}))",
-            re.I,
+            r"|(" + _ID + r"{1,64}(?:[ \t]*,[ \t]*" + _ID + r"{1,64})*))"
+            r"|" + _LIBRARY_DIRECTIVE + r"[ \t]+(" + _ID + r"{1,64})",
+            re.I | re.M,
         ),
         # ownership (#2882): an author/maintainer tag inside a /* */ or // comment -- the
         # C family's rule, since PL/I shares its comment syntax.
+        # #3641: `(?<![ \t])` -- the lazy name never ends in a blank (the shorter name already matched), so the
+        # trailing-blank tail is tried once per blank run; `(?:(?:\*/|-->)[ \t]*)?` reads the blanks once. Linear.
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/)?[ \t]*$"
+            r"@author:?[ \t]+(\S[^\n]*?)(?<![ \t])[ \t]*(?:\*/[ \t]*)?$"
             r"|^[ \t]*(?:/\*+|\*+|//+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)"
-            r"[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/)?[ \t]*$",
+            r"[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![ \t])[ \t]*(?:\*/[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---

@@ -8,18 +8,22 @@ mode). See tests/core_engine/test_language_standards_strict.py's git history
 for the original single-file layout and section banners (Issue references, etc).
 """
 
+import re
 import sys
 from pathlib import Path
 
 import pytest
 
+from gitgalaxy.galaxyscope import extract_raw_imports, requires_directive_tokens
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 
 _LANGUAGES_DIR = str(Path(__file__).resolve().parent)
 if _LANGUAGES_DIR not in sys.path:
     sys.path.insert(0, _LANGUAGES_DIR)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from _strict_harness import assert_redos_immune  # noqa: E402 # type: ignore
+from _timing import assert_scales_linearly  # noqa: E402 # type: ignore
 
 # NOTE: this test was originally grouped under a shared "cross-language sweep"
 # section in tests/core_engine/test_language_standards_strict.py (before that file
@@ -66,7 +70,7 @@ _POWERSHELL_SIMPLE_CASES = [
     ("test", "Should -Be 5", "# It works correctly in most cases"),
     ("concurrency", "Start-Job { Get-Process }", "Start-Process notepad.exe"),
     ("ui_framework", "Out-GridView", "[System.Windows.Media.Colors]::Blue"),
-    ("closures", "{ $_.Name }", "if ($x) {"),
+    ("closures", "$x | ForEach-Object { $_.Name }", "if ($x) {"),
     ("globals", "$global:x = 1", "$local:x = 1"),
     ("decorators", "[Parameter(Mandatory=$true)]", "[ValidateNotNull()]"),
     ("generics", "[List[int]]::new()", "[int]$x"),
@@ -288,7 +292,7 @@ def test_powershell_closures_redos_immunity():
     poison = "{" * 80000
     assert_redos_immune(pattern, poison, timeout_sec=3.0)
 
-    assert pattern.search("{ $_.Name }")
+    assert pattern.search("$x | % { $_.Name }")
     assert pattern.search("$sb = { param($x, $y) $x + $y }")
     assert pattern.search("Get-ChildItem | Where-Object { $_.Length -gt 100 }")
 
@@ -468,8 +472,8 @@ def test_powershell_bitwise_ops_and_closures_no_false_collision():
     assert bitwise_ops.search("$a -band $b")
     assert not closures.search("$a -band $b")
 
-    assert closures.search("{ $_.Name }")
-    assert not bitwise_ops.search("{ $_.Name }")
+    assert closures.search("$x | % { $_.Name }")
+    assert not bitwise_ops.search("$x | % { $_.Name }")
 
 
 def test_powershell_return_not_counted_as_branch_regression():
@@ -533,9 +537,9 @@ def test_powershell_calls_out_strict():
     assert calls_out.findall("Write-Verbose 'hello'") == ["Write-Verbose"]
 
     # 2. Negatives (ignored keywords)
-    assert calls_out.findall("param($flag)")[0].casefold() in ignore
-    assert calls_out.findall("begin {")[0].casefold() in ignore
-    assert calls_out.findall("foreach ($x in $y) {")[0].casefold() in ignore
+    assert all(c.casefold() in ignore for c in calls_out.findall("param($flag)"))
+    assert all(c.casefold() in ignore for c in calls_out.findall("begin {"))
+    assert all(c.casefold() in ignore for c in calls_out.findall("foreach ($x in $y) {"))
 
     # 3. Capture groups
     assert calls_out.groups == 1
@@ -543,3 +547,141 @@ def test_powershell_calls_out_strict():
     # 4. ReDoS immunity
     payload = " " * 100000 + "probe_branch"
     assert_redos_immune(calls_out, payload)
+
+
+_ARGS_SPAN_CASES = [
+    # (source, expected span of the parameter list)
+    ('param(\n    [ValidatePattern("^v(-\\w+(\\.\\d{1,2})?)?$")]\n    [string]$Tag,\n    [switch]$Clean\n)', None),
+    ("function Foo([ValidateSet('a)', 'b')] $x, $y) {", "([ValidateSet('a)', 'b')] $x, $y)"),
+    ('function Foo([ValidatePattern("(")] $x) {', '([ValidatePattern("(")] $x)'),
+    ("param($c = (Get-A (Get-B)), $d)", "($c = (Get-A (Get-B)), $d)"),
+    (
+        "function Bar {\n    param(\n        [string]$a,\n        [int]$b\n    )\n}",
+        "(\n        [string]$a,\n        [int]$b\n    )",
+    ),
+]
+
+
+@pytest.mark.parametrize("source,span", _ARGS_SPAN_CASES)
+def test_powershell_args_param_list_nesting_and_strings_regression(source, span):
+    """#3303: the parameter list is matched whole past three paren levels and past parens inside strings."""
+    m = POWERSHELL_RULES["args"].search(source)
+    assert m, source
+    got = next(g for g in m.groups()[1::2] if g) if m.group(1) is None else m.group(2)
+    if span is not None:
+        assert got == span
+    else:
+        assert got.endswith("[switch]$Clean\n)")
+
+
+def test_powershell_args_unterminated_string_and_bare_call_do_not_match():
+    pattern = POWERSHELL_RULES["args"]
+    assert not pattern.search("Foo($a, $b)")
+    assert not pattern.search('function Foo([ValidatePattern("x) {')
+
+
+def test_powershell_args_redos_immunity():
+    pattern = POWERSHELL_RULES["args"]
+    assert_redos_immune(pattern, "param(" + '"' * 40000, timeout_sec=3.0)
+    assert_redos_immune(pattern, "param(" + "(" * 40000, timeout_sec=3.0)
+    assert_redos_immune(pattern, "function f(" + "'a" * 20000, timeout_sec=3.0)
+
+
+# ==============================================================================
+# #8903: branch must not count `[switch]` types or ForEach-Object; closures only
+# scriptblock values, never function/if/else bodies or hashtables.
+# ==============================================================================
+
+
+@pytest.mark.parametrize(
+    "src, n",
+    [
+        ("function ps_switch_type { param([switch]$s) 1 }", 0),
+        ("param([switch[]]$s)", 0),
+        ("function ps_not { param($x) return -not $x }", 0),
+        ("function ps_foreach_obj { 1 | ForEach-Object { $_ } }", 0),
+        ("foreach ($i in $l) { $i }", 1),
+        ("switch ($x) { 1 { 'a' } }", 1),
+        ("if ($a) { 1 } else { 2 }", 2),
+    ],
+)
+def test_powershell_branch_is_a_statement_not_a_type_or_cmdlet_8903(src, n):
+    assert len(POWERSHELL_RULES["branch"].findall(src)) == n
+
+
+@pytest.mark.parametrize(
+    "src, n",
+    [
+        ("function ps_write_output { Write-Output 1 }", 0),
+        ("if ($x) { 1 } else { 2 }", 0),
+        ("$h = @{ a = 1 }", 0),
+        ("function f { param($a) $a }", 0),
+        ("$f = { param($a) $a }", 1),
+        ("1 | ForEach-Object { $_ }", 1),
+        ("Start-Job { Get-Process }", 1),
+        ("Invoke-Command -ScriptBlock { 1 }", 1),
+    ],
+)
+def test_powershell_closures_are_scriptblock_values_8903(src, n):
+    assert len(POWERSHELL_RULES["closures"].findall(src)) == n
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["if ($x) { . ./lib.ps1 }", "$x = 1; . ./lib.ps1", "try { Import-Module ./lib.ps1 } catch {}"],
+)
+def test_powershell_dependency_capture_after_a_statement_or_brace_on_one_line(line):
+    """#10715: the edge capture was anchored to the line start."""
+    match = POWERSHELL_RULES["_dependency_capture"].search(line)
+    assert match and "./lib.ps1" in match.groups()
+
+
+@pytest.mark.parametrize("unit", ['"`', '`"', "'"])
+def test_powershell_import_literal_spans_are_linear_on_unclosed_quotes(unit):
+    """#10715: an unclosed quote is read once, not once again from every later quote."""
+    spans = re.compile(LANGUAGE_DEFINITIONS["powershell"]["import_skip_literal_spans"])
+    assert_scales_linearly(lambda n: list(spans.finditer(unit * n)), 20_000, 80_000)
+
+
+@pytest.mark.parametrize(
+    "line, named",
+    [
+        ("Import-Module -Name lib", {"lib"}),
+        ("Import-Module -Force -Name:lib", {"lib"}),
+        ("Import-Module -ErrorAction Stop lib", {"lib"}),
+        ("ipmo lib", {"lib"}),
+        ("ipmo -Name a, b", {"a", "b"}),
+        ("ipmo $PSScriptRoot/lib.psm1", {"$PSScriptRoot/lib.psm1"}),
+        ("Import-Module -ListAvailable", set()),
+        ("ipmo @parameters", set()),
+        ("Import-Module -Name (Join-Path $unknown 'lib.psm1')", set()),
+    ],
+)
+def test_powershell_import_module_parameters_and_alias(line, named):
+    """#10715: the module operand is read past `-Name`, other parameters and the `ipmo` alias."""
+    definition = LANGUAGE_DEFINITIONS["powershell"]
+    assert extract_raw_imports(definition["rules"]["_dependency_capture"], line, definition) == named
+
+
+@pytest.mark.parametrize(
+    "source, named",
+    [
+        ("#Requires -Modules lib", {"lib"}),
+        ("  #requires -version 5.1 -module a, 'b c' -RunAsAdministrator", {"a", "b c"}),
+        ("#Requires -Modules @{ModuleName='a'; ModuleVersion='1.0'}, .\\b.psd1\r\n", {"a", "./b.psd1"}),
+        ("#Requires -RunAsAdministrator", set()),
+        ("# #Requires -Modules lib", set()),
+        ("Get-Thing #Requires -Modules lib", set()),
+        ("<#\n#Requires -Modules lib\n#>", set()),
+        ("@'\n#Requires -Modules lib\n'@", set()),
+        ('$a = "x\n#Requires -Modules lib\n"', set()),
+    ],
+)
+def test_powershell_requires_modules_directive(source, named):
+    """#10715: `#Requires -Modules` is a directive only as the first item of a code line."""
+    assert requires_directive_tokens(source) == named
+
+
+@pytest.mark.parametrize("unit", ['"`', "'", "<#", '@"\n', "#Requires -Modules a,", "#Requires -Modules @{"])
+def test_powershell_requires_scan_is_linear(unit):
+    assert_scales_linearly(lambda n: requires_directive_tokens(unit * n), 4_000, 16_000)

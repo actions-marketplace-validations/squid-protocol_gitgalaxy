@@ -1,0 +1,116 @@
+{
+ "kind": "cics",
+ "corpus": "cics-genapp",
+ "program": "LGUCDB01",
+ "program_source": "base/src/lgucdb01.cbl",
+ "copy_dirs": [
+  "base/src"
+ ],
+ "transid": "LGUC",
+ "clock": "2026/10/01 10:30:15.00",
+ "programs": [
+  {
+   "program": "LGUCVS01",
+   "program_source": "base/src/lgucvs01.cbl"
+  },
+  {
+   "program": "LGSTSQ",
+   "program_source": "base/src/lgstsq.cbl"
+  }
+ ],
+ "datasets": {
+  "<USRHLQ>.GENAPP.KSDSCUST": {
+   "input": "@case/ksdscust.txt",
+   "entity": "CaCustomerNum",
+   "copybook": "base/src/lgcmarea.cpy",
+   "record": "CA-CUSTOMER-NUM",
+   "vsam": {
+    "key_offset": 0,
+    "key_length": 10,
+    "reclen": 225,
+    "why": "base/cntl/adef121.jcl DEFINE1: DATA(... KEYS(10 0) RECORDSIZE(225 225)); the engine's facts do not read KEYS / RECORDSIZE inside the DATA component, so the case states them"
+   },
+   "append": "@case/ksdscust-vsam-only.txt"
+  }
+ },
+ "db2": {
+  "ddl": [
+   "base/cntl/db2cre.jcl"
+  ],
+  "seed": "base/cntl/db2cre.jcl",
+  "symbols": {
+   "<DB2DBID>": "GENASA1"
+  },
+  "qualifier": "GENASA1",
+  "compare": [
+   "GENASA1.CUSTOMER"
+  ]
+ },
+ "commarea": {
+  "segments": [
+   {
+    "copybook": "base/src/lgucus01.cbl",
+    "record": "DFHCOMMAREA"
+   }
+  ]
+ },
+ "linked": true,
+ "screens": {},
+ "region": {
+  "applid": "GENAREGN",
+  "sysid": "CICA"
+ },
+ "scenarios": [
+  {
+   "name": "update-customer-5",
+   "commarea": {
+    "CA-REQUEST-ID": "01UCUS",
+    "CA-CUSTOMER-NUM": "5",
+    "CA-REQUEST-SPECIFIC": "Graham    Cuthbert            1967-01-03                    55  TR68BK  00007700100100         02083443444         g.cuthbert@new.example                                                                              "
+   },
+   "why": "UPDATE CUSTOMER +0 (every column from the COMMAREA), LINK LGUCVS01 rewrites the VSAM copy; '00'"
+  },
+  {
+   "name": "update-customer-1-all-fields",
+   "commarea": {
+    "CA-REQUEST-ID": "01UCUS",
+    "CA-CUSTOMER-NUM": "1",
+    "CA-REQUEST-SPECIFIC": "Andrew    Pandy               1950-07-11The Grange          34  PI101O  00007799123456         01962811234         a.pandy@example.com                                                                                 "
+   },
+   "why": "all nine columns replaced, house name set"
+  },
+  {
+   "name": "update-blank-fields",
+   "commarea": {
+    "CA-REQUEST-ID": "01UCUS",
+    "CA-CUSTOMER-NUM": "10",
+    "CA-REQUEST-SPECIFIC": "Zed       Last                1980-02-29                                000                                                                                                                                            "
+   },
+   "why": "blank optional columns stored as blanks; a leap-day birth date"
+  },
+  {
+   "name": "update-long-email",
+   "commarea": {
+    "CA-REQUEST-ID": "01UCUS",
+    "CA-CUSTOMER-NUM": "3",
+    "CA-REQUEST-SPECIFIC": "Long      Email               1970-01-01                    1   AB12CD  000                                        xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "why": "a 100-byte email fills EMAILADDRESS CHAR(100)"
+  },
+  {
+   "name": "update-customer-11-vsam-only",
+   "commarea": {
+    "CA-REQUEST-ID": "01UCUS",
+    "CA-CUSTOMER-NUM": "11",
+    "CA-REQUEST-SPECIFIC": "Ada       Lovelace            1815-12-10Ockham Park         12  KT246HP 00007700900999        01483222111         ada@engine.example                                                                              "
+   },
+   "why": "customer 11 is on KSDSCUST (ksdscust-vsam-only.txt, appended) but not in Db2's CUSTOMER: the UPDATE is +100 (l.173 true), CA-RETURN-CODE '01', no '90' and no WRITE-ERROR-MESSAGE; LGUCVS01 is still LINKed and its READ UPDATE / REWRITE of customer 11 are NORMAL -- the two stores out of step, as GenApp's design allows"
+  },
+  {
+   "name": "no-commarea",
+   "commarea": null,
+   "why": "EIBCALEN 0: IF EIBCALEN IS EQUAL TO ZERO -- EM-VARIABLE ' NO COMMAREA RECEIVED', WRITE-ERROR-MESSAGE LINKs LGSTSQ with ERROR-MSG (it writes the message to TD CSMT and TS GENAERRS: #4607), IF EIBCALEN > 0 is false, then ABEND LGCA"
+  }
+ ],
+ "notes": "GenApp's update-customer service (LGUCDB01, LINKed with the LGCMAREA COMMAREA, described by its caller LGUCUS01's record): UPDATE CUSTOMER sets every column from the COMMAREA by customer number, then LGUCVS01 (run in the same task) rewrites the VSAM copy. A customer that does not exist (+100, '01') leads LGUCVS01 to LINK LGSTSQ (below). A customer on KSDSCUST but not in Db2 (customer 11, ksdscust-vsam-only.txt) is the one +100 that does not reach LGSTSQ: LGUCVS01 finds the record. #4607 / X6 (owner decision): LGSTSQ runs in the same task (\"programs\"; \"region\" for its ASSIGN SYSID). An EIBCALEN-0 task (no-commarea) LINKs it with the short ERROR-MSG and ABENDs LGCA, compared whole (the WRITEQ TD and WRITEQ TS it writes too). An error path with the 32500-byte COMMAREA LINKs it a second time with the 99-byte CA-ERROR-MSG; LGSTSQ then writes 104 bytes from its 95-byte WRITE-MSG (X6): the WRITEQ is written padded (FROM's bytes then spaces, ASSUMED on both sides), so that task is compared whole. Not settled on z/OS (#4050). Still not reached: IF EIBCALEN < 91 true (a COMMAREA shorter than 91 bytes; the harness passes the case's whole COMMAREA). #4270 (X23): IF EIBCALEN < 91 true needs a failing UPDATE with EIBCALEN under 91, but the UPDATE's host variables (CA-FIRST-NAME ... CA-EMAIL-ADDRESS) lie past byte 90, so the task references past EIBCALEN -- refused by X23 (the det port binds them before the statement runs; the stub's injected SQL fault reads none). Not reached."
+}

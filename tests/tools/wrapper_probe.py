@@ -75,7 +75,7 @@ import random
 import re
 import sys
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(REPO_ROOT))
@@ -85,6 +85,7 @@ import rule_probe  # noqa: E402  (corpus discovery, shared deliberately)
 
 from gitgalaxy.core.detector import StructuralExtractor  # noqa: E402
 from gitgalaxy.core.prism import Prism  # noqa: E402
+from gitgalaxy.core.source_text import read_source
 from gitgalaxy.standards.gitgalaxy_config import LEXICAL_FAMILY_HEURISTICS  # noqa: E402
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS  # noqa: E402
 
@@ -156,7 +157,7 @@ def probe_group(
             continue
         rel = str(path.relative_to(group_dir))
         try:
-            code = prism.split_streams(path.read_text(encoding="utf-8", errors="ignore"), lang)["code_stream"]
+            code = prism.split_streams(read_source(path).text, lang)["code_stream"]
             functions = extractor.splice(code, "")["functions"]
         except Exception:  # a probe reports what it can read; one bad file is not a finding
             continue
@@ -257,7 +258,7 @@ def macro_aliases(
             continue
         if path.stat().st_size > rule_probe.MAX_FILE_BYTES:
             continue
-        texts[str(path.relative_to(group_dir))] = path.read_text(encoding="utf-8", errors="ignore")
+        texts[str(path.relative_to(group_dir))] = read_source(path).text
     definitions: dict[str, list[tuple[str, str]]] = collections.defaultdict(list)
     for rel, text in texts.items():
         for m in _DEFINE.finditer(text):
@@ -294,7 +295,7 @@ def macro_aliases(
     return out
 
 
-def run(langs: Optional[list[str]], rules: tuple[str, ...], max_loc: int) -> dict[str, Any]:
+def run(langs: list[str] | None, rules: tuple[str, ...], max_loc: int) -> dict[str, Any]:
     crucible = rule_probe.CRUCIBLE
     prism = Prism(LEXICAL_FAMILY_HEURISTICS, LANGUAGE_DEFINITIONS)
     groups = []
@@ -350,7 +351,7 @@ def score_filters(data: dict[str, Any], labels: dict[str, Any], max_loc: int) ->
         )
 
 
-def summarize(data: dict[str, Any], labels: Optional[dict[str, Any]] = None) -> None:
+def summarize(data: dict[str, Any], labels: dict[str, Any] | None = None) -> None:
     cands = all_candidates(data)
     print(f"{'rule':20} {'max_loc':>7} {'literal':>8} {'wrappers':>8} {'sites':>6}  labelled precision")
     for rule in data["rules"]:

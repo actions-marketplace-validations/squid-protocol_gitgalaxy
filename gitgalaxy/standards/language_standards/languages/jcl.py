@@ -8,8 +8,10 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
+
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import NATIONAL
 
 from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
@@ -22,9 +24,15 @@ DEFINITION: dict[str, Any] = {
     # 3270 UI surface via assembler macros (DFHMSD/DFHMDI/DFHMDF), not batch
     # orchestration, so scanning it through jcl's `//`-anchored rules read
     # every map as signal-free job control.
-    "extensions": [".jcl", ".prc"],
+    # #5089: `.idcams` is the IDCAMS SYSIN member a job runs (walmartlabs/zECS
+    # `Source/ZECSFILE.idcams`, DEFINE CLUSTER with install symbols); it reads through the
+    # jcl dialect's `vsam_defines`, which takes raw IDCAMS text without `//` cards.
+    "extensions": [".jcl", ".prc", ".proc", ".idcams"],
     "exact_matches": [],
     "discriminators": [".cbl", ".cob", ".cpy"],
+    # #7064: an extensionless PDS member under `PAYR.JCL/`, `PAYR.CNTL/`, `SYS1.PROCLIB/` or `PAYR.PROC/` (see
+    # `LanguageDetector._pds_library_lang`); the member must still win the lexical scan on its `//` cards.
+    "library_directory_suffixes": ["jcl", "cntl", "proclib", "proc"],
     "shebangs": [],
     # #2806: JCL is the one corpus language whose callable units cannot be
     # invoked by name. A job's EXEC steps -- what `func_start` above extracts
@@ -57,6 +65,7 @@ DEFINITION: dict[str, Any] = {
     # Top level, not inside `rules` -- see cobol.py's note on the
     # language_lens.py string-compilation trap (#2806).
     "boundary_extraction": "jcl",
+    "scarcity_bounds_dialect": "jcl",
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
         # #3292: a step's call edge is the first positional operand of its own
@@ -71,12 +80,12 @@ DEFINITION: dict[str, Any] = {
         # operand (`PGM=` itself, `COND=`), a referback (`PGM=*.LKED.SYSLMOD`)
         # and a symbolic (`PGM=&PROG`): none names a resolvable callee.
         "calls_out": re.compile(
-            r"^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+EXEC[ \t]+(?:(?:PGM|PROC)=)?"
-            r"([A-Za-z#$@][A-Za-z0-9#$@]*)(?![=A-Za-z0-9#$@.*&])",
+            r"^[ \t]*//[A-Z" + NATIONAL + r"a-z0-9_#$@]*[ \t]+EXEC[ \t]+(?:(?:PGM|PROC)=)?"
+            r"([A-Z" + NATIONAL + r"a-z#$@][A-Z" + NATIONAL + r"a-z0-9#$@]*)(?![=A-Z" + NATIONAL + r"a-z0-9#$@.*&])",
             re.M | re.I,
         ),
         # Control flow in JCL (IF/THEN/ELSE/ENDIF)
-        "branch": re.compile(r"^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+(?:IF|ELSE)\b", re.M | re.I),
+        "branch": re.compile(r"^[ \t]*//[A-Z" + NATIONAL + r"a-z0-9_#$@]*[ \t]+(?:IF|ELSE)\b", re.M | re.I),
         # Extract arguments from EXEC PARM= strings or PROC symbolics definitions.
         # #2482: PARM= routinely sits on a JCL continuation line, not the EXEC
         # line itself -- a trailing comma on a `//` statement line means "this
@@ -104,7 +113,7 @@ DEFINITION: dict[str, Any] = {
         # issue doesn't attempt to fix (nested-paren balancing isn't expressible
         # in a single bounded regex pass the way this engine requires).
         "args": re.compile(
-            r"^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+"
+            r"^[ \t]*//[A-Z" + NATIONAL + r"a-z0-9_#$@]*[ \t]+"
             r"(?:EXEC(?:[ \t].*?)?,[ \t]*(?:\n//[ \t]*(?:[^\n]*,[ \t]*\n//[ \t]*){0,7})?"
             r"PARM=('(?:[^']|'')*'|\([^)]*\)|[^ \t\n,]+)"
             r"|PROC[ \t]+(\S.*))",
@@ -122,13 +131,13 @@ DEFINITION: dict[str, Any] = {
         # a real EXEC step). JCL statements don't span a physical line via bare
         # whitespace, so bounded to `[ \t]+` instead.
         "structural_boundaries": re.compile(
-            r"^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+(?:DD|INCLUDE|SET|PROC|PEND|ENDIF)\b", re.M | re.I
+            r"^[ \t]*//[A-Z" + NATIONAL + r"a-z0-9_#$@]*[ \t]+(?:DD|INCLUDE|SET|PROC|PEND|ENDIF)\b", re.M | re.I
         ),
         # Functions (EXEC steps). Same `\s+` -> `[ \t]+` cross-line fix as above.
         # BUG FIX: stepname is optional (`*` not `+`), unnamed EXEC steps are valid.
-        "func_start": re.compile(r"^[ \t]*//([A-Za-z0-9_#$@]*)[ \t]+EXEC\b", re.M | re.I),
+        "func_start": re.compile(r"^[ \t]*//([A-Z" + NATIONAL + r"a-z0-9_#$@]*)[ \t]+EXEC\b", re.M | re.I),
         # Classes/Entities (JOB cards). Same `\s+` -> `[ \t]+` cross-line fix as above.
-        "class_start": re.compile(r"^[ \t]*//([A-Za-z0-9_#$@]+)[ \t]+JOB\b", re.M | re.I),
+        "class_start": re.compile(r"^[ \t]*//([A-Z" + NATIONAL + r"a-z0-9_#$@]+)[ \t]+JOB\b", re.M | re.I),
         # Danger (execution of arbitrary programs). #2751: the rule used to be a
         # bare `PGM=<anything>`, which counted every step -- running a program
         # is what a JCL step IS, so the metric read "how many steps name a
@@ -240,10 +249,12 @@ DEFINITION: dict[str, Any] = {
         # external target (a cataloged dataset or spooled output); DSN=&& temps
         # are job-local (C5) and a DD's other operands (DISP=, a second keyword
         # on the line) never add a second hit (C4).
+        # #3641: the continuation line's leading blanks are possessive (the operand keyword never starts with a blank):
+        # linear, same matches
         "io": re.compile(
             r"^//(?!\*)[^ \t\n]*[ \t]+DD[ \t]+"
             r"(?=[^\n]*\b(?:DSN(?:AME)?=(?!&&)|SYSOUT=)"
-            r"|[^\n]*,\n//[ \t]+[^\n]*\b(?:DSN(?:AME)?=(?!&&)|SYSOUT=))",
+            r"|[^\n]*,\n//[ \t]++[^\n]*\b(?:DSN(?:AME)?=(?!&&)|SYSOUT=))",
             re.I | re.M,
         ),
         # #2610: JCL's error handling is the COND= operand -- a return-code
@@ -252,7 +263,7 @@ DEFINITION: dict[str, Any] = {
         # sits on a `//` continuation line, not the EXEC line itself (the same
         # real-corpus shape the args rule's #2482 note documents). The negative
         # lookahead keeps the plain bypass forms (COND=EVEN / COND=ONLY) out of
-        # safety: those are the *absence* of a return-code test and belong to
+        # safety (Defensive Checks: RC tests, COND= steps): those are the *absence* of a return-code test and belong to
         # safety_bypasses below. A combined form like COND=((4,LT),EVEN)
         # deliberately counts BOTH -- it carries a real RC test and a run-even-
         # after-abend bypass at once.
@@ -271,7 +282,7 @@ DEFINITION: dict[str, Any] = {
         # parameter defaults (`//BATCH PROC MEMBER=`) also matches args' `PROC`
         # alternative -- a declaration with its parameter list, the same
         # api+args pair every `def f(x)` produces.
-        "api": re.compile(r"^[ \t]*//([A-Za-z0-9_#$@]*)[ \t]+PROC\b", re.M | re.I),
+        "api": re.compile(r"^[ \t]*//([A-Z" + NATIONAL + r"a-z0-9_#$@]*)[ \t]+PROC\b", re.M | re.I),
         # #2610: COND=EVEN ("run even if a prior step abended") and COND=ONLY
         # ("run only after an abend") execute a step in spite of upstream
         # failure -- JCL's native ignore-the-error idiom. Two alternatives:
@@ -292,7 +303,9 @@ DEFINITION: dict[str, Any] = {
         # payload that happens to contain "SET X=1"). Anchored to a real JCL
         # statement line, mirroring structural_boundaries' own SET handling;
         # both `\s+` gaps bounded to `[ \t]+` for the same cross-line reason.
-        "state_mutation": re.compile(r"^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+SET[ \t]+[A-Za-z0-9_#$@]+=", re.M | re.I),
+        "state_mutation": re.compile(
+            r"^[ \t]*//[A-Z" + NATIONAL + r"a-z0-9_#$@]*[ \t]+SET[ \t]+[A-Z" + NATIONAL + r"a-z0-9_#$@]+=", re.M | re.I
+        ),
         "concurrency": None,
         # #2733: dataset disposition IS z/OS's serialization primitive.
         # `DISP=OLD` and `DISP=MOD` request an exclusive system ENQ on the
@@ -376,7 +389,11 @@ DEFINITION: dict[str, Any] = {
         # exactly so a `//JOBLIBX` or `//SYSPROC` ddname cannot match.
         "globals": re.compile(
             r"^[ \t]*//JOBLIB[ \t]+DD\b"
-            r"|^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+(?:SET[ \t]+[A-Za-z0-9_#$@]+=|EXPORT[ \t]+SYMLIST\b)",
+            r"|^[ \t]*//[A-Z"
+            + NATIONAL
+            + r"a-z0-9_#$@]*[ \t]+(?:SET[ \t]+[A-Z"
+            + NATIONAL
+            + r"a-z0-9_#$@]+=|EXPORT[ \t]+SYMLIST\b)",
             re.M | re.I,
         ),
         "decorators": None,
@@ -388,14 +405,26 @@ DEFINITION: dict[str, Any] = {
         # are commonly written unnamed (`//         INCLUDE MEMBER=...`). Name
         # now optional (`*`); `\s+` -> `[ \t]+` for the same cross-line reason as
         # structural_boundaries/func_start/class_start above.
-        "import": re.compile(r"^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+INCLUDE\b", re.M | re.I),
+        "import": re.compile(r"^[ \t]*//[A-Z" + NATIONAL + r"a-z0-9_#$@]*[ \t]+INCLUDE\b", re.M | re.I),
         # _dependency_capture was missing entirely for jcl (unlike nearly every
         # other language with a non-None `import`), so the dependency graph never
         # captured which member a JCL job/proc pulls in via INCLUDE. Captures the
         # MEMBER= name for the network/blast-radius graph. Also captures dataset
-        # names in DD statements and JCLLIB orders, ignoring temporary/internal ptrs (&&, *).
+        # names in DD statements (NOT JCLLIB ORDER= libraries: a search path for PROC/INCLUDE lookups, not a dataset a step reads; #7065), ignoring temporary/internal ptrs (&&, *) and DSN=NULLFILE (a dummy DD).
+        # #4331: a GDG relative generation -- `(0)`, `(+n)`, `(-n)` -- is stripped to the base DSN, so
+        # `X(+1)` / `X(0)` / `X(-1)` and the bare `X` are one dependency (job_flow_data records the base
+        # DSN plus `generation`). It used to stop the class at the sign and leave a dangling `X(`. A PDS
+        # member `(MEM)` is still kept whole.
         "_dependency_capture": re.compile(
-            r"^[ \t]*//[A-Za-z0-9_#$@]*[ \t]+(?:INCLUDE[ \t]+MEMBER=([A-Za-z0-9_#$@]+)|JCLLIB[ \t]+ORDER=\(?([A-Za-z0-9_#$@.]+)\)?|DD[ \t]+(?:.*?[ \t,])?DSN(?:AME)?=(?!(?:&&|\*))([A-Za-z0-9_#$@.&()]+))",
+            r"^[ \t]*//[A-Z"
+            + NATIONAL
+            + r"a-z0-9_#$@]*[ \t]+(?:INCLUDE[ \t]+MEMBER=([A-Z"
+            + NATIONAL
+            + r"a-z0-9_#$@]+)|DD[ \t]+(?:.*?[ \t,])?DSN(?:AME)?=(?!(?:&&|\*|NULLFILE(?=[ \t,]|$)))([A-Z"
+            + NATIONAL
+            + r"a-z0-9_#$@.&]+(?:\((?!(?:0|[+-][0-9]+)\))[A-Z"
+            + NATIONAL
+            + r"a-z0-9_#$@.&]*\))?)(?:\((?:0|[+-][0-9]+)\))?)",
             re.M | re.I,
         ),
         # BUG FIX: `\s+` before the capture group could cross a newline (re.M),
@@ -403,8 +432,9 @@ DEFINITION: dict[str, Any] = {
         # captured garbage from that *different* line (including its own "//*"
         # prefix) instead of correctly failing to match. Bounded to `[ \t]+`.
         # #2882 contract: C1 keyed line on `//*`
+        # #3641: the capture walks ws-run + char tokens and the tails are possessive: linear, same matches
         "ownership": re.compile(
-            r"^[ \t]*(?://\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?://\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[ \t]*+(?!(?:\*/|-->)?[ \t]*+$)[^ \t\n])*+)[ \t]*+(?:\*/|-->)?[ \t]*+$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?!(?<![,;{(])[ \t]*+(?:\*/|-->)?[ \t]*+$|(?<=[,;{(])[ \t][ \t]*+(?:\*/|-->)?[ \t]*+$)[ \t]*+[^ \t\n])*+(?:(?<=[,;{(])[ \t])?)(?<![,;{(])[ \t]*+(?:\*/|-->)?[ \t]*+$|@author:?[ \t]+(\S(?:[ \t]*+(?!(?:\*/|-->)?[ \t]*+$)[^ \t\n])*+)[ \t]*+(?:\*/|-->)?[ \t]*+$",
             re.I | re.M,
         ),
         # #2610: MSGLEVEL= (what the job log records: statements/allocations)
@@ -439,8 +469,10 @@ DEFINITION: dict[str, Any] = {
         # ReDoS: the name class excludes space/tab, so `[A-Za-z0-9_#$@]*[ \t]+`
         # partitions at exactly one position -- no ambiguity to backtrack over.
         "dead_code": re.compile(
-            r"^//\*[A-Za-z0-9_#$@]*[ \t]+"
-            r"(?:EXEC[ \t]+\S|DD[ \t]+\S|JOB[ \t]*[,(]|SET[ \t]+[A-Za-z0-9_#$@]+=|INCLUDE[ \t]+MEMBER=)",
+            r"^//\*[A-Z" + NATIONAL + r"a-z0-9_#$@]*[ \t]+"
+            r"(?:EXEC[ \t]+\S|DD[ \t]+\S|JOB[ \t]*[,(]|SET[ \t]+[A-Z"
+            + NATIONAL
+            + r"a-z0-9_#$@]+=|INCLUDE[ \t]+MEMBER=)",
             re.M | re.I,
         ),
         # #2732: the generic `[SPEC-n]`/`[spec]`/`[audit]` traceability tag, but

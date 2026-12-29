@@ -8,10 +8,11 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT, commented_keyword_statement
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -114,7 +115,15 @@ DEFINITION: dict[str, Any] = {
             r"|[\w)\]$][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[A-Za-z_(*$]",
             re.M,
         ),
-        "dead_code": re.compile(r"//[ \t]*(?:if|for|while|return|%token)\b|/\*[ \t]*(?:if|for|while|return|%token)"),
+        # #7207: a statement's shape (`if (...) {`, `return x;`, `%token NUM`), not just the keyword:
+        # `// return value is ignored` and `// if the parse fails` are prose. A `%token` declaration ends in
+        # neither `;{}` nor `(...)`: it is the directive plus ALL-CAPS token names (an optional `<type>` tag).
+        "dead_code": re.compile(
+            commented_keyword_statement(
+                "if|for|while|return|%token",
+                extra=r"(?<=%token)(?:[ \t]*<[^\n>]{1,64}>)?(?:[ \t]+[A-Z_][A-Z0-9_]{0,64}(?:[ \t]+\d{1,6})?){1,20}[ \t]*(?:\*/[ \t]*)?(?m:$)",
+            )
+        ),
         # #2672: doc-family fix -- block form first (bounded, non-greedy, same
         # shape/bound as #2658) so a whole /** ... */ doc comment counts once
         # even when it carries @param/@return tags inside it, instead of once
@@ -125,7 +134,10 @@ DEFINITION: dict[str, Any] = {
         # matches, so this is corpus-inert for yacc (doc stays 1) -- the
         # fix only changes yacc's off-corpus behavior on a real `/** ... */`
         # Doxygen-style block.
-        "doc": re.compile(r"/\*\*[\s\S]{0,15000}?\*/|@param|@return"),
+        # Banner guard: `/****` (2+ extra stars) and one-line `/*** title ***/` boxes are not
+        # doc blocks, but a `/***` + newline docblock (Magento style) is. `(?<!/)///(?!/)`
+        # likewise drops `////` dividers. Same guard as c/cpp.
+        "doc": re.compile(r"/\*\*(?!\*\*|\*[^\n]{0,200}\*\*/)[\s\S]{0,15000}?\*/|@param|@return"),
         "test": None,
         # --- PHASE 3: ARCHITECTURE & DOMAIN SENSORS ---
         "concurrency": None,
@@ -133,7 +145,7 @@ DEFINITION: dict[str, Any] = {
         "closures": None,
         "globals": re.compile(r"\b(yylval|yylloc|yynerrs|yydebug)\b"),
         "decorators": None,
-        "generics": re.compile(r"<[a-zA-Z_][a-zA-Z0-9_]*>"),  # Captures %type <val>
+        "generics": None,  # #12095: `<tag>` in `%type <tag>` names a semantic-value field, not a type parameter. Stated absence.
         "comprehensions": None,
         "scientific": None,
         "reflection_metaprogramming": re.compile(r"%\{|%\}|%%"),
@@ -148,7 +160,7 @@ DEFINITION: dict[str, Any] = {
         "_dependency_capture": re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]{1,200})[>"]', re.M),
         # #2882 contract: C2 the copyright notice and the license's own prose out (6 -> 0)
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -169,7 +181,8 @@ DEFINITION: dict[str, Any] = {
         "memory_alloc": re.compile(r"\b(malloc|calloc|realloc|free|YYMALLOC|YYFREE)\b"),
         "inline_asm": None,
         # --- PHASE 5: RESOURCE MANAGEMENT & STABILITY ---
-        "telemetry": re.compile(r"\b(?:syslog|openlog|log_info|YYDPRINTF)\b"),
+        # #12194 (ruling 2026-12-27): `openlog` is logger setup and records nothing.
+        "telemetry": re.compile(r"\b(?:syslog|log_info|YYDPRINTF)\b"),
         "debug_prints": re.compile(r"\b(printf|fprintf|vprintf|puts|yyerror)\b"),
         "explicit_casts": re.compile(
             r"\([ \t]{0,20}(?:int|char|short|long|float|double|void|unsigned|signed|[A-Z]\w*)"
@@ -184,5 +197,10 @@ DEFINITION: dict[str, Any] = {
         "encapsulation": re.compile(r"^[ \t]*static\b", re.M),
         "listeners": None,
         "test_skip": None,
+        # #3171 (of #3072): measured winner -- corpus 2.5x faster, all-surviving dense case 0.8x (within the 35% bound) vs
+        # ungated (line_gate_bench.py). Sweep only lines carrying a required literal;
+        # eligibility is re-proven at cache build, so a breaking edit demotes it, never
+        # miscounts.
+        "_line_gates": ("state_mutation",),
     },
 }

@@ -79,7 +79,7 @@ has anything to act on) and do a **manual verification** instead:
     2026-08-19: the abap pass's first draft skipped this step, reported "100% precision, zero
     defects" from step 2 alone, and was wrong -- see below). Run:
     ```bash
-    galaxyscope language-crucible/data/<lang> --config .galaxyscope.yaml --db-only --output <tmp>/scan.json
+    gitgalaxy scan language-crucible/data/<lang> --config .galaxyscope.yaml --db-only --output <tmp>/scan.json
     ```
     then query the resulting sqlite DB directly -- both the raw signal count (`file_data.
     struct_func_start`/`struct_class_start`/etc., computed independently of body-slicing) and the
@@ -544,7 +544,7 @@ Never write a Gemini verdict straight into the ledger on trust -- read it the wa
        work, touches many languages, or has an unclear blast radius still belongs in its own
        follow-up PR, filed and left for later. When you do ship it, the full chain is required
        before calling it done -- this is the SAME rigor CLAUDE.md's Differential Scan protocol
-       demands of any `language_standards.py`/`detector.py`/`prism.py` change, not a lighter bar
+       demands of any `language_standards/`/`detector.py`/`prism.py` change, not a lighter bar
        just because it started as a ledger investigation:
          1. Standalone regex re-test: false positives/negatives gone, real matches unaffected.
          2. The language's extraction gauntlet + strict tests
@@ -559,17 +559,14 @@ Never write a Gemini verdict straight into the ledger on trust -- read it the wa
             `xml/apex/IterationRecipes_Tests.cls` once run against the full corpus -- confirming
             the fix generalizes rather than being narrowly tailored to the files you happened to
             find it in).
-         5. Re-bless BOTH golden master fixtures via `python tests/tools/update_golden_master.py
-            --yes` -- it auto-detects full-precision vs. zero-dependency mode from whichever
-            venv's packages are currently importable, so it only ever blesses ONE fixture per
-            invocation. To bless the other, re-run explicitly through that mode's own venv:
-            ```bash
-            export PATH="$PWD/.crucible_venvs/zero_dependency/bin:$PATH"
-            LANGUAGE_CRUCIBLE_PATH=<sibling-path> \
-              .crucible_venvs/zero_dependency/bin/python tests/tools/update_golden_master.py --yes
-            ```
-            (swap `zero_dependency` for `full_precision` for the other direction). Read every
-            mismatch line it prints before confirming -- they should all trace back to your fix's
+         5. Re-bless BOTH golden master fixtures with ONE command,
+            `tests/tools/box/golden-lock.sh python tests/tools/crucible_check.py --update --yes`
+            (it builds the CI-matched `.crucible_venvs/{full_precision,zero_dependency}` and blesses
+            both legs; `.claude/rules/golden-master-guidelines.md`). Never call
+            `update_golden_master.py` directly from your shell or a personal venv: it auto-detects
+            one mode from whatever is importable and silently blesses only that one fixture (#2547),
+            and a py3.12 venv gave ~2.9k phantom diffs (#4258).
+            Read every mismatch line it prints before confirming -- they should all trace back to your fix's
             direct effect (function/param counts) or its obvious downstream ripple (topological
             coordinates, risk percentages, structural magnitude recomputing from the corrected
             counts), never an unrelated language or file.
@@ -666,17 +663,10 @@ a new one only when the prior one merges or when starting an unrelated piece of 
 false-conflict-from-squash-merge situation described in step 0 to recur across a long-running
 sweep; resolve it the same way each time (`--ours` + regenerate), not by hand-merging.
 
-**Auto-merge authorization (2026-08-20 grant, scoped):** the user explicitly authorized enabling
-GitHub auto-merge (`gh pr merge <n> --auto --squash`) on this skill's accumulating ledger PR and
-any sibling engine-fix PR opened alongside it in the same sweep, right after `gh pr create`
-succeeds -- do this proactively, don't wait to be asked each time. This was granted specifically
-in response to a real stacked-PR conflict incident (PR #1929 vs. #1927, both touching
-`tests/golden_master_audit/`/`tests/golden_master_zero_dep_audit/` -- see step 0's
-false-conflict guidance for the resolution mechanics once one does occur despite auto-merge).
-This is narrower than a blanket "always auto-merge" rule: it covers PRs from an active sweep
-session, not merging judgment calls about a ledger verdict's TRUTH -- the verdict content itself
-(step 4) still gets the same rigor as before; only the git-mechanics step of NOT letting a green
-PR sit open and rot into a conflict is now proactive by default.
+**Merging (superseded 2026-11-29):** the August auto-merge grant for this skill's ledger PRs is withdrawn. Merges go through
+the CI shepherd: when the PR is ready, it is queued with the `shepherd:merge` label once the owner agrees, and nothing
+else (`.claude/rules/shepherd-markers.md`; `CLAUDE.md`: PR creation is pre-authorized, merging is not). Never run
+`gh pr merge` yourself; the repo's settings deny it.
 
 ## 8. Capstone: when a language's backlog clears, write it up before moving on
 
@@ -709,7 +699,7 @@ Two things to produce, both while the context is cheap:
 2. **A tri-comparison write-up in `docs/language_status/<lang>.md`.** This repo already has a
    `language-status` skill for a *different* kind of per-language doc (sections 1-8: what
    GitGalaxy detects, test depth, closed issues, real-world evidence -- built from
-   `language_standards.py`/test counts/`gh issue list`, none of which this sweep's session context
+   `language_standards/languages/<lang>.py`/test counts/`gh issue list`, none of which this sweep's session context
    is specially positioned to write). The tri-comparison findings are a genuinely different,
    complementary section: a 3-way comparison with no privileged ground truth, which doesn't fit
    that skill's own "§9 measured accuracy vs. one ground-truth parser" template -- write it as its

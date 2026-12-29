@@ -1,0 +1,628 @@
+{
+ "accounted_now": 37,
+ "by_era_programs": {
+  "0": 0,
+  "1": 1,
+  "2": 22,
+  "3": 0,
+  "4": 9,
+  "none": 7
+ },
+ "clone_defect_checked": 7,
+ "close_next": [
+  {
+   "gained": 9,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 9,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "refused: LayoutError: source defect: text past column 72",
+   "share": 0.5641,
+   "upper_bound": true,
+   "whole": 22
+  },
+  {
+   "gained": 7,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 7,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "missing copybook: clone defect (not in the clone)",
+   "share": 0.7436,
+   "upper_bound": true,
+   "whole": 29
+  },
+  {
+   "gained": 2,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 2
+   },
+   "gap": "refused: generation: ISPF editor screen, not a COBOL program",
+   "share": 0.7949,
+   "upper_bound": true,
+   "whole": 31
+  },
+  {
+   "gained": 2,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 1,
+    "none": 0
+   },
+   "gap": "missing copybook: z/OS Connect product",
+   "share": 0.8462,
+   "upper_bound": true,
+   "whole": 33
+  },
+  {
+   "gained": 1,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "gap": "<name>: undeclared item",
+   "share": 0.8718,
+   "upper_bound": true,
+   "whole": 34
+  },
+  {
+   "gained": 1,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "EXEC CICS map: no <name> field",
+   "share": 0.8974,
+   "upper_bound": true,
+   "whole": 35
+  },
+  {
+   "gained": 1,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "PERFORM: undeclared paragraph",
+   "share": 0.9231,
+   "upper_bound": true,
+   "whole": 36
+  },
+  {
+   "gained": 1,
+   "gained_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "gap": "refused: ExprError: PROCEDURE DIVISION does not parse",
+   "share": 0.9487,
+   "upper_bound": true,
+   "whole": 37
+  }
+ ],
+ "copy_members": 1,
+ "coverage_if_closed": [
+  {
+   "share": 0.359,
+   "top": 1,
+   "upper_bound": false,
+   "whole": 14
+  },
+  {
+   "share": 0.641,
+   "top": 3,
+   "upper_bound": true,
+   "whole": 25
+  },
+  {
+   "share": 0.8462,
+   "top": 5,
+   "upper_bound": true,
+   "whole": 33
+  },
+  {
+   "share": 0.9744,
+   "top": 10,
+   "upper_bound": true,
+   "whole": 38
+  }
+ ],
+ "estates": [
+  "census-032982",
+  "census-37151f",
+  "census-4ae3ed",
+  "census-50d903",
+  "census-8b1e76",
+  "census-beeb9c",
+  "census-d7f710",
+  "census-dbb62f",
+  "census-debd0e"
+ ],
+ "format": "gap-prevalence/1",
+ "gaps": [
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 3,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "estates": 2,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 2,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "gap": "<name>: undeclared item",
+   "owner": "#7647 (source defect: no declaration in the member, its clone or a COPY. IBM: IGYPS2121-S ... was not defined as a data-name (https://www.ibm.com/support/pages/node/346507). Rule-10 review 2026-11-07)",
+   "programs": 4,
+   "refuses_program": false,
+   "status": "named source defect"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 2
+   },
+   "estates": 2,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 2
+   },
+   "gap": "refused: generation: ISPF editor screen, not a COBOL program",
+   "owner": "#4735 (source defect: no COBOL in the estate. Clone evidence: the translator's ISPF editor-screen detector finds the member is an ISPF screen, counts only. Rule-10 review 2026-11-07)",
+   "programs": 2,
+   "refuses_program": true,
+   "status": "refused by name"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 9,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "refused: LayoutError: source defect: text past column 72",
+   "owner": "none (source defect in the estate's own text, #4735. IBM: Enterprise COBOL 6.4 Language Reference, Reference format: a 72-character line, Area B columns 12-72 (https://www.ibm.com/docs/en/cobol-zos/6.4?topic=structure-reference-format), so text past column 72 is no part of the statement. Rule-10 review 2026-11-07)",
+   "programs": 9,
+   "refuses_program": true,
+   "status": "refused by name"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 7,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "missing copybook: clone defect (not in the clone)",
+   "owner": "#7709 (source defect: the estate COPYs a member it never published, a fault of the clone, not the translator. Clone evidence: (#8113) the engine's resolver found no member AND an independent plain file search of the whole clone (any case, any extension or none, anywhere) finds none either; the checked and found counts are in the summary (`clone_defect_checked`, `clone_defect_found`), counts only. Rule-10 review 2026-11-07)",
+   "programs": 7,
+   "refuses_program": true,
+   "status": "named source defect"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 2,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "EXEC CICS map: no <name> field",
+   "owner": "#7647 (source defect: the program SENDs / RECEIVEs a map with no FROM / INTO, so IBM's translator reads the map's symbolic area, but it never COPYs or declares that area; the BMS source in the clone does not supply it, since the symbolic map reaches a program only through its own COPY, so the program does not compile; both census rows also read `<name>: undeclared item`. IBM: EXEC CICS SEND MAP FROM / RECEIVE MAP INTO default to the map name suffixed O / I (https://www.ibm.com/docs/en/cics-ts/6.x?topic=summary-send-map, https://www.ibm.com/docs/en/cics-ts/6.x?topic=summary-receive-map), and the program copies the symbolic map in (https://www.ibm.com/docs/en/cics-ts/6.x?topic=output-acquiring-defining-storage-maps). Rule-10 review 2026-11-07)",
+   "programs": 2,
+   "refuses_program": false,
+   "status": "named source defect"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 2,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "MOVE: literal beyond the single-byte code page",
+   "owner": "#7526 (source defect: no single-byte EBCDIC code page holds the character, so the source as stored is no input an IBM compiler reads; the translator refuses the statement, register D4. IBM: Enterprise COBOL 6.4: basic alphanumeric literals hold characters in a single-byte EBCDIC character set, and CODEPAGE sets their encoding (https://www.ibm.com/docs/en/cobol-zos/6.4?topic=options-codepage). Owner ruling 2026-11-06 (#7526); rule-10 review 2026-11-07)",
+   "programs": 2,
+   "refuses_program": false,
+   "status": "named source defect"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 2,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "STRING: numeric sender with P or a decimal place",
+   "owner": "#7523 (source defect: IBM: Enterprise COBOL 6.4 Language Reference, STRING statement: a numeric item must be described as an integer without the symbol P, and a literal sender must be alphanumeric, DBCS, national or UTF-8 (https://www.ibm.com/docs/en/cobol-zos/6.4?topic=statements-string-statement). Rule-10 review 2026-11-07)",
+   "programs": 2,
+   "refuses_program": false,
+   "status": "named source defect"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 1,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 1,
+    "none": 0
+   },
+   "gap": "missing copybook: z/OS Connect product",
+   "owner": "#7709 (product copybook frontier: no runtime modelled; IBM's copybooks are never shipped)",
+   "programs": 2,
+   "refuses_program": true,
+   "status": "unknown"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "PERFORM: undeclared paragraph",
+   "owner": "#7647 (source defect: no such paragraph in the program or its clone. IBM: IGYPA3007-S, a procedure-name not defined (https://www.ibm.com/support/pages/cobol-compiler-exec-cics-missing-end-exec-flags-references-paragraph-names-not-defined-message-igypa3007-s). Rule-10 review 2026-11-07, counts only: the census program defines the name nowhere, none hidden in a comment or past column 72, every EXEC closed by END-EXEC)",
+   "programs": 1,
+   "refuses_program": false,
+   "status": "named source defect"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gap": "STRING: literal beyond the single-byte code page",
+   "owner": "#7526 (source defect: no single-byte EBCDIC code page holds the character, so the source as stored is no input an IBM compiler reads; the translator refuses the statement, register D4. IBM: Enterprise COBOL 6.4: basic alphanumeric literals hold characters in a single-byte EBCDIC character set, and CODEPAGE sets their encoding (https://www.ibm.com/docs/en/cobol-zos/6.4?topic=options-codepage). Owner ruling 2026-11-06 (#7526); rule-10 review 2026-11-07)",
+   "programs": 1,
+   "refuses_program": false,
+   "status": "named source defect"
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "estates": 1,
+   "estates_by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "gap": "refused: ExprError: PROCEDURE DIVISION does not parse",
+   "owner": "#7709 (source defect: a comment banner whose asterisks start in column 8, not the indicator column 7, is text to a fixed-form compiler, so Enterprise COBOL rejects the program too; the fixture test in tests/cobol_mainframe/test_det_source_defects_4735.py shows the det parser refuses that shape and reads the column-7 one, so the grammar is not at fault; census T4, #7847, #7927. IBM: Enterprise COBOL 6.4 Language Reference, Indicator area: a comment line has * or / in column 7 (https://www.ibm.com/docs/en/cobol-zos/6.4?topic=format-indicator-area); a *> floating comment is the one exception. Rule-10 review 2026-11-07)",
+   "programs": 1,
+   "refuses_program": true,
+   "status": "refused by name"
+  }
+ ],
+ "needs_together": [
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "gaps": [
+    "MOVE: literal beyond the single-byte code page",
+    "STRING: numeric sender with P or a decimal place"
+   ],
+   "programs": 1,
+   "upper_bound": false
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "estates": 1,
+   "gaps": [
+    "MOVE: literal beyond the single-byte code page",
+    "STRING: literal beyond the single-byte code page",
+    "STRING: numeric sender with P or a decimal place"
+   ],
+   "programs": 1,
+   "upper_bound": false
+  }
+ ],
+ "programs": 39,
+ "scope": "census estates (aggregate, opaque labels)",
+ "shapes": [
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "gaps": [
+    "<name>: undeclared item"
+   ],
+   "programs": 1
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gaps": [
+    "<name>: undeclared item",
+    "EXEC CICS map: no <name> field"
+   ],
+   "programs": 1
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gaps": [
+    "<name>: undeclared item",
+    "EXEC CICS map: no <name> field",
+    "MOVE: literal beyond the single-byte code page",
+    "STRING: literal beyond the single-byte code page",
+    "STRING: numeric sender with P or a decimal place"
+   ],
+   "programs": 1
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gaps": [
+    "<name>: undeclared item",
+    "PERFORM: undeclared paragraph"
+   ],
+   "programs": 1
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gaps": [
+    "MOVE: literal beyond the single-byte code page",
+    "STRING: numeric sender with P or a decimal place"
+   ],
+   "programs": 1
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 7,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gaps": [
+    "missing copybook: clone defect (not in the clone)"
+   ],
+   "programs": 7
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 1,
+    "3": 0,
+    "4": 1,
+    "none": 0
+   },
+   "gaps": [
+    "missing copybook: z/OS Connect product"
+   ],
+   "programs": 2
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 1
+   },
+   "gaps": [
+    "refused: ExprError: PROCEDURE DIVISION does not parse"
+   ],
+   "programs": 1
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 9,
+    "3": 0,
+    "4": 0,
+    "none": 0
+   },
+   "gaps": [
+    "refused: LayoutError: source defect: text past column 72"
+   ],
+   "programs": 9
+  },
+  {
+   "by_era": {
+    "0": 0,
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "none": 2
+   },
+   "gaps": [
+    "refused: generation: ISPF editor screen, not a COBOL program"
+   ],
+   "programs": 2
+  }
+ ],
+ "whole_now": 13
+}

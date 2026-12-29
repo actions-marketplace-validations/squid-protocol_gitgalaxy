@@ -7,7 +7,9 @@ and classes (name, inheritance) -- plus the import edges, and pins one rung of t
 ladder or one qualifier rule.
 """
 
-from gitgalaxy.core.call_resolver import CONFIDENT_RESOLUTIONS, resolve_calls
+import pytest
+
+from gitgalaxy.core.call_resolver import CONFIDENT_RESOLUTIONS, _package_dir, resolve_calls
 
 
 def _fn(name, line=1, owner=None, calls=(), quals=None, synthetic=False):
@@ -164,7 +166,8 @@ def test_package_directory_keeps_a_same_directory_definition_unique():
         _file("other/proc.go", "go", [_fn("reset", 3)]),
     ]
     sites, _ = resolve_calls(files)
-    assert (_site(sites, "helper")["step"], _site(sites, "helper")["dst_path"]) == ("unique", "pkg/b.go")
+    # #8161 (G3): a Go package is in bare scope, so its definition is `import` (scoped), not merely `unique`
+    assert (_site(sites, "helper")["step"], _site(sites, "helper")["dst_path"]) == ("import", "pkg/b.go")
     assert (_site(sites, "reset")["step"], _site(sites, "reset")["dst_path"]) == ("unseen", "other/proc.go")
 
 
@@ -200,13 +203,14 @@ def test_equidistant_candidates_are_a_tie_with_no_target():
 
 
 def test_nearest_candidate_is_ambiguous_with_a_guess():
+    # #8161 (C5): C promotes this pick to the confident `proximate` (test_c_proximate_8161.py); C++ does not
     files = [
-        _file("src/a.c", "c", [_fn("main", 1, calls=["init"], quals={"init": [""]})]),
-        _file("src/sub/one.c", "c", [_fn("init", 1)]),
-        _file("far/deep/two.c", "c", [_fn("init", 1)]),
+        _file("src/a.cpp", "cpp", [_fn("main", 1, calls=["init"], quals={"init": [""]})]),
+        _file("src/sub/one.cpp", "cpp", [_fn("init", 1)]),
+        _file("far/deep/two.cpp", "cpp", [_fn("init", 1)]),
     ]
     row = _site(resolve_calls(files)[0], "init")
-    assert (row["step"], row["resolution"], row["dst_path"]) == ("nearest", "ambiguous", "src/sub/one.c")
+    assert (row["step"], row["resolution"], row["dst_path"]) == ("nearest", "ambiguous", "src/sub/one.cpp")
 
 
 def test_undefined_name_is_external():
@@ -592,6 +596,21 @@ def test_a_receiver_type_that_is_not_a_known_class_changes_nothing():
     assert typed["step"] == plain["step"] != "typed"
 
 
+def test_a_typed_java_field_beats_the_callers_own_same_named_method():
+    # JsonObject.getAsJsonArray: `members.get(name)` on a LinkedTreeMap field is
+    # LinkedTreeMap.get, not JsonObject's own get (the detector types the field).
+    caller = _fn("getAsJsonArray", 10, owner="JsonObject", calls=["get"], quals={"get": ["members"]})
+    caller["calls_out_receiver_types"] = {"members": "LinkedTreeMap"}
+    files = [
+        _file("gson/JsonObject.java", "java", [caller, _fn("get", 30, owner="JsonObject")],
+              [{"name": "JsonObject", "inheritance": [], "start_line": 1}]),
+        _file("gson/internal/LinkedTreeMap.java", "java", [_fn("get", 90, owner="LinkedTreeMap")],
+              [{"name": "LinkedTreeMap", "inheritance": [], "start_line": 1}]),
+    ]  # fmt: skip
+    row = _site(resolve_calls(files)[0], "get")
+    assert (row["step"], row["dst_path"], row["dst_line"]) == ("typed", "gson/internal/LinkedTreeMap.java", 90)
+
+
 # ----------------------------------------------------------------------------- decorators
 
 
@@ -832,3 +851,474 @@ def test_overload_choice_is_java_only():
     ]
     rows = [s for s in resolve_calls(files)[0] if s["callee"] == "f"]
     assert len(rows) == 1 and rows[0]["step"] != "overload"
+
+
+def _sig(name, line, owner):
+    return {**_fn(name, line, owner=owner), "def_shape": "signature"}
+
+
+def test_bare_call_to_an_own_abstract_method_is_ambiguous_3836():
+    # gson ReflectiveTypeAdapterFactory.java: abstract class `Adapter` declares
+    # `abstract void readField(...)`; its `read` calls `readField(...)` bare, which
+    # dispatches to a subclass's override. proto/'s LegacyProtoTypeAdapterFactory
+    # has an unrelated class also named `Adapter` with a concrete `readField`: the
+    # walk must not leave the caller's file for a namesake class.
+    files = [
+        _file(
+            "gson/ReflectiveTypeAdapterFactory.java",
+            "java",
+            [
+                _sig("readField", 560, "Adapter"),
+                _fn("read", 523, owner="Adapter", calls=["readField"], quals={"readField": [""]}),
+                _fn("readField", 580, owner="FieldReflectionAdapter"),
+                _fn("readField", 647, owner="RecordAdapter"),
+            ],
+            [
+                {"name": "Adapter", "inheritance": []},
+                {"name": "FieldReflectionAdapter", "inheritance": ["Adapter"]},
+                {"name": "RecordAdapter", "inheritance": ["Adapter"]},
+            ],
+        ),
+        _file(
+            "proto/LegacyProtoTypeAdapterFactory.java",
+            "java",
+            [_fn("readField", 305, owner="Adapter")],
+            [{"name": "Adapter", "inheritance": []}],
+        ),
+    ]
+    row = _site(resolve_calls(files)[0], "readField")
+    assert row["resolution"] == "ambiguous"
+    assert row["dst_path"] != "proto/LegacyProtoTypeAdapterFactory.java"
+
+
+def test_an_inherited_abstract_method_stops_the_lineage_walk_3836():
+    # `toJson` in TypeAdapter calls its own `abstract write(...)` bare; a subclass
+    # implements it. The call is a virtual dispatch: never a confident link.
+    files = [
+        _file(
+            "TypeAdapter.java",
+            "java",
+            [
+                _sig("write", 131, "TypeAdapter"),
+                _fn("toJson", 140, owner="TypeAdapter", calls=["write"], quals={"write": [""]}),
+            ],
+            [{"name": "TypeAdapter", "inheritance": []}],
+        ),
+        _file("Impl.java", "java", [_fn("write", 5, owner="Impl")], [{"name": "Impl", "inheritance": ["TypeAdapter"]}]),
+    ]
+    row = _site(resolve_calls(files)[0], "write")
+    assert row["resolution"] == "ambiguous"
+    # a concrete override in the caller's own class still wins
+    files[0]["functions"].append(_fn("write", 150, owner="TypeAdapter"))
+    row = _site(resolve_calls(files)[0], "write")
+    assert (row["step"], row["dst_line"]) == ("class", 150)
+
+
+def test_a_declaring_interface_counts_as_a_receiver_candidate_3836():
+    # `postDeserializer.postDeserialize(result)`: the interface is imported, and
+    # so is one implementation. The receiver could be any implementation of the
+    # interface, so the one visible body is a guess, not a confident edge.
+    files = [
+        _file(
+            "InterceptorFactory.java",
+            "java",
+            [
+                _fn(
+                    "read",
+                    60,
+                    owner="InterceptorAdapter",
+                    calls=["postDeserialize"],
+                    quals={"postDeserialize": ["postDeserializer"]},
+                )
+            ],
+        ),
+        _file("JsonPostDeserializer.java", "java", [_sig("postDeserialize", 30, "JsonPostDeserializer")]),
+        _file("UserValidator.java", "java", [_fn("postDeserialize", 12, owner="UserValidator")]),
+    ]
+    edges = [
+        {"src": "InterceptorFactory.java", "dst": "JsonPostDeserializer.java", "edge_kind": "import"},
+        {"src": "InterceptorFactory.java", "dst": "UserValidator.java", "edge_kind": "import"},
+    ]
+    row = _site(resolve_calls(files, edges)[0], "postDeserialize")
+    assert (row["step"], row["resolution"]) == ("receiver", "ambiguous")
+    # with no implementation anywhere, nothing in the repository runs: no target
+    row = _site(resolve_calls(files[:2], edges[:1])[0], "postDeserialize")
+    assert row["dst_path"] is None
+
+
+# ----------------------------------------------------------------------------- #3837 explicit receivers
+def _json_object_files(lang="java", with_import=True):
+    # gson-shaped JsonObject (the real `entrySet` is a Map built-in, #4991): `members.visitMembers()` inside JsonObject, which has its own
+    # visitMembers; LinkedTreeMap (imported) also defines visitMembers.
+    files = [
+        _file(
+            "gson/JsonObject.java",
+            lang,
+            [
+                _fn("visitMembers", 136, owner="JsonObject"),
+                _fn("deepCopy", 40, owner="JsonObject", calls=["visitMembers"], quals={"visitMembers": ["members"]}),
+            ],
+            [{"name": "JsonObject", "inheritance": []}],
+        ),
+        _file(
+            "gson/internal/LinkedTreeMap.java",
+            lang,
+            [_fn("visitMembers", 600, owner="LinkedTreeMap")],
+            [{"name": "LinkedTreeMap", "inheritance": []}],
+        ),
+    ]
+    edges = (
+        [{"src": "gson/JsonObject.java", "dst": "gson/internal/LinkedTreeMap.java", "edge_kind": "import"}]
+        if with_import
+        else []
+    )
+    return files, edges
+
+
+def test_explicit_receiver_does_not_default_to_the_callers_own_class():
+    # #3837: `members.visitMembers()` is a call on ANOTHER object; with an imported class
+    # also defining visitMembers, the caller's own class is one candidate, not the answer.
+    files, edges = _json_object_files()
+    row = _site(resolve_calls(files, edges)[0], "visitMembers")
+    assert row["step"] == "receiver"
+    assert row["resolution"] not in CONFIDENT_RESOLUTIONS
+
+
+def test_explicit_receiver_keeps_the_file_step_when_no_other_class_is_visible():
+    # Nothing else visible defines visitMembers: the caller's own class stays the confident answer.
+    files, _ = _json_object_files(with_import=False)
+    files[1]["path"] = "other/LinkedTreeMap.java"  # not imported, not in the caller's package
+    row = _site(resolve_calls(files)[0], "visitMembers")
+    assert (row["step"], row["dst_path"]) == ("file", "gson/JsonObject.java")
+
+
+def test_same_package_class_counts_as_visible_for_the_receiver_rule():
+    # Java sees its package directory without an import.
+    files, _ = _json_object_files(with_import=False)
+    files[1]["path"] = "gson/LinkedTreeMap.java"
+    row = _site(resolve_calls(files)[0], "visitMembers")
+    assert row["step"] == "receiver"
+
+
+def test_this_receiver_still_resolves_to_the_own_class():
+    # `this.visitMembers()` names the caller's own object: the rule leaves it alone.
+    files, edges = _json_object_files()
+    files[0]["functions"][1]["calls_out_qualifiers"] = {"visitMembers": ["this"]}
+    row = _site(resolve_calls(files, edges)[0], "visitMembers")
+    assert row["dst_path"] == "gson/JsonObject.java"
+    assert row["resolution"] in CONFIDENT_RESOLUTIONS
+
+
+# --- #3756: an untyped receiver's built-in method is not a repo method ---------
+
+
+def _builtin_universe(lang, callee, qualifier, ext, run_owner=None):
+    return [
+        _file(
+            f"a.{ext}",
+            lang,
+            [
+                _fn(callee, 5, owner="Box"),
+                _fn("run", 20, owner=run_owner, calls=[callee], quals={callee: [qualifier]}),
+            ],
+            [{"name": "Box", "inheritance": []}],
+        ),
+        _file(
+            f"b.{ext}", lang, [_fn(callee, 3, owner="Reg"), _fn("go", 9, calls=[callee], quals={callee: [qualifier]})]
+        ),
+    ]
+
+
+def test_builtin_method_on_untyped_receiver_is_ambiguous_not_file_3756():
+    # `input.data.trim()` while the file's own class defines `trim`; the Map/Set/String/Array/Promise
+    # families all behave the same (one case per family, TS and JS).
+    for lang, ext in (("typescript", "ts"), ("javascript", "js")):
+        for callee in ("trim", "get", "has", "add", "includes", "map", "then", "toString", "bind"):
+            files = _builtin_universe(lang, callee, "input.data", ext)
+            row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+            assert row["step"] == "receiver", (lang, callee)
+            assert row["resolution"] not in CONFIDENT_RESOLUTIONS
+
+
+def test_java_builtin_method_on_untyped_receiver_is_ambiguous_4991():
+    # `list.add(x)`, `map.get(k)`, `s.equals(o)`: one case per JDK family
+    for callee in (
+        "add",
+        "get",
+        "put",
+        "equals",
+        "toString",
+        "size",
+        "append",
+        "stream",
+        "orElse",
+        "next",
+        "floatValue",
+    ):
+        files = _builtin_universe("java", callee, "items", "java")
+        row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+        assert row["step"] == "receiver", callee
+        assert row["resolution"] not in CONFIDENT_RESOLUTIONS
+
+
+def test_java_non_builtin_method_and_known_receivers_stay_confident_4991():
+    files = _builtin_universe("java", "visitNode", "items", "java")
+    assert [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]["step"] == "file"
+    files = _builtin_universe("java", "add", "this", "java", run_owner="Box")
+    assert [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]["step"] == "class"
+    files = _builtin_universe("java", "add", "Box", "java")  # `Box.add()`: a repo class
+    assert [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]["step"] == "qualified"
+
+
+def test_java_global_namespace_static_is_no_repo_edge_4991():
+    for callee, ns in (("asList", "Arrays"), ("max", "Math"), ("equals", "Objects"), ("valueOf", "String")):
+        files = [
+            _file("A.java", "java", [_fn(callee, 5, owner="Box"), _fn("run", 20, calls=[callee], quals={callee: [ns]})])
+        ]
+        assert _site(resolve_calls(files)[0], callee)["step"] == "none", callee
+    files = [  # a repo class named like the global wins
+        _file(
+            "A.java",
+            "java",
+            [_fn("max", 5, owner="Math"), _fn("run", 20, calls=["max"], quals={"max": ["Math"]})],
+            [{"name": "Math", "inheritance": []}],
+        )
+    ]
+    assert _site(resolve_calls(files)[0], "max")["step"] == "qualified"
+
+
+def test_builtin_method_on_a_property_of_an_imported_module_is_ambiguous_4991():
+    # zod: `util.propertyKeyTypes.has(k)` -- a Set held by module `util`, not `util.has`
+    files = [
+        _file("app.ts", "typescript", [_fn("run", 1, calls=["has"], quals={"has": ["util.propertyKeyTypes"]})]),
+        _file("util.ts", "typescript", [_fn("has", 696)]),
+        _file("reg.ts", "typescript", [_fn("has", 74, owner="Registry")], [{"name": "Registry", "inheritance": []}]),
+    ]
+    edges = [{"src": "app.ts", "dst": "util.ts", "edge_kind": "import"}]
+    assert _site(resolve_calls(files, edges)[0], "has")["resolution"] not in CONFIDENT_RESOLUTIONS
+    # ... but `util.has(x)` on the module itself, and a non-built-in name, still link
+    files[0] = _file("app.ts", "typescript", [_fn("run", 1, calls=["has"], quals={"has": ["util"]})])
+    assert _site(resolve_calls(files, edges)[0], "has")["step"] == "import"
+    files[0] = _file("app.ts", "typescript", [_fn("run", 1, calls=["pick"], quals={"pick": ["util.keys"]})])
+    files[1] = _file("util.ts", "typescript", [_fn("pick", 5)])
+    assert _site(resolve_calls(files, edges)[0], "pick")["step"] == "import"
+
+
+def test_builtin_method_through_an_import_is_ambiguous_3756():
+    # `seen.has(x)` where the file imports a module whose class has `has`
+    files = [
+        _file("app.ts", "typescript", [_fn("run", 1, calls=["has"], quals={"has": ["seen"]})]),
+        _file("reg.ts", "typescript", [_fn("has", 74, owner="Registry")], [{"name": "Registry", "inheritance": []}]),
+    ]
+    edges = [{"src": "app.ts", "dst": "reg.ts", "edge_kind": "import"}]
+    row = _site(resolve_calls(files, edges)[0], "has")
+    assert row["step"] == "receiver"
+
+
+def test_non_builtin_method_on_untyped_receiver_stays_confident_3756():
+    files = _builtin_universe("typescript", "addIssue", "ctx", "ts")
+    row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+    assert row["step"] == "file"
+
+
+def test_builtin_name_with_this_or_known_class_receiver_stays_confident_3756():
+    files = _builtin_universe("typescript", "trim", "this", "ts", run_owner="Box")
+    row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+    assert row["step"] == "class"
+    files = _builtin_universe("typescript", "get", "Box", "ts")  # `Box.get()`: a repo class
+    row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+    assert row["step"] == "qualified"
+
+
+def test_global_namespace_static_is_no_repo_edge_3756():
+    # `Number.isFinite(x)` / `JSON.parse(s)` with no repo class of that name
+    for callee, ns in (("isFinite", "Number"), ("parse", "JSON"), ("keys", "Object")):
+        files = [
+            _file(
+                "a.ts",
+                "typescript",
+                [_fn(callee, 5, owner="Box"), _fn("run", 20, calls=[callee], quals={callee: [ns]})],
+            ),
+        ]
+        row = _site(resolve_calls(files)[0], callee)
+        assert row["step"] == "none", callee
+    # ... but a repo class named like the global wins
+    files = [
+        _file(
+            "a.ts",
+            "typescript",
+            [_fn("parse", 5, owner="JSON"), _fn("run", 20, calls=["parse"], quals={"parse": ["JSON"]})],
+            [{"name": "JSON", "inheritance": []}],
+        )
+    ]
+    assert _site(resolve_calls(files)[0], "parse")["step"] == "qualified"
+
+
+def test_other_languages_keep_the_untyped_receiver_rule_3756():
+    # the built-in list is JS/TS/Java/Python/Kotlin/C#/Ruby only (PHP/Go/... unmeasured): `get` on a php file stays `file`
+    files = _builtin_universe("php", "get", "d", "php")
+    row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+    assert row["step"] == "file"
+
+
+def test_python_builtin_method_on_untyped_receiver_is_ambiguous_4991():
+    # one case per built-in family: str, list, set, dict, file object
+    for lang in ("python", "embedded_python"):
+        for callee in ("strip", "join", "startswith", "append", "extend", "add", "update", "get", "items", "read"):
+            files = _builtin_universe(lang, callee, "items", "py")
+            row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+            assert row["step"] == "receiver", (lang, callee)
+            assert row["resolution"] not in CONFIDENT_RESOLUTIONS
+
+
+def test_python_non_builtin_method_and_known_receivers_stay_confident_4991():
+    files = _builtin_universe("python", "save", "repo", "py")
+    assert [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]["step"] == "file"
+    # `self.get()` is the caller's own method, built-in name or not
+    files = _builtin_universe("python", "get", "self", "py", run_owner="Box")
+    row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+    assert row["step"] != "receiver"
+    assert row["resolution"] in CONFIDENT_RESOLUTIONS
+
+
+def test_kotlin_builtin_method_on_untyped_receiver_is_ambiguous_4991():
+    # one case per built-in family: String, List, Map, scope function
+    for callee in ("trim", "split", "add", "map", "filter", "getOrPut", "containsKey", "let", "apply"):
+        files = _builtin_universe("kotlin", callee, "items", "kt")
+        row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+        assert row["step"] == "receiver", callee
+        assert row["resolution"] not in CONFIDENT_RESOLUTIONS
+
+
+def test_kotlin_non_builtin_method_and_known_receivers_stay_confident_4991():
+    files = _builtin_universe("kotlin", "save", "repo", "kt")
+    assert [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]["step"] == "file"
+    files = _builtin_universe("kotlin", "get", "this", "kt", run_owner="Box")
+    row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+    assert row["step"] != "receiver"
+    assert row["resolution"] in CONFIDENT_RESOLUTIONS
+
+
+def test_csharp_and_ruby_builtin_method_on_untyped_receiver_is_ambiguous_4991():
+    cases = {
+        "csharp": ("cs", ("Trim", "Add", "TryGetValue", "Select", "ToString", "Contains")),
+        "ruby": ("rb", ("strip", "each", "map", "include?", "fetch", "nil?")),
+    }
+    for lang, (ext, callees) in cases.items():
+        for callee in callees:
+            files = _builtin_universe(lang, callee, "items", ext)
+            row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+            assert row["step"] == "receiver", (lang, callee)
+            assert row["resolution"] not in CONFIDENT_RESOLUTIONS
+
+
+def test_csharp_and_ruby_non_builtin_method_and_known_receivers_stay_confident_4991():
+    for lang, ext, callee, own in (("csharp", "cs", "Save", "Get"), ("ruby", "rb", "save", "get")):
+        files = _builtin_universe(lang, callee, "repo", ext)
+        assert [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]["step"] == "file", lang
+        files = _builtin_universe(lang, own, "this", ext, run_owner="Box")
+        row = [s for s in resolve_calls(files)[0] if s["src_name"] == "run"][0]
+        assert row["step"] != "receiver", lang
+        assert row["resolution"] in CONFIDENT_RESOLUTIONS, lang
+
+
+# --- a package split over a module's source sets (Maven / Gradle layout) -------
+
+_SOURCE_SETS = [
+    ("java", "java", "src/main/java", "src/test/java", "B"),
+    ("kotlin", "kt", "src/main/kotlin", "src/test/kotlin", "B"),
+    ("scala", "scala", "src/main/scala", "src/test/scala", "B"),
+    ("groovy", "groovy", "src/main/groovy", "src/test/groovy", "B"),
+]
+
+
+def _split_package(lang, ext, main, test, call_path_main=None, call_path_test=None):
+    """A test-source-set caller of a bare helper and a constructor in the main source set."""
+    caller = call_path_test or f"m/{test}/p/q/CallerTest.{ext}"
+    target = call_path_main or f"m/{main}/p/q/Svc.{ext}"
+    files = [
+        _file(
+            caller,
+            lang,
+            [_fn("check", 1, calls=["Svc", "helper"], quals={"Svc": [""], "helper": [""]})],
+        ),
+        _file(target, lang, [_fn("helper", 3)], [{"name": "Svc", "inheritance": []}]),
+    ]
+    sites, _ = resolve_calls(files)
+    return _site(sites, "Svc"), _site(sites, "helper")
+
+
+@pytest.mark.parametrize(("lang", "ext", "main", "test", "_x"), _SOURCE_SETS)
+def test_package_split_over_source_sets_is_visible_without_an_import(lang, ext, main, test, _x):
+    ctor, helper = _split_package(lang, ext, main, test)
+    assert ctor["step"] != "unseen" and ctor["resolution"] in CONFIDENT_RESOLUTIONS
+    assert (ctor["dst_kind"], ctor["dst_path"]) == ("class", f"m/{main}/p/q/Svc.{ext}")
+    assert helper["step"] != "unseen" and helper["resolution"] in CONFIDENT_RESOLUTIONS
+
+
+@pytest.mark.parametrize(("lang", "ext", "main", "test", "_x"), _SOURCE_SETS)
+def test_package_split_stays_unseen_for_another_module_or_package(lang, ext, main, test, _x):
+    other_module = _split_package(lang, ext, main, test, call_path_main=f"n/{main}/p/q/Svc.{ext}")
+    other_package = _split_package(lang, ext, main, test, call_path_main=f"m/{main}/p/z/Svc.{ext}")
+    for ctor, helper in (other_module, other_package):
+        assert ctor["step"] == "unseen"
+        assert helper["step"] == "unseen"
+
+
+def test_package_dir_leaves_other_layouts_and_languages_alone():
+    assert _package_dir("m/src/test/java/p/q", "java") == _package_dir("m/src/main/java/p/q", "java")
+    assert _package_dir("src/test/java/p", "java") != _package_dir("src/main/java/p/q", "java")
+    assert _package_dir("lib/p/q", "java") == "lib/p/q"  # no source root: the directory
+    assert _package_dir("m/src/main/java/p", "go") == "m/src/main/java/p"
+    assert _package_dir("m/src/main/java/p", "csharp") == "m/src/main/java/p"
+    assert _package_dir("m/src/main/java", "java") == "m/|"  # the default package
+
+
+def test_go_source_set_directories_are_still_separate_packages():
+    files = [
+        _file("m/src/test/java/a.go", "go", [_fn("run", 1, calls=["helper"], quals={"helper": [""]})]),
+        _file("m/src/main/java/b.go", "go", [_fn("helper", 3)]),
+    ]
+    assert _site(resolve_calls(files)[0], "helper")["step"] == "unseen"
+
+
+def _impl_universe(lang, ext, receiver):
+    """An ownerless universe: no method carries an owner (a macro-generated `impl` leaves Rust's so)."""
+    return [
+        _file(
+            f"src/de.{ext}",
+            lang,
+            [
+                _fn("eat_char", 3),
+                _fn("run", 9, calls=["eat_char", "len"], quals={"eat_char": [receiver], "len": [receiver]}),
+            ],
+        ),
+        _file(f"src/other.{ext}", lang, [_fn("len", 1)]),
+    ]
+
+
+def test_rust_other_receiver_stays_unresolved_without_an_owner():
+    # `x.eat_char()` on an untyped receiver cannot be told from a std method
+    sites, _ = resolve_calls(_impl_universe("rust", "rs", "x"))
+    assert _site(sites, "eat_char")["step"] == "none"
+    assert _site(sites, "len")["step"] == "none"
+
+
+@pytest.mark.parametrize(("lang", "ext"), [("python", "py"), ("java", "java"), ("javascript", "js"), ("rust", "rs")])
+def test_an_ownerless_self_call_reaches_methods_only(lang, ext):
+    # an ownerless `self.m()` resolves through methods only. #8161 (R1): Rust too, now that `impl` blocks own
+    # their methods: a same-file free function (a test-module helper of that name) is never `self`'s
+    sites, _ = resolve_calls(_impl_universe(lang, ext, "self"))
+    assert _site(sites, "eat_char")["step"] == "none"
+
+
+@pytest.mark.parametrize("method", ["classify", "is_empty", "iter_mut", "into_iter"])
+def test_rust_builtin_instance_method_on_untyped_receiver_stays_ambiguous_4991(method):
+    # #4991: untyped receiver calling a Rust std/core method (`value.classify()` on f32,
+    # `slice.is_empty()`, `map.iter_mut()`) must not link confidently to a same-named repo method.
+    files = [
+        _file("src/ser.rs", "rust", [_fn("run", 1, calls=[method], quals={method: ["val"]})]),
+        _file("src/err.rs", "rust", [_fn(method, 10, owner="Error")]),
+    ]
+    sites, _ = resolve_calls(files, [{"source": "src/ser.rs", "target": "src/err.rs"}])
+    assert _site(sites, method)["step"] == "receiver"

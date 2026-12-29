@@ -1,3 +1,6 @@
+---
+description: "Phase 3 of the contract roadmap (`docs/contract_roadmap.md`, epic #2812): the sheet row"
+---
 # The `high_risk_execution` rule contract (#2878)
 
 Phase 3 of the contract roadmap (`docs/contract_roadmap.md`, epic #2812): the sheet row
@@ -67,8 +70,16 @@ as a statement (not the path `'./debugger'`), css `expression(` and `behavior:` 
 verbatim identifier. Where the name cannot be an ordinary identifier in the language's idiom
 and the crucible measures no collision, the bare name is allowed (python `eval`, rust
 `panic!`, solidity `selfdestruct`, cobol `STOP RUN`, powershell `exit`) -- and then a string
-literal carrying the name counts by the stream contract (RULE 18, #2535), which is exactly
+literal carrying the name is masked by the stream contract (RULE 18) in a string-masked language
+(python, rust, solidity) and still counts in the others (cobol, powershell: #2535), which is exactly
 what the corpus's string decoy asserts. Corpus plants are invocations.
+
+**C2b -- the 2026-12-26 depth rulings (#12170).** Raw memory (Rust `unsafe` / `transmute`, Java `Unsafe`, a raw pointer read)
+opts out of a check, so it is `safety_bypasses`' alone and leaves family (e) here; a raw system call and making memory executable
+(`mprotect(..., PROT_EXEC)`) stay. Loading a native library, plugin or assembly (`dlopen`, `System.loadLibrary`, `Assembly.LoadFrom`)
+is family (c). Wiping a whole store the program talks to (Redis `flushAll`) is family (d). A dynamic import of a module by name
+(`import(x)`, `importlib.import_module`) is `import`'s, and inline assembly `inline_asm`'s. The blind cases that measured this are
+in `tests/extraction/keyword_depth/cases.json`.
 
 **C3 -- a jump is nobody's signal.** `goto`, `GO TO` and a computed jump transfer control
 inside the unit: they end nothing, execute nothing and destroy nothing. csharp and fortran
@@ -247,9 +258,9 @@ span-bounded by the #2674 scope-filter mechanism (`jcl_instream_payload`).
 
 ## Known limits
 
-- The stream contract: a string literal carrying the form counts (shell `echo "<dd>"`,
-  fortran `'... Stop.'`, php `'&die;'`, cobol `"ALTER FAILED"`). Deliberate, corpus-wide,
-  the decoy's premise.
+- The stream contract: a string literal carrying the form counts in a language outside the
+  string-masked set (shell `echo "<dd>"`, fortran `'... Stop.'`, cobol `"ALTER FAILED"`); in php
+  and the other string-masked languages it does not (2026-11-29). The decoy's premise.
 - haskell counts a name on its own import line; javascript counts a user method named
   `eval`; scheme admits `(mutable exit)`; php's backtick anchor cannot see an enclosing
   quote. All measured at one to three hits and named in #2879.

@@ -8,10 +8,69 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import CALLS_OUT_C_STYLE, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT, commented_keyword_statement
+
+# `emit EventName(...)` and `revert Pkg.ErrorName(...)` emit events / revert with custom errors
+# rather than calling a function; only the event/error name is blanked so argument calls stay.
+_SOLIDITY_EVENT_OR_ERROR = re.compile(
+    r"\b(?:emit|revert)[ \t]+(?:[A-Za-z_]\w*\.){0,4}(?P<pat>[A-Za-z_]\w*)(?=[ \t]*\()"
+)
+# `event Name(...)` / `error Name(...)` declare, they do not call (#10707: the contract-level unit sees them).
+_SOLIDITY_EVENT_OR_ERROR_DECL = re.compile(r"\b(?:event|error)[ \t]++(?P<pat>[A-Za-z_]\w*+)(?=[ \t]*+\()")
+# Solidity call options (`target.call{value: v, gas: g}(data)`): blank `{...}` (when it holds no
+# nested call) to spaces so `CALLS_OUT_C_STYLE` sees `call   (data)` with its receiver intact.
+_SOLIDITY_CALL_OPTIONS = re.compile(r"(?<=\w)\{[^{}()\n]{1,200}\}(?=[ \t]*\()")
+_SOLIDITY_ASSEMBLY_START = re.compile(r"\bassembly\b[ \t]*(?:\"[^\"]*\"[ \t]*)?(?:\([^()\n]{0,120}\)[ \t]*)?\{")
+
+
+def _blank_solidity_assembly(text: str) -> str:
+    """Blank inline Yul `assembly { ... }` blocks (preserving newlines) because Yul EVM opcodes
+    (`mload`, `add`, `call`, `staticcall`, `invalid`, ...) are inline assembly, not Solidity calls."""
+    if "assembly" not in text:
+        return text
+    out: list[str] | None = None
+    pos = 0
+    n = len(text)
+    while (m := _SOLIDITY_ASSEMBLY_START.search(text, pos)) is not None:
+        brace = m.end() - 1
+        depth = 0
+        j = brace
+        while j < n:
+            ch = text[j]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    j += 1
+                    break
+            j += 1
+        if out is None:
+            out = list(text)
+        for k in range(brace + 1, min(j - 1, n)):
+            if out[k] != "\n":
+                out[k] = " "
+        pos = j
+    return text if out is None else "".join(out)
+
+
+def _blank_solidity_non_calls(text: str) -> str:
+    def _blank(m: "re.Match[str]") -> str:
+        raw = m.group(0)
+        lo, hi = m.start("pat") - m.start(), m.end("pat") - m.start()
+        return raw[:lo] + " " * (hi - lo) + raw[hi:]
+
+    text = _blank_solidity_assembly(text)
+    text = _SOLIDITY_EVENT_OR_ERROR.sub(_blank, text)
+    text = _SOLIDITY_EVENT_OR_ERROR_DECL.sub(_blank, text)
+    if "{" in text:
+        text = _SOLIDITY_CALL_OPTIONS.sub(lambda m: " " * len(m.group(0)), text)
+    return text
+
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -41,10 +100,22 @@ DEFINITION: dict[str, Any] = {
     # directory only (solc's own rule); one naming no scanned file draws no import
     # edge. TOP LEVEL, never inside `rules` (#2806).
     "relative_imports_are_exact": True,
+    # #10718: any other path with a directory is read as written (remappings, a project
+    # root, a package in the repository), never searched for by file name.
+    "imports_follow_solidity_paths": True,
+    # #10715: an `import` after a `;` inside a string is text. Comments are stripped before the capture.
+    # TOP LEVEL, never inside `rules` (#2806).
+    # The closing quote is optional so an unclosed one is read once, not once per later quote.
+    "import_skip_literal_spans": r"\"(?:[^\"\\\n]|\\.)*+\"?|'(?:[^'\\\n]|\\.)*+'?",
     "rules": {
+        # A `branch` hit is code: a keyword, `?` or `:` inside a string or char
+        # literal (a JDBC `"values (?, ?)"`, `"if"` in a message) is not a
+        # decision. See branch_rule_contract.md, "Literals".
+        "_scope_filters": {"branch": "outside_literals", "short_circuit": "outside_literals"},
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_C_STYLE,
-        # #3359 (contract C2): keywords and special forms, never calls
+        "_calls_out_rewrite": _blank_solidity_non_calls,
+        # #3359 (contract C2): keywords, special forms, and primitive type casts / `type(T)`, never calls
         "_calls_out_ignore": frozenset(
             {
                 "throw",  # #3645: a keyword here; a real function in go/matlab/haskell
@@ -52,6 +123,19 @@ DEFINITION: dict[str, Any] = {
                 "assembly",
                 "override",
                 "mapping",
+                "emit",
+                "revert",
+                "address",
+                "bool",
+                "string",
+                "bytes",
+                "payable",
+                "type",
+                "uint",
+                "int",
+                *(f"bytes{i}" for i in range(1, 33)),
+                *(f"uint{i}" for i in range(8, 257, 8)),
+                *(f"int{i}" for i in range(8, 257, 8)),
             }
         ),
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
@@ -63,7 +147,8 @@ DEFINITION: dict[str, Any] = {
         # since solidity had no other rule tracking it. Corpus impact: solidity branch 19
         # (planted 3, +280%) -> exact.
         "branch": re.compile(r"\b(if|else|for|while|do)\b|\?"),
-        # 2. args: Parameters / Coupling. Captures parameters for functions, errors, events, and modifiers.
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments). Captures parameters for functions, errors, events, and modifiers.
         # Bounded `{0,50}` to prevent ReDoS on massive tuple returns or complex signatures.
         # #1209: parameter-list span wrapped in its own capture group in
         # both alternatives (was only reachable via group(0), the whole
@@ -76,35 +161,37 @@ DEFINITION: dict[str, Any] = {
         "args": re.compile(
             r"\b(?:function|modifier|error|event)\s+([a-zA-Z_]\w*\s*)?(\([^)]{0,500}\))|\b(?:constructor|fallback|receive)\s*(\([^)]{0,500}\))"
         ),
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries defining scope and data definitions.
+        # 3. structural_boundaries (Structural Keywords). Structural boundaries defining scope and data definitions.
         # #2545: `return` added here (moved out of `branch` above) -- matches the
         # java/c/rust/go/csharp/kotlin/apex/powershell/zig convention of tracking `return`
         # as a structural boundary, not a branch.
         "structural_boundaries": re.compile(
             r"\b(pragma|import|contract|interface|library|struct|enum|type|mapping|address|uint\d*|int\d*|bytes\d*|bool|string|return|break|continue|try|catch)\b"
         ),
-        # 4. func_start: Executable Logic Anchors. Anchors executable logic (Functions, Modifiers, Custom Errors, Events).
+        # 4. func_start: Executable Logic Anchors. Anchors executable logic (Functions, Modifiers, Constructors, fallback / receive).
+        # #11122: an `error X(...)` or `event X(...)` declaration opens no executable block (func_start contract: "opens an
+        # executable block of logic under its own name"), so neither counts; `args` still reads their parameter lists.
         # LOOKAHEAD MANDATE APPLIED: Stops exactly at the identifier name before the parenthesis.
         "func_start": re.compile(
-            r"^[ \t]*(?:function|modifier|error|event)\s+([a-zA-Z_]\w*)(?=\s*\()|^[ \t]*(constructor|fallback|receive)(?=\s*\()",
+            r"^[ \t]*(?:function|modifier)\s+([a-zA-Z_]\w*)(?=\s*\()|^[ \t]*(constructor|fallback|receive)(?=\s*\()",
             re.M,
         ),
-        # 5. class_start: Object / Entity Declarations. Defines structural entities (Contracts, Interfaces, Libraries).
+        # 5. class_start: Object / Entity Declarations. Defines structural entities (Contracts, Interfaces, Libraries, and struct / enum type declarations, class_start contract C1, #11125).
         "class_start": re.compile(
-            r"^[ \t]*(?:abstract\s+)?(?:contract|interface|library)\s+([a-zA-Z_]\w*)(?=\s*(?:is|\{))",
+            r"^[ \t]*(?:abstract\s+)?(?:contract|interface|library|struct|enum)\s+([a-zA-Z_]\w*)(?=\s*(?:is|\{))",
             re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. State reversion, assertions, and defensive modifier usage.
+        # 6. safety (Defensive Checks: assert/try/guards). State reversion, assertions, and defensive modifier usage.
         "safety": re.compile(r"\b(require|assert|revert|modifier|nonReentrant|onlyOwner)\b"),
-        # 7. safety_neg: Safety Bypasses. Bypassing overflow checks (0.8+) or dangerous delegation.
+        # 7. safety_bypasses (Unsafe Constructs: unchecked, assembly, delegatecall)
         "safety_bypasses": re.compile(r"\b(unchecked|assembly|delegatecall)\b"),
         # 8. danger: High-Risk Execution. Contract destruction and absolute value termination.
         # #2878 contract C1c: delegatecall runs foreign code in this contract's storage.
         "high_risk_execution": re.compile(r"\b(selfdestruct|suicide|delegatecall)\b"),
         # 9. io: I/O & Network Boundaries. EVM blockchains are closed systems. (Cross-contract calls are mapped as API/Generics).
         "io": None,
-        # 10. api: Public Surface Area. Exposed boundaries to external wallets or contracts.
+        # 10. api (Public / Exported Surface). Exposed boundaries to external wallets or contracts.
         "api": re.compile(r"\b(external|public)\b"),
         # 11. flux: State Mutation. State mutation. Captures array mutators, payable states, and explicit assignment.
         "state_mutation": re.compile(
@@ -116,13 +203,29 @@ DEFINITION: dict[str, Any] = {
             # a statement, and `++`/`--` must touch an operand (a run of dashes inside a
             # string literal is not an increment).
             # `payable(x)` is a cast (corollary 3); `.push(`/`.pop(` write a storage array.
-            r"(?:^|[;{}(),])[ \t]*\**[A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*|\[[^\]\n]{0,80}\])*[ \t]*(?:[-+*/%&|^]|<<|>>)?=(?![=])(?![^\n(]{0,300},[ \t]*$)"
+            # Line anchors are spelled as lookarounds, `(?<![^\n])` for a line start and `(?![^\n])`
+            # for a line end: CodeQL reads `^` / `$` in this pattern as unmatchable.
+            r"(?:(?<![^\n])|[;{}(),])[ \t]*\**[A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*|\[[^\]\n]{0,80}\]|\([^()\n]{0,80}\)\.[A-Za-z_]\w*)*"
+            r"[ \t]*(?:[-+*/%&|^]|<<|>>)?=(?![=>])(?![^\n(]{0,300},[ \t]*(?![^\n]))"
+            # A tuple assignment, `(a, , b) = f()`: a tuple of declarations has a type before each name.
+            r"|(?:(?<![^\n])|[;{}])[ \t]*\([ \t]*(?:(?:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[[^\]\n]{0,80}\])*[ \t]*)?,[ \t]*){0,8}"
+            r"(?:[A-Za-z_]\w*(?:\.[A-Za-z_]\w*|\[[^\]\n]{0,80}\])*[ \t]*)?\)[ \t]*=(?![=>])"
+            # Yul (`assembly`): `x := y` and `a, b := f()` write; `let x := y` declares.
+            r"|(?:(?<![^\n])|[{}])[ \t]*(?:[A-Za-z_][\w.]*[ \t]*,[ \t]*){0,8}[A-Za-z_][\w.]*[ \t]*:="
             r"|[\w)\]][ \t]*(?:\+\+|--)|(?:\+\+|--)[ \t]*[A-Za-z_(*]"
             r"|\.(?:push|pop)\s*\(",
             re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out execution flow or structural definitions.
-        "dead_code": re.compile(r"//[ \t]*(?:function|contract|if|require|uint|address)\b"),
+        # #7207: a statement's shape (`function f() ... {`, `require(...)`, `uint256 x = 1;`, `contract A is B`),
+        # not just the keyword: `// address the issue later` and `// if the call fails` are prose.
+        "dead_code": re.compile(
+            commented_keyword_statement(
+                r"function|contract|if|require|uint\d*|address",
+                block=False,
+                extra=r"(?<=contract)[ \t]+[A-Z]\w{0,64}[ \t]+is[ \t]+[^\n]{1,100}(?m:$)",
+            )
+        ),
         # 13. doc: Structured Documentation. NatSpec (Ethereum Natural Specification Format).
         # BUG FIX #2672: `/**`, `///` and the NatSpec tags (`@param`,
         # `@notice`, ...) were independent alternatives, so one NatSpec
@@ -131,7 +234,12 @@ DEFINITION: dict[str, Any] = {
         # `/// @param x` is one hit per line, not two; bare tags stay last
         # so a tag outside any doc comment still counts.
         # #2882 contract C4: doc counts the block, not the author tag -- the bare `@author` tag is ownership's alone.
-        "doc": re.compile(r"/\*\*[\s\S]{0,15000}?\*/|///[^\n]*|@(?:param|return|dev|notice|custom|title)"),
+        # Banner guard: `/****` (2+ extra stars) and one-line `/*** title ***/` boxes are not
+        # doc blocks, but a `/***` + newline docblock (Magento style) is. `(?<!/)///(?!/)`
+        # likewise drops `////` dividers. Same guard as c/cpp.
+        "doc": re.compile(
+            r"/\*\*(?!\*\*|\*[^\n]{0,200}\*\*/)[\s\S]{0,15000}?\*/|(?<!/)///(?!/)[^\n]*|@(?:param|return|dev|notice|custom|title)"
+        ),
         # 14. test: Testing & Assertions. Foundry/Forge testing hooks and assertions.
         "test": re.compile(
             r"\b(?:setUp|test[A-Za-z0-9_]*|assertEq|assertTrue|assertFalse|assertGt|assertLt|vm\.expectRevert)\b"
@@ -170,22 +278,22 @@ DEFINITION: dict[str, Any] = {
         "comprehensions": None,
         # 22. scientific: Numerical / Compute Libraries. Cryptographic hashing and elliptic curve recovery.
         "scientific": re.compile(r"\b(keccak256|sha256|ripemd160|ecrecover|addmod|mulmod)\b"),
-        # 23. heat_triggers: Metaprogramming & Reflection. Low-level assembly injections and fallback routers.
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Low-level assembly injections and fallback routers.
         "reflection_metaprogramming": re.compile(r"\b(fallback|receive|assembly|delegatecall|call|staticcall)\b"),
         # 24. import: Dependency Inclusions. Resolving dependencies across files.
         "import": re.compile(
-            r"^[ \t]*import\s+(?:(?:\{[^}]+\}|\*\s+as\s+[a-zA-Z_]\w*)\s+from\s+)?[\"'][^\"']+[\"'](?:\s+as\s+[a-zA-Z_]\w*)?;",
+            r"(?:^|(?<=[;}]))[ \t]*import\s+(?:(?:\{[^}]+\}|\*\s+as\s+[a-zA-Z_]\w*)\s+from\s+)?[\"'][^\"']+[\"'](?:\s+as\s+[a-zA-Z_]\w*)?;",
             re.M,
         ),
         # 24b. _dependency_capture: Graph resolution extracting exactly ONE path string.
         "_dependency_capture": re.compile(
-            r"^[ \t]*import\s+(?:(?:\{[^}]+\}|\*\s+as\s+[a-zA-Z_]\w*)\s+from\s+)?[\"']([^\"']+)[\"'](?:\s+as\s+[a-zA-Z_]\w*)?;",
+            r"(?:^|(?<=[;}]))[ \t]*import\s+(?:(?:\{[^}]+\}|\*\s+as\s+[a-zA-Z_]\w*)\s+from\s+)?[\"']([^\"']+)[\"'](?:\s+as\s+[a-zA-Z_]\w*)?;",
             re.M,
         ),
         # 25. ownership: Authorship indicators. Strictly targets SPDX license tags and authorship notes.
         # #2882 contract: C2 the SPDX license identifier is not who is responsible (the open cell, 4 vs 1) and its alternative had no group (C3); natspec @author and keyed lines
         "ownership": re.compile(
-            r"@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?:/\*+|\*+|//+!?)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- 🌌 PHASE 4: EXTENDED DIMENSIONS (Specialized Sub-Equations) ---
@@ -211,12 +319,13 @@ DEFINITION: dict[str, Any] = {
         "dependency_injection": None,
         # 34. macros: Preprocessor Hooks. (Solidity lacks macros).
         "macros": None,
-        # 35. pointers: Memory Map. Explicit storage vs memory pointer semantics.
-        "pointers": re.compile(r"\b(memory|storage|calldata)\b"),
+        # 35. pointers
+        "pointers": None,  # #12095: `memory` / `storage` / `calldata` are data-location keywords, not address syntax. Stated absence.
         # 36. memory_alloc: Explicit heap generation inside arrays or structs.
         "memory_alloc": re.compile(r"\b(new)\b"),
         # 37. inline_asm: Bare Metal Yul integration.
-        "inline_asm": re.compile(r"\bassembly\s*\{"),
+        # #12132: with its flags `("memory-safe")` or dialect `"evmasm"`.
+        "inline_asm": re.compile(r"\bassembly\s*+(?:\([^()\n]{0,80}\)\s*+|\"[^\"\n]{0,40}\"\s*+)?\{"),
         # --- PHASE 5: RESOURCE MANAGEMENT & STABILITY ---
         # 38. telemetry: Professional diagnostics. (Hardhat console logging).
         "telemetry": re.compile(r"\b(console\.log[a-zA-Z0-9_]*)\b"),
@@ -224,15 +333,16 @@ DEFINITION: dict[str, Any] = {
         "debug_prints": None,
         # 40. explicit_casts (Explicit Type Casting)
         "explicit_casts": re.compile(r"\b(address|uint\d*|int\d*|bytes\d*|uint|int|bytes)\s*\("),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts) Aborting transaction state.
+        # 41. panics_and_aborts (Error Exits: revert) Aborting transaction state.
         "panics_and_aborts": re.compile(r"\b(revert)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses) (EVM cannot sleep).
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay) (EVM cannot sleep).
         "thread_sleeps": None,
         # 43. bitwise_ops (Bitwise Operations) Bitwise operations for gas optimization.
         "bitwise_ops": re.compile(r"<<|>>|\^|~|(?<!&)&(?!&)|(?<!\|)\|(?!\|)"),
-        # 44. sync_locks (Resource Management & Stability) Native Reentrancy guards.
-        "sync_locks": re.compile(r"\b(nonReentrant)\b"),
-        # 45. immutability_locks (Immutability Constraints) Gas-saving immutability constraints.
+        # 44. sync_locks (Resource Management & Stability)
+        # #12132: the EVM runs one thread; `nonReentrant` refuses a re-entrant call and is `safety`'s. Stated absence.
+        "sync_locks": None,
+        # 45. immutability_locks (Immutability (const/readonly/final)) Gas-saving immutability constraints.
         "immutability_locks": re.compile(
             r"\b(constant|immutable)\b"
         ),  # #2772 C2: view/pure are purity annotations on functions, not locks on data
@@ -251,9 +361,7 @@ DEFINITION: dict[str, Any] = {
         # and `require(msg.sender == ...)` is safety's require.
         "auth_middleware": re.compile(r"\b(?:onlyRole|hasRole|grantRole|revokeRole|renounceRole|_checkRole)[ \t]*\("),
         "serialization_parsing": re.compile(r"\b(abi\.encode|abi\.encodePacked|abi\.decode)\b"),
-        "regex_execution": re.compile(
-            r"\b(keccak256\s*\(\s*abi\.encodePacked)\b"
-        ),  # Hashes are used instead of regex for complex string matching
+        "regex_execution": None,  # #12095: solidity has no regex; `keccak256(abi.encodePacked` is a hash. Stated absence.
         "time_date_logic": re.compile(r"\b(block\.timestamp|now|\d+\s+(?:days|weeks|years|hours|minutes))\b"),
         # BUG FIX: `.call{value:` and `emit\s+[A-Z]` were both inside the
         # shared \b(...)\b wrapper.

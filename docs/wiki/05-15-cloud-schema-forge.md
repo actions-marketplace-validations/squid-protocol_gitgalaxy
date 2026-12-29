@@ -1,3 +1,6 @@
+---
+description: "The Relational Database & JSON Schema Generator translates legacy memory-bound structure definitions into modern database and application schemas."
+---
 # Relational Database & JSON Schema Generator
 
 > **File Reference:** [gitgalaxy/tools/cobol_to_cobol/cobol_schema_forge.py](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/tools/cobol_to_cobol/cobol_schema_forge.py)

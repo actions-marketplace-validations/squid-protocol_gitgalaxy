@@ -8,8 +8,9 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
+
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
 
 from .._shared_patterns import CALLS_OUT_UNSUPPORTED, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
 
@@ -54,6 +55,17 @@ DEFINITION: dict[str, Any] = {
     # `rules` into re.compile("positional") (the #2806 trap).
     "invocation_model": "positional",
     "lexical_family": "line_exclusive",
+    # #9556: `# syntax=` / `# escape=` is a comment line, blanked before the code-stream rules run, so `macros`
+    # also counts it on the raw text. Docker honors a parser directive only in the header block (before any
+    # blank line, other comment or instruction), so the second arm swallows the rest of the file from the first
+    # line that is not a directive: a later `# syntax=` (or one inside a heredoc) stays at 0 hits.
+    "raw_directive_rules": {
+        "macros": re.compile(
+            r"(?P<hit>(?:\A|(?<=\n))[ \t]*#[ \t]*(?:syntax|escape)[ \t]*=)"
+            r"|(?:\A|\n)(?![ \t]*#[ \t]*(?:syntax|escape)[ \t]*=)(?s:.*)\Z",
+            re.I,
+        ),
+    },
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
         "calls_out": CALLS_OUT_UNSUPPORTED,
@@ -61,13 +73,14 @@ DEFINITION: dict[str, Any] = {
         # 1. branch (Control Flow / Branching)
         # Control flow executing inside RUN shell blocks. High density indicates complex embedded shell scripts.
         "branch": re.compile(
-            r"\b(?:if|elif|else|case|for|while|until)\b|&&|\|\|",
+            r"\b(?:if|elif|else|case|for|while|until)\b",
             re.I,
         ),
-        # 2. args (Parameters / Coupling)
+        "short_circuit": re.compile(r"&&|\|\|"),
+        # 2. args (Calls & Signatures With Arguments)
         # Build arguments (`ARG`) passed into the container acting as input parameters to the satellite.
         "args": re.compile(r"^[ \t]*ARG(?:[ \t]|\\[ \t]*\r?\n)+[a-zA-Z0-9_-]+", re.M | re.I),
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Structural boundaries defining straight-line execution and environment contexts.
         # CRITICAL GUARDRAIL: EXCLUDES `FROM` and `RUN`/`CMD` to maintain geometric stability.
         "structural_boundaries": re.compile(
@@ -93,14 +106,14 @@ DEFINITION: dict[str, Any] = {
             re.M | re.I,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming)
+        # 6. safety (Defensive Checks: assert/try/guards)
         # Hardening the container. Dropping root privileges (`USER nonroot`), explicit `HEALTHCHECK`,
         # setting explicit shell crash flags (`set -e`), and safe file ownership (`--chown`).
         "safety": re.compile(
             r"^[ \t]*HEALTHCHECK\b|--chown=|^[ \t]*USER[ \t]+(?!root\b|0\b)[a-zA-Z0-9_-]+|\bset[ \t]+-[exuo]\b",
             re.M | re.I,
         ),
-        # 7. safety_neg (Safety Bypasses)
+        # 7. safety_bypasses (Unsafe Constructs: :latest, root user, chmod 777, curl piped to a shell)
         # Actively bypassing isolation or safety logic.
         # Using `:latest`, running as root, setting permissions to 777, or blindly curling directly into bash.
         # CRITICAL GUARDRAIL: Safely bounds the curl/wget pipe `[^|\n]{1,200}` to prevent ReDoS on massive RUN chains.
@@ -136,7 +149,7 @@ DEFINITION: dict[str, Any] = {
             r"|\b(?:apt-get|apk|yum|dnf)[ \t]+(?!clean\b|cache[ \t]+clean\b)[a-z-]+",
             re.M | re.I,
         ),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Code exposed to the outside world. Ports explicitly exposed to the host network (`EXPOSE`).
         "api": re.compile(r"^[ \t]*EXPOSE[ \t]+[0-9]+", re.M | re.I),
         # 11. flux (State Mutation)
@@ -151,9 +164,12 @@ DEFINITION: dict[str, Any] = {
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
         # Commented-out logic, commented-out structural Dockerfile commands.
+        # #8862: the instruction is written uppercase and carries an operand (prose such as `# from the repo`,
+        # `# Copy the sources`, `#  run one of ...` is not code); FROM must end after `image [AS name]`.
         "dead_code": re.compile(
-            r"^[ \t]*#[ \t]*(?:RUN|COPY|ADD|ENV|EXPOSE|FROM|CMD|ENTRYPOINT|WORKDIR)\b",
-            re.M | re.I,
+            r"^[ \t]*#[ \t]*(?:(?:RUN|COPY|ADD|ENV|EXPOSE|CMD|ENTRYPOINT|WORKDIR)[ \t]+\S"
+            r"|FROM[ \t]+(?:--\S+[ \t]+)?\S+(?:[ \t]+(?i:as)[ \t]+\S+)?[ \t]*$)",
+            re.M,
         ),
         # 13. doc (Structured Documentation)
         # Intent documentation meant for developers or image registries.
@@ -206,10 +222,11 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:nvidia/cuda|pytorch/pytorch|tensorflow/tensorflow|jupyter/)\b",
             re.I,
         ),
-        # 23. heat_triggers (Metaprogramming & Reflection)
-        # High Cognitive Load: Advanced BuildKit logic. Mounting caches, secrets, cross-platform builds, or `ONBUILD` (which defers execution to downstream images).
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto).
+        # #8862: only `ONBUILD` (defers instructions into a downstream image: a code-generation form). BuildKit
+        # `--mount`, `--platform` and `<<EOF` heredocs are build options, not self-inspection.
         "reflection_metaprogramming": re.compile(
-            r"^[ \t]*ONBUILD\b|--mount=type=(?:cache|secret|bind|ssh)|--platform=|<<EOF",
+            r"^[ \t]*ONBUILD\b",
             re.M | re.I,
         ),
         # 24. import (Dependency Inclusions)
@@ -228,7 +245,7 @@ DEFINITION: dict[str, Any] = {
         # Standard metadata tracing image ownership (legacy MAINTAINER or modern LABEL).
         # #2882 contract: C1 `# Author:`/`# Maintainer:` comment lines join (doc released them, C4)
         "ownership": re.compile(
-            r"^[ \t]*(?:MAINTAINER|LABEL[ \t]+maintainer=|LABEL[ \t]+org\.opencontainers\.image\.authors=)[ \t]*(.*)|^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:MAINTAINER|LABEL[ \t]+maintainer=|LABEL[ \t]+org\.opencontainers\.image\.authors=)[ \t]*(.*)|^[ \t]*(?:#+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.M | re.I,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -263,7 +280,7 @@ DEFINITION: dict[str, Any] = {
         # 36. memory_alloc (Manual Memory Management)
         # Explicit memory limits defined in ENV vars that configure Java/Node runtime heaps natively.
         "memory_alloc": re.compile(
-            r"\b(?:--memory=|JAVA_OPTS|JAVA_TOOL_OPTIONS|NODE_OPTIONS|--max-old-space-size|-Xmx|-Xms)\b",
+            r"\b(?:JAVA_OPTS|JAVA_TOOL_OPTIONS|NODE_OPTIONS)\b|(?<![\w-])(?:--memory=|--max-old-space-size|-Xmx|-Xms)",
             re.I,
         ),
         # 37. inline_asm (The Bare Metal)
@@ -272,7 +289,7 @@ DEFINITION: dict[str, Any] = {
         # 38. telemetry (Structured Logging / Telemetry)
         # Forcing specific logging outputs at the container level or symlinking to stdout for daemon parsing.
         "telemetry": re.compile(
-            r"\b(?:LOG_LEVEL|--log-level[ \t]+(?:debug|info|warn|error)|ln[ \t]+-sf[ \t]+/dev/stdout)\b",
+            r"\b(?:LOG_LEVEL|ln[ \t]+-sf[ \t]+/dev/stdout)\b|(?<![\w-])--log-level[ \t]+(?:debug|info|warn|error)\b",
             re.I,
         ),
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs) (Standard Output / Debug Prints)
@@ -280,10 +297,10 @@ DEFINITION: dict[str, Any] = {
         "debug_prints": re.compile(r"\b(?:echo|printf)\b", re.I),
         # # 40. explicit_casts (Explicit Type Casting)
         "explicit_casts": None,
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort)
         # Hard execution aborts forcing the build to fail dynamically.
         "panics_and_aborts": re.compile(r"\b(?:exit[ \t]+[1-9]|kill[ \t]+-[0-9]+)\b", re.I),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         # Forcing the build thread to sleep (often a hack to wait for a daemon/network).
         "thread_sleeps": re.compile(r"\bsleep[ \t]+[0-9]+\b", re.I),
         # 43. bitwise_ops (Bitwise Operations)
@@ -291,7 +308,7 @@ DEFINITION: dict[str, Any] = {
         # 44. sync_locks (Resource Management & Stability)
         # Utilizing file locking to prevent parallel build collisions.
         "sync_locks": re.compile(r"\bflock\b", re.I),
-        # 45. immutability_locks (Immutability Constraints)
+        # 45. immutability_locks (Immutability (const/readonly/final))
         # Pinning dependencies to immutable SHAs rather than mutable tags. .
         # CRITICAL GUARDRAIL: real Docker/OCI digest references are ALWAYS written as
         # `@sha256:<64 hex chars>` -- the algorithm prefix is mandatory syntax, never a
@@ -304,7 +321,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(?:apt-get[ \t]+clean|rm[ \t]+-rf[ \t]+/var/lib/apt/lists|apk[ \t]+(?:cache[ \t]+)?clean|yum[ \t]+clean[ \t]+all|npm[ \t]+cache[ \t]+clean)\b",
             re.I,
         ),
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # Explicitly encapsulating logic in multi-stage builds (`AS builder`). Hides intermediate build layers.
         # #2766: contract-level absence. `FROM ... AS name` declares a build-stage
         # alias (structure/reuse), not a marker excluding a name from a public
@@ -316,7 +333,7 @@ DEFINITION: dict[str, Any] = {
         # 49. test_skip (Bypassed Tests / Ignored Specs)
         # Bypassing package manager tests/audits or using logical OR to ignore failures (`|| true`).
         "test_skip": re.compile(
-            r"\|\|[ \t]*true\b|\b(?:--passWithNoTests|skipTests|Dmaven\.test\.skip=true|--no-audit)\b",
+            r"\|\|[ \t]*true\b|(?:(?<!\w)-D|\b)skipTests\b|\bDmaven\.test\.skip=true\b|(?<![\w-])(?:--passWithNoTests|--no-audit)\b",
             re.I,
         ),
         # --- PHASE 3: HYBRID DOMAIN SENSORS (Dockerfile Specifics) ---
@@ -336,14 +353,14 @@ DEFINITION: dict[str, Any] = {
         # `RUN a && \` / `    b && \` / `    grep ...` chain is still seen -- the
         # plain `.*` version only ever looked at the first physical line.
         "serialization_parsing": re.compile(
-            r"(?im)^(?:ADD|COPY)\s+[^\n]*(?:\\\r?\n[^\n]*){0,50}\.(?:tar\.gz|zip|tgz|tar)\b"
+            r"(?im)^(?:ADD|COPY)\s+(?!\s)[^\n]*(?:\\\r?\n[^\n]*){0,50}\.(?:tar\.gz|zip|tgz|tar)\b"
         ),  # ADD auto-extracts archives
         "regex_execution": re.compile(
-            r"(?im)^RUN\s+[^\n]*(?:\\\r?\n[^\n]*){0,50}(?:grep|sed|awk)\b"
+            r"(?im)^RUN\s+(?!\s)[^\n]*(?:\\\r?\n[^\n]*){0,50}(?:grep|sed|awk)\b"
         ),  # Catches shell-delegated regex
         "time_date_logic": re.compile(
             r"(?im)^(?:HEALTHCHECK[^\n]*(?:\\\r?\n[^\n]*){0,50}(?:--interval|--timeout)"
-            r"|RUN\s+[^\n]*(?:\\\r?\n[^\n]*){0,50}sleep)\b"
+            r"|RUN\s+(?!\s)[^\n]*(?:\\\r?\n[^\n]*){0,50}sleep)\b"
         ),
         "ipc_rpc_bridges": re.compile(r"(?im)^(?:EXPOSE|VOLUME|ENTRYPOINT|CMD|STOPSIGNAL)\b"),
         # system_config_mutation (#3084): contract-level absence. every

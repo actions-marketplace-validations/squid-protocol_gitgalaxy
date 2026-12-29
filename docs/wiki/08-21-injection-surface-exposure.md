@@ -1,3 +1,6 @@
+---
+description: "Status: This metric no longer exists. injection_surface and its"
+---
 # Injection Surface Exposure — REMOVED (#1020)
 
 > **Status:** This metric no longer exists. `injection_surface` and its
@@ -33,17 +36,23 @@ since [#3017](https://github.com/squid-protocol/gitgalaxy/pull/3017), persisted 
 
 | column | what one hit honestly means |
 | :--- | :--- |
-| `threat_tainted_injection` | the lens's bounded, single-file taint heuristic linked an I/O read to an exec/DB sink |
+| `threat_tainted_injection` | nothing: a retired placeholder, always 0. The taint heuristic that fed it was removed in #3101; the column stays so later feature indexes do not shift |
 | `threat_db_sinks` | a query verb was invoked on a receiver (`.execute(`, `->query(`) |
-| `threat_api_near_db_sink` | a public `api` declaration sits within ~10 lines of such a sink, in the same function |
+| `threat_api_near_db_sink` | a public `api` declaration sits within 5 lines of such a sink, in the same function (`galaxyscope.py` passes `max_distance=5`) |
 
-That last one is deliberately *not* called a SQL injection. Measured across the crucible
-corpus it has roughly **0% precision** as a vulnerability claim — `fastapi/tests/test_annotated.py`,
-a file containing no database code whatsoever, scored 13 hits purely from FastAPI's `Query()`
+That last one is deliberately *not* called a SQL injection. #3018 and #3019 report roughly
+**0% precision** as a vulnerability claim on the crucible corpus (the count is cited from those
+issues; no committed artifact reproduces it) — `fastapi/tests/test_annotated.py`, a file
+containing no database code whatsoever, scored 13 hits purely from FastAPI's `Query()`
 parameter helper. See [#3018](https://github.com/squid-protocol/gitgalaxy/issues/3018) and
 [#3019](https://github.com/squid-protocol/gitgalaxy/issues/3019). It is useful as a
 co-location signal to correlate against real CVE ground truth (#2982); it is not evidence of
 a vulnerability on its own.
+
+The sink side of both live columns is `SecurityLens`'s `db_hooks` signature. A sink on a line of
+250+ characters is counted by the lens's second pass, which reads such lines in overlapping pieces.
+A file the scan excludes, for example for a line over 500 characters among its first 100, is not
+read at all (see [known blind spots](https://github.com/squid-protocol/gitgalaxy/blob/main/docs/known_blind_spots.md)).
 
 ---
 
@@ -77,7 +86,7 @@ $$\text{ExecutionVectors} = (\text{sec\_high\_risk\_execution} \times 4.0) + (\t
   $$\text{ExecutionVectors} = \frac{\text{ExecutionVectors}}{\text{agent\_dampener} \times \text{hardware\_dampener}}$$
 
 ##### 3. Injection Mass & Deterministic Spikes
-$$\text{InjectionMass} = (\text{InputVectors} \times \text{ExecutionVectors}) \times \text{ArchetypeMultiplier}$$
+$$\text{InjectionMass} = (\text{InputVectors} \times \text{ExecutionVectors})$$
 * **Confirmed Taint Spike:** Adds $+500.0 \times \text{sec\_tainted\_injection}$.
 * **Confirmed SQLi Spike:** Adds $+500.0 \times \text{sec\_amplified\_sql\_injection}$.
 
@@ -87,13 +96,10 @@ $$\text{Density} = \left( \frac{\text{InjectionMass}}{\max(\text{LOC} + 150, 1)}
 Mapped via Sigmoid (Standard mode threshold = 40.0, slope = 0.4; Paranoid mode threshold = 3.0, slope = 1.2).
 
 ```python
-def _calc_injection_surface(self, loc: int, raw_signals: dict[str, int], mp: float, archetype: str) -> float:
+def _calc_injection_surface(self, loc: int, raw_signals: dict[str, int], mp: float) -> float:
     """
     Calculates Injection Surface Exposure (XSS, SQLi, RCE, Command Injection).
     """
-    arch_matrix = self.CONTEXT_VIOLATION_MATRIX.get(archetype, {})
-    arch_multiplier = arch_matrix.get("injection_surface_multiplier", 1.0)
-
     input_vectors = raw_signals.get("sec_io", 0) + (raw_signals.get("ssr_boundaries", 0) * 2.0)
     execution_vectors = (raw_signals.get("sec_high_risk_execution", 0) * 4.0) + (
         raw_signals.get("sec_safety_bypasses", 0) * 2.0
@@ -112,7 +118,7 @@ def _calc_injection_surface(self, loc: int, raw_signals: dict[str, int], mp: flo
     hardware_dampener = 1.0 + (raw_signals.get("hardware_bridge", 0) * 3.0)
     execution_vectors = execution_vectors / hardware_dampener
 
-    injection_mass = (input_vectors * execution_vectors) * arch_multiplier
+    injection_mass = input_vectors * execution_vectors
 
     # Direct taint confirmation spike
     taint_confirmed = raw_signals.get("sec_tainted_injection", 0)

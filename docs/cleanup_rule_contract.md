@@ -1,8 +1,11 @@
+---
+description: "> **One hit is a site that explicitly destroys state or releases a held"
+---
 # The `cleanup` rule contract (#2888)
 
 > **One hit is a site that explicitly destroys state or releases a held
 > resource — a deallocation or finalization call, a handle or connection
-> close, removal of an entry from a live container or of external state the
+> close, removal of external state the
 > program owns, or the opener of a guaranteed-teardown region — in call or
 > statement form.**
 
@@ -62,6 +65,20 @@ would blind the rule to real teardown.
 configure or query the collector — the opposite of collecting. Bare
 `collectgarbage()`, `("collect")` and `("step")` stay.
 
+**C5b · Removing an entry from a live container is a write (owner ruling 2026-12-02, Q4).** The contract sentence no
+longer lists "removal of an entry from a live container": a map `delete`, a collection `.delete(` / `.remove(`, and the DOM
+child-list calls (`parent.removeChild(el)`) change state that continues to exist, so they are `state_mutation`'s
+(`docs/state_mutation_rule_contract.md`), not cleanup's. What stays cleanup's is destroying or releasing the thing itself:
+a handle, connection, allocation or the external state (a file, a directory) the program owns.
+
+**C6 · Cancelling is release only when it lets go of something held (owner ruling 2026-12-26, #12170).** Cancelling a timer or a
+subscription, disconnecting an observer and invalidating a network session release what they name, so they count. Cancelling,
+aborting or killing work only to stop it (`task.cancel()`, `controller.abort()`, `process.kill()`) does not. Where one method
+name does both (`.cancel(`), the rule asks for the receiver's name (`timer`, `subscription`, `cancellable`).
+
+**PHP `unset`, Python `del` (owner ruling 2026-12-26, #12170).** `unset($a[$k])`, `del d[k]` and `xs.remove(x)` take an entry out of a
+live container, so C5b makes them `state_mutation`'s. `unset($x)` and `del x` destroy the variable and stay here.
+
 **C5 · One token, one owner.** go's `Unlock`/`RUnlock` are `sync_locks`'
 (the release half of coordination belongs to the coordination signal);
 js/ts `.delete(` is `state_mutation`'s container-mutator token (#2765) and
@@ -73,6 +90,18 @@ flags-with-f family is cleanup's. Kept deliberate duals: haskell/scala
 safety ceded these in #2869), agc `RESUME` (cleanup+branch, batch4's
 itemised dual), makefile `clean:`'s **api** half (the lifecycle-surface
 reading survives; only the cleanup half retired).
+
+**Owner ruling 2026-12-02 (Q4, holdout questions) · removing an entry from a
+live collection is `state_mutation`'s.** `delete(m, k)` (Go), `.delete(` (js/ts)
+and their kin write the container they leave alive; the sentence above no longer
+names them, which ends the conflict between it and the C5 rule just above.
+Cleanup is releasing a resource or destroying external state (files, handles,
+connections). Go's `os.Remove` / `os.RemoveAll` (and the raw `syscall.Unlink` /
+`Unlinkat` / `Rmdir`) are the removal of external state (#9920). Same day (Q22),
+in Go a `Close` / `Stop` / `Cleanup` inside a deferred closure
+(`defer func() { _ = f.Close() }()`) is ONE site, like the direct
+`defer f.Close()`: the closure's `defer` opener is absorbed by the release it
+holds.
 
 **#2843 resolved · destruction of external state is cleanup's.** The sqlite
 precedent (`DROP TABLE`, `DELETE FROM`, `DETACH` have always been its rule)
@@ -144,9 +173,8 @@ means the rule was already inside the contract and is untouched.
   ` CLOSE ` still matches. The remaining 389 are dominated by real
   `CLOSE <file>` statements; a statement-position anchor would need the
   #2824-style scope filter and there is no cell to move.
-- js/ts method-shorthand declarations **with parameters** (`close(fd) {`)
-  survive the empty-paren declaration lookahead; the crucible mass was the
-  empty-paren interface form, which is excluded.
+- (closed by #12170) js/ts method-shorthand declarations with parameters
+  (`close(fd) {`) are now excluded like the empty-paren form.
 - ada's bare `\bFinalize\b` would count a `procedure Finalize` declaration
   (C1) — the crucible has no ada corpus to measure against.
 - agc `DOALARM EQUALS ENDOFJOB` (an alias definition) and label-position

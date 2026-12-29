@@ -1,0 +1,3 @@
+# #3834: the Cultural Gauntlet's known failing cells -- a ratchet. CI fails on a failing cell not listed
+# here; a fix removes cells (--full --update-baseline). One `cell<TAB>first difference` per line, sorted;
+# git merges this file as a union, so a stale line is possible and harmless.

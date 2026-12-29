@@ -8,10 +8,73 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
+from gitgalaxy.core.cobol_sections import cobol_section_pass
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+from gitgalaxy.standards.language_standards.identifiers import NATIONAL, WIDE_DIGITS, WIDE_HYPHENS
+
 from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+
+# #10731: `GO [TO] procedure-name`, and `GO [TO] a b c DEPENDING ON i` (Enterprise COBOL Language
+# Reference, GO TO statement). The gap also crosses the sequence area of a fixed-format next line.
+_NAME = r"[A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"a-z0-9_-]+"
+_GAP = r"(?:[\s,;]|^[0-9]{6})+"
+# WHENEVER <cond> GO TO (embedded SQL) installs a handler, it does not transfer here.
+_GO_RE = re.compile(
+    r"(?<!SQLERROR\s)(?<!SQLWARNING\s)(?<!FOUND\s)(?<![\w-])GO(?![\w-])(?:" + _GAP + r"TO(?![\w-]))?",
+    re.I | re.M,
+)
+_GO_WORD_RE = re.compile(_GAP + "(" + _NAME + ")", re.M)
+# A word that starts the next statement or phrase: the sentence went on without a DEPENDING.
+# Only the real `END-` terminators: a paragraph may well be called END-PROGRAM.
+_NOT_A_TARGET = re.compile(
+    r"end-(?:accept|add|call|compute|delete|display|divide|evaluate|exec|if|invoke|json|multiply|perform|read|receive|"
+    r"return|rewrite|search|start|string|subtract|unstring|write|xml)|"
+    r"accept|add|alter|call|cancel|close|compute|continue|delete|display|divide|else|entry|evaluate|exec|exhibit|"
+    r"exit|go|goback|if|initialize|inspect|json|merge|move|multiply|next|not|open|perform|read|release|return|"
+    r"rewrite|search|set|sort|start|stop|string|subtract|unstring|when|write|xml",
+    re.I,
+)
+_MAX_GO_TARGETS = 255  # the Language Reference's limit
+
+# #10726: the library-manager directives that stand in for COPY: `++INCLUDE member` (CA Panvalet) in column 1 or
+# the code area, and `-INC member` (CA Librarian) in column 1, column 8 on (column 7 blank) or after a tab. A `-`
+# in column 7 is a continuation line, never a directive. The member stands on the directive's own line.
+_LIBRARY_DIRECTIVE = (
+    r"^(?:(?:[0-9a-zA-Z" + NATIONAL + r" \t]{6}[ \t])?[ \t]*\+\+INCLUDE"
+    r"|(?:[0-9a-zA-Z" + NATIONAL + r" \t]{6} [ \t]*|[0-9a-zA-Z" + NATIONAL + r" \t]{0,6}\t[ \t]*)?-INC)"
+)
+
+
+def _scan_transfers(text: str) -> list[str]:
+    """The `_transfers_out` hook: every procedure a GO TO in `text` can reach."""
+    out: list[str] = []
+    for go in _GO_RE.finditer(text):
+        names: list[str] = []
+        depending = qualifier = False
+        pos = go.end()
+        while len(names) <= _MAX_GO_TARGETS:
+            word = _GO_WORD_RE.match(text, pos)
+            if word is None:
+                break
+            pos = word.end()
+            token = word.group(1)
+            low = token.lower()
+            if qualifier:
+                qualifier = False
+            elif low in ("of", "in"):
+                qualifier = True
+            elif low == "depending":
+                depending = True
+                break
+            elif _NOT_A_TARGET.fullmatch(low):
+                break
+            else:
+                names.append(token)
+        out.extend(names if depending else names[:1])
+    return out
+
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -25,11 +88,29 @@ DEFINITION: dict[str, Any] = {
     # DECLARE ... TABLE` block plus its `01 DCL...` host-variable record, pulled in by
     # `EXEC SQL INCLUDE`. carddemo keeps them in `dcl/` folders. No other registry
     # language claims `.dcl` (Clean's definition modules use it, but Clean is not in the registry).
-    "extensions": [".cbl", ".cob", ".cpy", ".cobol", ".pco", ".cut", ".dcl"],
+    # #8074: .copy, a copy member the translator searches
+    "extensions": [".cbl", ".cob", ".cpy", ".cobol", ".pco", ".cut", ".dcl", ".copy"],
     # ABSOLUTE IDENTITY & EXACT FILENAMES: Mainframe environments do not typically use extensionless execution scripts.
     "exact_matches": [],
     # ECOSYSTEM ANCHORS & DISAMBIGUATION: Primary sibling extensions and Job Control Language (.jcl) files which orchestrated legacy COBOL execution.
     "discriminators": [".cbl", ".cob", ".cpy", ".jcl"],
+    # #7064: an extensionless PDS member under a dataset-qualifier directory (see hlasm.py); content evidence still required.
+    "library_directory_suffixes": [
+        "cobol",
+        "copylib",
+        "cpy",
+        # #8074: other qualifiers a copy library goes by (not `include`: a C `include/` dir is no PDS)
+        "copybook",
+        "copybooks",
+        "cpylib",
+        "copy",
+        "dclgen",
+        "dcl",
+        "srclib",
+        "cbl",
+        "cob",
+        "coblib",
+    ],
     # EXECUTION SIGNATURES: Interpreters found on Line 1 (primarily for modern GnuCOBOL scripting).
     "shebangs": ["cobc"],
     # UPGRADED: Maps to Family 7 (The Positional Ancients)
@@ -50,6 +131,14 @@ DEFINITION: dict[str, Any] = {
     # map's own build JCL. Every other language keeps unconstrained
     # cross-language resolution (an HTML page importing a .css file).
     "imports_are_source_members": True,
+    # #4265: `COPY member IN|OF library` names the library to search (galaxyscope records it per
+    # member as `import_libraries`; it resolves through a --copy-libraries declaration).
+    "import_library_qualifier": True,
+    # #4265: the one other language a COBOL member can come from. A BMS mapset's symbolic map is a
+    # COBOL copybook GENERATED from the .bms source at build time (`COPY CUSTMS` in a CICS program);
+    # when the repository's only `CUSTMS` is the mapset, the COPY names it -- the edge estate-crucible's
+    # key accepts (`alternatives`). Any other language (an HLASM `A.hlasm` for `COPY A`) is not.
+    "source_members_generated_from": ("bms",),
     # #3198: COBOL's own identifier lexicon, for the `unreferenced_by_name`
     # census. Names are case-insensitive (`perform a-para` reaches `A-PARA`),
     # and `-` is a name character -- without that, `B-PARA-EXIT` counted as a
@@ -73,6 +162,7 @@ DEFINITION: dict[str, Any] = {
     # test -- which builds from LANGUAGE_DEFINITIONS directly -- stays green.
     # That is exactly how #2806 blessed a wrong golden master.
     "boundary_extraction": "cobol",
+    "scarcity_bounds_dialect": "cobol",
     "rules": {
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch: Entscheidungslogik. Control flow that splits execution paths.
@@ -80,7 +170,7 @@ DEFINITION: dict[str, Any] = {
             r"\b((?<!END-)IF|ELSE|(?<!END-)EVALUATE|WHEN|UNTIL|VARYING|TIMES|DEPENDING\s+ON|ON\s+EXCEPTION|AT\s+END|INVALID\s+KEY|ON\s+SIZE\s+ERROR|ON\s+OVERFLOW)\b",
             re.I,
         ),
-        # 2. args: Parameters / Coupling. Captures USING and RETURNING signatures in PROCEDURE division or CALLs.
+        # 2. args (Calls & Signatures With Arguments). Captures USING and RETURNING signatures in PROCEDURE division or CALLs.
         # BUG FIX (epic #813/#854): the parameter-name repetition had no
         # exclusion for the literal word "RETURNING" -- so
         # `PROCEDURE DIVISION USING WS-A RETURNING WS-B.` (declaring both
@@ -132,9 +222,12 @@ DEFINITION: dict[str, Any] = {
         # blocks the ~30-space identification-area bridge while leaving
         # normal spacing untouched. Wider single-line alignment (rare for a
         # USING list -- multi-operand lists wrap with commas) is
-        # conservatively counted short, never over-read. Column-73 blanking
-        # is not done here because it is unsafe without fixed/free-format
-        # detection (free-format lines legitimately run past column 72).
+        # conservatively counted short, never over-read. #4264: Prism now
+        # blanks columns 73+ of every fixed-format line before any rule runs
+        # (gitgalaxy/core/cobol_source_format.py: per-file fixed/free
+        # detection, switched by >>SOURCE FORMAT directives), and leaves a
+        # free-format line's text past column 72 alone. The `{1,4}` cap stays
+        # as defence for a rule matched against raw text.
         #
         # Both branches of the separator are disjoint from the operand's
         # own `[A-Z0-9_-]+`, the operand is non-nullable, and the
@@ -147,10 +240,10 @@ DEFINITION: dict[str, Any] = {
         "args": re.compile(
             r"\b(?:USING|RETURNING)\s+"
             r"((?:(?:BY\s+(?:REFERENCE|CONTENT|VALUE)\s+)?(?!RETURNING\b)"
-            r"[A-Z0-9_-]+(?:[ \t\r\n]*,[ \t\r\n]*|[ \t]{1,4})?){0,20})",
+            r"[A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"0-9_-]+(?:[ \t\r\n]*,[ \t\r\n]*|[ \t]{1,4})?){0,20})",
             re.I,
         ),
-        # 3. linear: Sequential I/O & Network Boundaries. Structural boundaries defining straight-line execution flow.
+        # 3. structural_boundaries (Structural Keywords): structural boundaries defining straight-line execution flow.
         # EXCLUDES access modifiers (GLOBAL, EXTERNAL) to prevent Structural Complexity Inflation.
         "structural_boundaries": re.compile(
             r"\b(DIVISION|SECTION|EXIT|CONTINUE|GOBACK|ACCEPT|XML\s+PARSE|JSON\s+GENERATE|DISPLAY|STOP\s+RUN|PERFORM)\b",
@@ -212,7 +305,7 @@ DEFINITION: dict[str, Any] = {
             # was measurably catastrophic on a whitespace-heavy pathological input.
             # Confirmed against language-crucible v1.2.0
             # (che-che4z_nist_ccvs85/DB1024.2.cbl:640, DB1034.2.cbl:665).
-            r"^(?:[0-9a-zA-Z \t]{6}(?:[ \-]|(?<=[0-9])[Dd](?=[A-Za-z]))?)?[ \t]*"
+            r"^(?:[0-9a-zA-Z" + NATIONAL + r" \t]{6}(?:[ \-]|(?<=[0-9])[Dd](?=[A-Z" + NATIONAL + r"a-z]))?)?[ \t]*"
             # 2. THE DATA DIVISION SHIELD
             # Explicitly bans data level indicators (01 through 88).
             # Prevents massive "01 POLICY." data structures from being hallucinated as paragraphs.
@@ -267,11 +360,17 @@ DEFINITION: dict[str, Any] = {
             # spaces, so a real structural fix needs file-level fixed/free-
             # format detection -- out of scope for this narrow token exclusion.
             r"CEE3DMP|CEEMOUT|CEEDUMP|"
-            r"PROGRAM-ID|CLASS-ID|SECTION|DIVISION|END-[A-Za-z0-9_-]+)(?=[ \t\n.]))"
+            # #4031: only the RESERVED END- words are scope terminators, not every `END-...` name: a paragraph
+            # may be named END-PROGRAM (cics-genapp lgipdb01.cbl:312, PERFORMed and fallen into) or END-IPROC1
+            # (opensourcecobol4j jp-compat 033). The list is the one #4028 gave the graveyard finder: the COBOL
+            # 2014 / IBM Enterprise COBOL / GnuCOBOL reserved END- words.
+            r"PROGRAM-ID|CLASS-ID|SECTION|DIVISION|END-(?:ACCEPT|ADD|CALL|CHAIN|COLOR|COMPUTE|DELETE|DISPLAY|DIVIDE|"
+            r"EVALUATE|EXEC|FREE|IF|INVOKE|JSON|MULTIPLY|OF-PAGE|PERFORM|READ|RECEIVE|RETURN|REWRITE|SEARCH|SEND|"
+            r"START|STRING|SUBTRACT|UNSTRING|WAIT|WRITE|XML))(?=[ \t\n.]))"
             # 4. THE DIVISION/SECTION HEADER SHIELD
             # Bans any word followed immediately by DIVISION (e.g., "PROCEDURE DIVISION").
             # Upgraded to `[ \t\n]+` to prevent vertical ghosting.
-            r"(?![A-Za-z0-9_-]+[ \t\n]+DIVISION\b)"
+            r"(?![A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"a-z0-9_-]+[ \t\n]+DIVISION\b)"
             # 5. THE IDENTIFIER CAPTURE (FUNCTION IDENTIFIER - GROUP 1)
             # [ THE GREEDY MARGIN SHIELD ]: The `\b` forces the engine to evaluate the whole word,
             # preventing the 6-character margin-eater from splitting flush-left identifiers.
@@ -291,7 +390,27 @@ DEFINITION: dict[str, Any] = {
             # or 8-digit (cols 73-80) sequence field before a lone period (CardDemo
             # `045100 .`) is never one. A continued numeric VALUE line (`1000.`) does
             # not begin a sentence, so the cobol_sentence_start filter drops it.
-            r"(?:\b|(?<=[0-9]{6}[ \-Dd]))([0-9_-]*[A-Za-z][A-Za-z0-9_-]*|[0-9]{1,5}(?![0-9]))"
+            # #4203: `\b` is not a NAME boundary -- a hyphen is a name character, so the margin-eater
+            # could still split `LOOKUP-RATE` before `-RATE`. The name must start where no name
+            # character precedes it.
+            r"(?:(?<![A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-])|(?<=[0-9]{6}[ \-Dd]))([0-9_"
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"-]*[A-Z"
+            + NATIONAL
+            + r"a-z][A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]*|[0-9"
+            + WIDE_DIGITS
+            + r"]{1,5}(?![0-9"
+            + WIDE_DIGITS
+            + r"]))"
             # 6. THE IGNITION & TRAILING ANCHOR (Lookahead)
             # Confirms paragraph/section by looking for an optional "SECTION", then a mandatory ".".
             # Upgraded to `[ \t\n]+` to allow vertical separation between the name and SECTION.
@@ -309,7 +428,7 @@ DEFINITION: dict[str, Any] = {
             # sequence area, then the period -- no open-ended vertical gap,
             # which is what the #2480 note above rejected.
             r"(?=(?:[ \t\n]+SECTION(?:[ \t\n]+[0-9]{1,2})?)?"
-            r"(?:[ \t]*\.|[ \t]*\n(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*\.)(?:[ \t\n]|$))",
+            r"(?:[ \t]*\.|[ \t]*\n(?:[0-9a-zA-Z" + NATIONAL + r" \t]{6}[ \-]?)?[ \t]*\.)(?:[ \t\n]|$))",
             re.I | re.M,
         ),
         # 5. class_start: Object / Entity Declarations. Defines structural program and modern OO boundaries.
@@ -351,14 +470,39 @@ DEFINITION: dict[str, Any] = {
         #    already allows at line start. The `\b` before the name is func_start's
         #    greedy-margin guard: without it that 6-char prefix ate `    My` of an
         #    indented `MyProgram` and captured `Program`.
+        # 4. #4242: the name may be a literal -- `PROGRAM-ID. 'EPSCSMRD'.` (DBB
+        #    MortgageApplication) or `"NAME"`. A quote is no word character, so
+        #    `\b` refused it and the program recorded no class. An optional quote
+        #    on each side; the capture stays the bare name.
+        # 5. #4307: the separator period is optional. Enterprise COBOL accepts a PROGRAM-ID whose name
+        #    is followed by blanks (a fixed-format line padded to column 72, `PROGRAM-ID.    CBLDB22`) and
+        #    no period, and a `PROGRAM-ID TEST16.` with no period after the keyword. The terminator
+        #    lookahead now allows trailing blanks before the newline, and PROGRAM-ID / CLASS-ID /
+        #    INTERFACE-ID take an optional keyword period. FACTORY / OBJECT keep it required: they are
+        #    bare markers and `OBJECT <word>` is ordinary data-description syntax.
         "class_start": re.compile(
-            r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*(?:PROGRAM-ID|CLASS-ID|INTERFACE-ID|FACTORY|OBJECT)\."
-            r"(?:[ \t]+|(?:[ \t]+\S{1,8})?[ \t]*\n(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*)"
-            r"\b([0-9_-]*[A-Za-z][A-Za-z0-9_-]*)(?:[ \t\n]+(?!DIVISION\b)[A-Za-z0-9_-]+){0,6}(?=[ \t]*\.|\n|$)",
+            r"^(?:[0-9a-zA-Z"
+            + NATIONAL
+            + r" \t]{6}[ \-]?)?[ \t]*(?:(?:PROGRAM-ID|CLASS-ID|INTERFACE-ID)\.?|(?:FACTORY|OBJECT)\.)"
+            r"(?:[ \t]+|(?:[ \t]+\S{1,8})?[ \t]*\n(?:[0-9a-zA-Z" + NATIONAL + r" \t]{6}[ \-]?)?[ \t]*)"
+            r"['\"]?\b([0-9_"
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"-]*[A-Z"
+            + NATIONAL
+            + r"a-z][A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]*)['\"]?(?:[ \t\n]+(?!DIVISION\b)[A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]+){0,6}(?=[ \t]*(?:\.|\n|$))",
             re.I | re.M,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety: Defensive Programming. Defensive scope terminators and declarative blocks.
+        # 6. safety (Defensive Checks: assert/try/guards): defensive scope terminators and declarative blocks.
         # C2: END-* closers are structure. C4: hyphen guards (#2622 shape). ON ERROR/AT END/INVALID KEY stay branch's (verified owner, #2822 disposition).
         # #2990: the stated #2869 sentence names "an installed failure handler" and "a
         # value-level failure check". CICS installs handlers with HANDLE CONDITION / HANDLE
@@ -379,7 +523,7 @@ DEFINITION: dict[str, Any] = {
             r"|\b(?:IF|EVALUATE)\s+(?:SQLCODE|SQLSTATE)\b",
             re.I,
         ),
-        # 7. safety_neg: Safety Bypasses. Bypassing logic or unpredictable jumps.
+        # 7. safety_bypasses (Unsafe Constructs: GO TO, NEXT SENTENCE, ignored conditions)
         # #2485: `EXEC CICS IGNORE CONDITION <cond>` switches OFF the handler
         # for a condition for the rest of the task -- error handling
         # deliberately disabled, which is what this key means. The issue
@@ -410,7 +554,10 @@ DEFINITION: dict[str, Any] = {
         # TRUNCATE and DROP DATABASE are whole-store destruction (family 4).
         "high_risk_execution": re.compile(
             r"(?<![-\w])(?:STOP\s+RUN|ALTER"
-            r"|CANCEL(?![ \t]+(?:REQID|TRANSID|SYSID|END-EXEC)\b)(?=[ \t]+['\"A-Z0-9]))(?![-\w])"
+            r"|CANCEL(?![ \t]+(?:REQID|TRANSID|SYSID|END-EXEC)\b)(?=[ \t]+['\"A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + r"0-9]))(?![-\w])"
             r"|\bEXEC\s+SQL\s+(?:PREPARE|EXECUTE(?:\s+IMMEDIATE)?|TRUNCATE|DROP\s+DATABASE)\b",
             re.I,
         ),
@@ -447,7 +594,7 @@ DEFINITION: dict[str, Any] = {
             r"|CALL\s+'(?:CBLTDLI|AIBTDLI)'",
             re.I,
         ),
-        # 10. api: Public Surface Area. Exposed linkage points and external entries.
+        # 10. api (Public / Exported Surface). Exposed linkage points and external entries.
         # BUG FIX #2730 (api contract): `CALL`/`INVOKE` are call SITES -- a
         # reference to a name declared elsewhere, not a declaration that
         # publishes one. They also swept up `END-CALL` (`\b` fires after the
@@ -467,13 +614,31 @@ DEFINITION: dict[str, Any] = {
             # #2765 contract: the verb that performs the write, once per statement. The
             # scope terminators (`END-STRING`, `END-ADD`, `END-COMPUTE`...) are excluded by
             # the hyphen guard; `REPLACE` is a compiler directive, not a write.
+            # #12131: `INSPECT` writes the item (REPLACING, CONVERTING) or a counter (TALLYING). The phrase must follow with no
+            # quote or period between, so the word in a literal is not a statement.
             r"(?<![-\w])(?:MOVE|COMPUTE|ADD|SUBTRACT|MULTIPLY|DIVIDE|SET|INITIALIZE|STRING|UNSTRING"
+            r"|INSPECT(?=\s++(?:[^.\"']|\.(?!\s)){1,200}?\b(?:TALLYING|REPLACING|CONVERTING)\b)"
             r"|EXEC\s+CICS\s+PUT\s+CONTAINER)\b",
             re.I,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails) Commented out structural logic (Column 7 indicator).
+        # #7207: a comment is commented-out code only when what follows the marker has the statement's shape
+        # (MOVE x TO y, COMPUTE n =, IF operand relation, PERFORM para / UNTIL|VARYING|TIMES, CALL 'lit' / n USING,
+        # EXEC SQL|CICS), not just its first word: prose, headings and pseudocode no longer match.
         "dead_code": re.compile(
-            r"^(?:.{6}\*|[ \t]*\*>)[ \t]*(?:MOVE|COMPUTE|IF|PERFORM|CALL|EXEC)\b",
+            r"^(?:.{6}\*|[ \t]*\*>)[ \t]*(?:"
+            r"MOVE[ \t]+(?:CORR(?:ESPONDING)?[ \t]+)?(?:'[^'\n]*'|\"[^\"\n]*\"|[^\s.'\"]+)[ \t]+TO[ \t]+[^\s.]"
+            # `TO` on the next line: only a hyphenated data name or a literal ends the line (not `MOVE LIST`)
+            r"|MOVE[ \t]+(?:\w+(?:-\w+)+|'[^'\n]*'|\"[^\"\n]*\")[ \t]*$"
+            r"|COMPUTE[ \t]+[\w-]+(?:\([^)\n]{0,40}\))?(?:[ \t]+ROUNDED)?[ \t]*="
+            r"|IF[ \t]+\(*(?:NOT[ \t]+)?[\w-]+(?:\([^)\n]{0,40}\))?[ \t]*"
+            r"(?:NOT[ \t]*)?(?:=|<>|<=|>=|<|>|(?:IS[ \t]+)?(?:NOT[ \t]+)?(?:EQUAL|GREATER|LESS|NUMERIC|ALPHABETIC)\b)"
+            r"|PERFORM[ \t]+(?:UNTIL|VARYING|WITH[ \t]+TEST)\b"
+            r"|PERFORM[ \t]+[\w-]+(?:[ \t]+(?:THRU|THROUGH)[ \t]+[\w-]+)?"
+            r"(?:[ \t]+(?:[\w-]+[ \t]+)?TIMES\b|[ \t]+(?:UNTIL|VARYING)\b|[ \t]*\.?[ \t]*$)"
+            r"|CALL[ \t]+(?:'[^'\n]+'|\"[^\"\n]+\"|[\w-]+[ \t]+USING\b)"
+            r"|EXEC[ \t]+(?:SQL|CICS)\b"
+            r")",
             re.I | re.M,
         ),
         # 13. doc: Structured Documentation. Identification metadata and structured comments.
@@ -485,13 +650,20 @@ DEFINITION: dict[str, Any] = {
         # comments, which are distinct from the AUTHOR paragraph) as-is.
         # #2882 contract C4: doc counts the block, not the author tag -- `*> @author` is ownership's alone.
         "doc": re.compile(
-            r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*(?:DATE-WRITTEN|DATE-COMPILED|REMARKS|INSTALLATION)\.|\*>\s*@(?:param|return)",
+            r"^(?:[0-9a-zA-Z"
+            + NATIONAL
+            + r" \t]{6}[ \-]?)?[ \t]*(?:DATE-WRITTEN|DATE-COMPILED|REMARKS|INSTALLATION)\.|\*>\s*@(?:param|return)",
             re.I | re.M,
         ),
         # 14. test: Testing & Assertions. Unit testing framework markers (ZUnit).
         # #2852 contract C3: hyphen guards -- UT-TEST-CASE-COUNT is an identifier, not a test case (the #2622 hyphen shape)
         # #2852 contract C3: hyphen guards -- UT-TEST-CASE-COUNT is an identifier, not a test case (the #2622 hyphen shape)
-        "test": re.compile(r"(?<!-)\b(ZUNIT|CBLUNIT|ASSERT|TEST-CASE|READY\s+TRACE)\b(?!-)", re.I),
+        # Literal shield (batch 2, 2026-11-30): a called program's name is a string literal (`CALL 'MQGET'`), so an arm that
+        # reads the name must start its match at CALL (code), or the default `outside_literals` filter drops it; the same
+        # name inside a DISPLAY / MOVE message is still dropped.
+        "test": re.compile(
+            r"\bCALL\s+['\"](?:ZUNIT|CBLUNIT)['\"]|(?<!-)\b(ZUNIT|CBLUNIT|ASSERT|TEST-CASE|READY\s+TRACE)\b(?!-)", re.I
+        ),
         # --- PHASE 3: ARCHITECTURE & DOMAIN SENSORS ---
         # 15. concurrency: Temporal Static. CICS Task and resource coordination.
         # #2990: the Async API (RUN TRANSID spawns a child task, FETCH CHILD/ANY joins it,
@@ -538,11 +710,22 @@ DEFINITION: dict[str, Any] = {
         "globals": re.compile(r"(?<![-\w])(COMMON|GLOBAL|EXTERNAL)(?![-\w])", re.I),
         # 19. decorators: Decorators / Annotations. (COBOL uses compiler directives).
         "decorators": re.compile(
-            r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*>>\s*(?:IF|ELSE|END-IF|DEFINE|CALL-CONVENTION)",
+            r"^(?:[0-9a-zA-Z" + NATIONAL + r" \t]{6}[ \-]?)?[ \t]*>>\s*(?:IF|ELSE|END-IF|DEFINE|CALL-CONVENTION)",
             re.I | re.M,
         ),
         # 20. generics: Generics / Type Parameters. Parameterized classes (Modern COBOL).
-        "generics": re.compile(r"\bCLASS-ID\.\s+[A-Za-z0-9_-]+\s+USING\s+[A-Za-z0-9_-]+", re.I),
+        "generics": re.compile(
+            r"\bCLASS-ID\.\s+[A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]+\s+USING\s+[A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]+",
+            re.I,
+        ),
         # 21. comprehensions: Iterators / Comprehensions. (Not native to COBOL).
         "comprehensions": None,
         # 22. scientific: Numerical / Compute Libraries. Intrinsic math functions.
@@ -556,7 +739,7 @@ DEFINITION: dict[str, Any] = {
             r"|MIN|MAX|ORD-MIN|ORD-MAX|ANNUITY|PRESENT-VALUE)(?![-\w])",
             re.I,
         ),
-        # 23. heat_triggers: Metaprogramming & Reflection. Metaprogramming and memory aliasing.
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto). Metaprogramming and memory aliasing.
         "reflection_metaprogramming": re.compile(
             # #2990: the EXEC blanket also covers EXEC DLI (IMS); docs/cobol_semantic_coverage.md
             # records which verbs this blanket is the semantic owner of (ASSIGN, INQUIRE ...).
@@ -579,17 +762,40 @@ DEFINITION: dict[str, Any] = {
         # (`EXEC SQL` / `INCLUDE X`, CBSA's style) satisfies. CardDemo's
         # app-transaction-type-db2 programs use the one-line form, so 6 copybook
         # edges (CSDB2RWY, CSDB2RPY and the DCLGEN .dcl members) were lost.
+        # #4303: a COPY / EXEC SQL INCLUDE also opens a statement after a separator period on the
+        # same line (`01  WS-REC.  COPY CPYB.`, `01 PARENT. COPY A. COPY B. COPY C.` -- lsp fixtures
+        # TEST.CBL:18), each occurrence its own match. After a period only `COPY` and the full
+        # `EXEC SQL INCLUDE` count: a bare INCLUDE is the second line of the two-line EXEC SQL form.
         "import": re.compile(
-            r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*(?:EXEC[ \t]+SQL[ \t]+)?(?:COPY|INCLUDE)\b", re.I | re.M
+            r"(?:^(?:[0-9a-zA-Z"
+            + NATIONAL
+            + r" \t]{6}[ \-]?)?[ \t\u3000]*(?:EXEC[ \t\u3000]+SQL[ \t\u3000]+)?(?:COPY|INCLUDE)"
+            r"|(?<=\.)[ \t\u3000]+(?:COPY|EXEC[ \t\u3000]+SQL[ \t\u3000]+INCLUDE))\b"
+            r"|" + _LIBRARY_DIRECTIVE + r"(?=[ \t]+['\"]?[A-Z" + NATIONAL + WIDE_DIGITS + WIDE_HYPHENS + r"@#$0-9_-])",
+            re.I | re.M,
         ),
         "_dependency_capture": re.compile(
-            r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*(?:EXEC[ \t]+SQL[ \t]+)?(?:COPY|INCLUDE)[ \t\n]+['\"]?([A-Za-z0-9_-]+)['\"]?",
+            r"(?:(?:^(?:[0-9a-zA-Z"
+            + NATIONAL
+            + r" \t]{6}[ \-]?)?[ \t\u3000]*(?:EXEC[ \t\u3000]+SQL[ \t\u3000]+)?(?:COPY|INCLUDE)"
+            r"|(?<=\.)[ \t\u3000]+(?:COPY|EXEC[ \t\u3000]+SQL[ \t\u3000]+INCLUDE))[ \t\n\u3000]+|"
+            + _LIBRARY_DIRECTIVE
+            + r"[ \t]+)['\"]?([A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            # #8074: a PDS member name may carry the national characters @ # $ (the translator's COPY reads them)
+            + r"@#$a-z0-9_-]+)['\"]?",
             re.I | re.M,
         ),
         # 25. ownership: Authorship indicators.
         # #2882 contract: C1 `* Author :` comment lines join the AUTHOR. paragraph; `*> @author` is ownership's (doc released it, C4)
         "ownership": re.compile(
-            r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*AUTHOR\.\s+([^\n]+)|\*>[ \t]*@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^(?:[0-9a-zA-Z \t]{6}[*/\-]|[ \t]*\*>)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"^(?:[0-9a-zA-Z"
+            + NATIONAL
+            + r" \t]{6}[ \-]?)?[ \t]*AUTHOR\.\s+([^\n]+)|\*>[ \t]*@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^(?:[0-9a-zA-Z"
+            + NATIONAL
+            + r" \t]{6}[*/\-]|[ \t]*\*>)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -604,7 +810,11 @@ DEFINITION: dict[str, Any] = {
         # DOCUMENT CREATE/INSERT/SET/RETRIEVE), SOAPFAULT and the EXTRACT WEB/TCPIP/CERTIFICATE
         # inquiries are CICS's HTTP surface, not only WEB SEND / WEB READ.
         "ssr_boundaries": re.compile(
-            r"\bEXEC\s+CICS\s+(?:WEB\s+[A-Z]+|DOCUMENT\s+[A-Z]+|SOAPFAULT|EXTRACT\s+(?:WEB|TCPIP|CERTIFICATE))\b",
+            r"\bEXEC\s+CICS\s+(?:WEB\s+[A-Z"
+            + NATIONAL
+            + r"]+|DOCUMENT\s+[A-Z"
+            + NATIONAL
+            + r"]+|SOAPFAULT|EXTRACT\s+(?:WEB|TCPIP|CERTIFICATE))\b",
             re.I,
         ),
         # 32. events: Pub/Sub Network. Signal handlers and MQ bindings.
@@ -618,20 +828,36 @@ DEFINITION: dict[str, Any] = {
         # stated #2869 contract's; the declared events row excludes the receiving side).
         # SIGNAL EVENT is the CICS event-processing emit and stays.
         "events": re.compile(
-            r"\bEXEC\s+CICS\s+SIGNAL\s+EVENT\b|CALL\s+'(?:MQPUT|MQGET)'",
+            r"\bEXEC\s+CICS\s+SIGNAL\s+EVENT\b|CALL\s+['\"](?:MQPUT|MQGET)['\"]",
             re.I,
         ),
         # 33. dependency_injection: Inversion of Control.
         "dependency_injection": None,
         # 34. macros: Preprocessor Hooks. DEFINE directives.
         "macros": re.compile(
-            r"^(?:[0-9a-zA-Z \t]{6}[ \-]?)?[ \t]*DEFINE\s+[A-Z0-9_-]+\.|>>DEFINE",
+            r"^(?:[0-9a-zA-Z"
+            + NATIONAL
+            + r" \t]{6}[ \-]?)?[ \t]*DEFINE\s+[A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"0-9_-]+\.|>>DEFINE",
             re.I | re.M,
         ),
         # 35. pointers: Memory Map. Explicit pointer tracking.
         "pointers": re.compile(
             # #2990: EXEC CICS ADDRESS obtains the address of a CICS area (COMMAREA, EIB, CWA).
-            r"\b(?:POINTER|PROCEDURE-POINTER|FUNCTION-POINTER)\b|\bADDRESS\s+OF\b|\bEXEC\s+CICS\s+ADDRESS\b",
+            # #11125: a name is not a pointer (`WS-POINTER`, `CUST-ADDRESS OF REC`), and `[WITH] POINTER idx` in
+            # STRING / UNSTRING is a character position, not an address: a bare POINTER counts only when no
+            # identifier follows it, other than a data clause word.
+            r"(?<![\w'\""
+            + NATIONAL
+            + WIDE_HYPHENS
+            + r"-])(?:(?:PROCEDURE|FUNCTION)-POINTER(?![\w-])|POINTER-(?:32|64)(?![\w-])"
+            r"|POINTER(?![\w-])(?!\s+(?!(?:VALUES?|SYNC|SYNCHRONIZED|TO|IS|REDEFINES|OCCURS|GLOBAL|EXTERNAL|BASED)"
+            r"(?![\w-]))\w)"
+            r"|ADDRESS\s+OF(?![\w-])|EXEC\s+CICS\s+ADDRESS(?![\w-])"
+            r"|SET(?:\s+[\w-]+){1,8}?\s+TO\s+ENTRY(?![\w-]))",
             re.I,
         ),
         # 36. memory_alloc: Manual Memory Management. Heap and CICS allocation.
@@ -650,7 +876,7 @@ DEFINITION: dict[str, Any] = {
         # diagnostic message (the CEEMOUT class).
         "telemetry": re.compile(
             r"\b(?:EXEC\s+CICS\s+(?:WRITEQ\s+TD|WRITE\s+JOURNALNAME|WRITE\s+OPERATOR|DUMP\s+TRANSACTION|ENTER\s+TRACENUM)"
-            r"|EXEC\s+DLI\s+LOG|CEE3DMP|CEEMOUT|CEEDUMP)\b|CALL\s+'DSNTIAR'",
+            r"|EXEC\s+DLI\s+LOG|CEE3DMP|CEEMOUT|CEEDUMP)\b|CALL\s+['\"](?:DSNTIAR|CEE3DMP|CEEMOUT|CEEDUMP)['\"]",
             re.I,
         ),
         # 39. debug_prints (Debug Artifacts / Unstructured Outputs): Standard output.
@@ -671,7 +897,7 @@ DEFINITION: dict[str, Any] = {
             r"|\bEXEC\s+CICS\s+BIF\s+DEEDIT\b",
             re.I,
         ),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts) Aborting execution.
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort) Aborting execution.
         # #2485: `EXEC CICS ABEND` terminates the task abnormally and is the
         # CICS sibling of `STOP RUN` -- 91 occurrences across 47 crucible
         # files, none of which recorded an abort before this. Deliberately NOT
@@ -683,16 +909,16 @@ DEFINITION: dict[str, Any] = {
         # #2990: CALL 'CEE3ABD' is the Language Environment abend service -- the batch
         # sibling of EXEC CICS ABEND (8 crucible calls, ipc-only before this).
         "panics_and_aborts": re.compile(
-            r"\b(?:STOP\s+RUN|EXIT\s+PROGRAM|GOBACK|EXEC\s+CICS\s+ABEND)\b|CALL\s+'CEE3ABD'", re.I
+            r"\b(?:STOP\s+RUN|EXIT\s+PROGRAM|GOBACK|EXEC\s+CICS\s+ABEND)\b|CALL\s+['\"]CEE3ABD['\"]", re.I
         ),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses) (Forced waits).
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay).
         # #2990: SUSPEND yields the task to CICS (a forced pause); also concurrency's.
         "thread_sleeps": re.compile(r"\bEXEC\s+CICS\s+(?:DELAY|SUSPEND)\b", re.I),
         # 43. bitwise_ops (Bitwise Operations) (Modern intrinsic bitwise).
         "bitwise_ops": re.compile(r"\bFUNCTION\s+(?:BIT-AND|BIT-OR|BIT-XOR|BIT-NOT)\b", re.I),
         # 44. sync_locks (Resource Management & Stability)
         "sync_locks": re.compile(r"\bEXEC\s+CICS\s+ENQ\b", re.I),
-        # 45. immutability_locks (Immutability Constraints) Immutability.
+        # 45. immutability_locks (Immutability (const/readonly/final)) Immutability.
         "immutability_locks": re.compile(
             r"(?<![\w'-])(CONSTANT)(?![\w-])", re.I
         ),  # #2772 C3: hyphen/quote guards -- AN-CONSTANT is a name, not a lock (the #2888 cobol shape)
@@ -703,7 +929,7 @@ DEFINITION: dict[str, Any] = {
         "cleanup": re.compile(
             r"(?<![\w\'-])(CLOSE|FREE|DELETE)(?![\w-])|\bEXEC\s+CICS\s+(?:ENDBR|SPOOLCLOSE)\b", re.I
         ),  # #2888 C3: \\b fired inside 9000-DALYTRAN-CLOSE and \'CLOSE...\' literals; END-DECLARATIVES is a structural closer (#2869\'s END-* family); DELETE removes a record (#2843)
-        # 47. encapsulation (Encapsulation / Access Modifiers)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # #2766: LOCAL-STORAGE SECTION dropped -- it is per-invocation memory
         # allocation (recursion support), not a name-visibility marker. PRIVATE is
         # OO COBOL's genuine non-public marker.
@@ -711,7 +937,12 @@ DEFINITION: dict[str, Any] = {
         # 48. listeners (Event Listeners / Observers)
         # #2990: HANDLE AID registers a handler for a terminal attention key (PF/PA/ENTER)
         # -- a registration to receive from the terminal; CONVERSE is a send+receive pair.
-        "listeners": re.compile(r"\b(?:MQGET|EXEC\s+CICS\s+(?:RECEIVE|CONVERSE|HANDLE\s+AID))\b", re.I),
+        # Literal shield (batch 2, 2026-11-30): a called program's name is a string literal (`CALL 'MQGET'`), so an arm that
+        # reads the name must start its match at CALL (code), or the default `outside_literals` filter drops it; the same
+        # name inside a DISPLAY / MOVE message is still dropped.
+        "listeners": re.compile(
+            r"\bCALL\s+['\"]MQGET['\"]|\b(?:MQGET|EXEC\s+CICS\s+(?:RECEIVE|CONVERSE|HANDLE\s+AID))\b", re.I
+        ),
         # 49. test_skip (Bypassed Tests / Ignored Specs)
         "test_skip": re.compile(r"\b(IGNORE)\b", re.I),
         # --- PHASE 3: HYBRID DOMAIN SENSORS (COBOL Specifics) ---
@@ -732,9 +963,7 @@ DEFINITION: dict[str, Any] = {
             # #2990: EXEC CICS TRANSFORM DATATOXML / XMLTODATA / DATATOJSON / JSONTODATA.
             r"(?i)\b(UNSTRING|STRING|JSON\s+PARSE|JSON\s+GENERATE|XML\s+PARSE|XML\s+GENERATE|EXEC\s+CICS\s+TRANSFORM)\b"
         ),
-        "regex_execution": re.compile(
-            r"(?i)\b(INSPECT|TALLYING|REPLACING)\b"
-        ),  # COBOL's hardware-level string manipulation engine
+        "regex_execution": None,  # #12095: `INSPECT` / `TALLYING` / `REPLACING` do literal substring work, which the contract excludes; cobol has no regex. Stated absence.
         # BUG FIX (severe ReDoS): `\s+.*\s+FROM` has three adjacent
         # quantifiers whose character sets overlap (`.` matches
         # whitespace too), so the engine can partition the space between
@@ -748,7 +977,11 @@ DEFINITION: dict[str, Any] = {
         # (119 crucible blocks in 51 files, no owner before this); the date intrinsics
         # convert between calendar forms; CEEGMT/CEEDATM/... are the LE date services.
         "time_date_logic": re.compile(
-            r"(?i)\bACCEPT\s+[A-Za-z0-9_-]+\s+FROM\s+(?:DATE|TIME|DAY-OF-WEEK|DAY)\b|\b(?:CURRENT-DATE|WHEN-COMPILED)\b"
+            r"(?i)\bACCEPT\s+[A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]+\s+FROM\s+(?:DATE|TIME|DAY-OF-WEEK|DAY)\b|\b(?:CURRENT-DATE|WHEN-COMPILED)\b"
             r"|\bEXEC\s+CICS\s+(?:ASKTIME|FORMATTIME|CONVERTTIME)\b"
             r"|\bFUNCTION\s+(?:INTEGER-OF-DATE|DATE-OF-INTEGER|INTEGER-OF-DAY|DAY-OF-INTEGER|DATE-TO-YYYYMMDD"
             r"|DAY-TO-YYYYDDD|YEAR-TO-YYYY|SECONDS-PAST-MIDNIGHT|SECONDS-FROM-FORMATTED-TIME"
@@ -790,12 +1023,44 @@ DEFINITION: dict[str, Any] = {
         # #3359: `(?<![\w-])`, not `\b` -- the scope terminators `END-PERFORM` /
         # `END-CALL` end in the verb, so `\b` let the NEXT statement's first word
         # (`END-PERFORM` newline `MOVE ...`) be captured as a callee.
-        "calls_out": re.compile(r"(?i)(?<![\w-])(?:PERFORM|CALL)\s+['\"]?([A-Za-z0-9_-]+)['\"]?"),
+        # #4305: three inline PERFORM forms name no paragraph either. `EXIT PERFORM [CYCLE]` leaves an
+        # inline loop: it is consumed by its own alternative, which captures nothing (an empty callee,
+        # dropped by the detector). `PERFORM WS-N TIMES` / `PERFORM 3 TIMES` count an inline loop: a
+        # name followed by TIMES is the count, while `PERFORM PARA-X 3 TIMES` keeps PARA-X. The name
+        # must end at a word end, so backtracking can never shorten `WS-N` to `WS-` to dodge TIMES.
+        "calls_out": re.compile(
+            r"(?i)(?<![\w-])(?:EXIT\s+PERFORM(?:\s+CYCLE)?(?![\w-])|(?:PERFORM|CALL"
+            r"|(?:INPUT|OUTPUT)\s+PROCEDURE(?:\s+IS(?![\w-]))?)\s+['\"]?([A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]+)(?![A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-])(?!"
+            # #5637: the count may be subscripted / reference-modified (`WS-N(WS-I) TIMES`,
+            # one nested paren level) or qualified (`WS-N OF WS-REC(2) TIMES`): still a count.
+            + r"(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?"
+            + r"(?:\s+(?:OF|IN)\s+[A-Z"
+            + NATIONAL
+            + WIDE_DIGITS
+            + WIDE_HYPHENS
+            + r"a-z0-9_-]+(?:\s*\([^()]*(?:\([^()]*\)[^()]*)*\))?)*"
+            + r"\s+TIMES(?![\w-]))['\"]?)"
+        ),
         # #3393: in `CALL 'SUBPROG'` the literal IS the callee (as JCL's PGM=
         # is), but the literal shield blanked it before calls_out ran, so only
         # `CALL WS-PGM` and PERFORM reached calls_out_to. A literal right after
         # this verb is kept (detector._blank_literals_except_callee).
         "_calls_out_literal_callee": re.compile(r"(?i)(?<![\w-])CALL\s+$"),
+        # #4304: an `EXEC SQL CALL MYSCHEMA.GETCUST (...)` / `EXEC SQL CALL UPDPROC END-EXEC` is a DB2
+        # stored-procedure call, not a COBOL CALL -- read as one, the schema qualifier became a callee.
+        # Every EXEC ... END-EXEC block (SQL, CICS, DLI, ...) is blanked before calls_out scans the unit.
+        # A block never runs across another EXEC, so a missing END-EXEC masks nothing beyond it.
+        "_calls_out_masked_blocks": re.compile(
+            r"(?i)(?<![\w-])EXEC\s+\w+(?!\w)(?:(?!(?<![\w-])EXEC\s)[\s\S])*?(?<![\w-])END-EXEC(?![\w-])"
+        ),
         # #3359 (contract C2): the inline PERFORM forms (`PERFORM VARYING ...`,
         # `PERFORM UNTIL ...`, `PERFORM WITH TEST ...`) name no paragraph.
         "_calls_out_ignore": frozenset(
@@ -803,13 +1068,16 @@ DEFINITION: dict[str, Any] = {
                 "varying",
                 "until",
                 "with",
+                # #4305: `PERFORM TEST BEFORE|AFTER ...` (WITH omitted) and GnuCOBOL / Micro Focus
+                # `PERFORM FOREVER` are inline loops too.
+                "test",
+                "forever",
             }
         ),
-        # #3362: GO TO <paragraph|section> -- an unconditional transfer of control.
-        # First target only for `GO TO A B C DEPENDING ON X` (one occurrence on
-        # the whole crucible). WHENEVER ... GO TO (embedded SQL) is excluded: that
-        # installs a handler, it does not transfer here.
-        "_transfers_out": re.compile(r"(?i)(?<!SQLERROR\s)(?<!SQLWARNING\s)(?<!FOUND\s)\bGO\s+TO\s+([A-Za-z0-9_-]+)"),
+        # #3362: GO TO <paragraph|section> -- an unconditional transfer of control. A scanner, not a
+        # regex: TO is optional and DEPENDING ON names a list of targets (#10731).
+        "_transfers_out": _scan_transfers,
+        "_calls_out_file_pass": cobol_section_pass,
         # #3197: a paragraph/section header begins a SENTENCE. `func_start`
         # alone cannot see that -- the deciding context is the PREVIOUS line,
         # and a lookbehind cannot span one -- so the last line of a multi-line

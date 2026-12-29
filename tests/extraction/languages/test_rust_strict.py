@@ -49,7 +49,8 @@ _RUST_SIMPLE_CASES = [
     ("state_mutation", "x = 2;", "let mut x = 1;"),  # #2765: `mut` marks the binding; the write is the assignment
     ("dead_code", "// fn foo() {}", "// just a note"),
     ("doc", "/// doc comment", "// just a note"),
-    ("test", "assert!(x)", "let x = 1;"),
+    # owner ruling 2026-12-28 (#12170, overturning #11123): std's `assert!` is safety's runtime guard (C1), not test's
+    ("test", "#[test]", "assert!(x)"),
     ("concurrency", "async fn foo() {}", "fn foo() {}"),
     ("ui_framework", "html! { <div></div> }", "let x = 1;"),
     ("closures", "let f = |a| { a + 1 };", "let x = 1;"),
@@ -57,7 +58,8 @@ _RUST_SIMPLE_CASES = [
     ("decorators", "#[derive(Debug)]", "let x = 1;"),
     ("generics", "fn foo<T>(x: T) {}", "let x = 1;"),
     ("comprehensions", ".map(|x| x + 1)", "let x = 1;"),
-    ("scientific", "let x: f64 = 1.0;", "let x = 1;"),
+    # #12195 (owner ruling 2026-12-28): the primitive `f64` is not a site; a float math method is.
+    ("scientific", "let r = x.sqrt();", "let x: f64 = 1.0;"),
     ("reflection_metaprogramming", "macro_rules! foo {}", "let x = 1;"),
     ("import", "use std::collections::HashMap;", "let x = 1;"),
     ("ownership", "// Author: Jane Doe", "// just a note"),
@@ -74,7 +76,7 @@ _RUST_SIMPLE_CASES = [
     ("panics_and_aborts", 'panic!("oops")', "let x = 1;"),
     ("thread_sleeps", "std::thread::sleep(d)", "let x = 1;"),
     ("bitwise_ops", "x << 2", "let x = 1;"),
-    ("sync_locks", "Mutex::new(x)", "let x = 1;"),
+    ("sync_locks", "m.lock().unwrap();", "Mutex::new(x)"),
     ("immutability_locks", "const X: i32 = 1;", "let x = 1;"),
     ("cleanup", "drop(x)", "let x = 1;"),
     ("encapsulation", "pub(crate) fn foo() {}", "fn foo() {}"),
@@ -86,7 +88,24 @@ _RUST_SIMPLE_CASES = [
     ("serialization_parsing", "serde_json::from_str(s)", "let x = 1;"),
     ("regex_execution", "Regex::new(pattern)", "let x = 1;"),
     ("time_date_logic", "std::time::Instant::now()", "let x = 1;"),
+    ("time_date_logic", "Instant::now()", "let x = 1;"),
+    ("time_date_logic", "Duration::from_secs(1)", "let x = 1;"),
+    ("time_date_logic", "SystemTime::now()", "let x = 1;"),
+    ("time_date_logic", "Instant::now()", "MyInstant::now()"),
+    ("panics_and_aborts", "unreachable!()", "let unreachable_code = 1;"),
+    ("panics_and_aborts", "unimplemented!()", "let unimplemented_x = 1;"),
     ("ipc_rpc_bridges", 'std::process::Command::new("ls")', "let x = 1;"),
+    ("panics_and_aborts", "exit(1)", "let exit_code = 1;"),
+    ("panics_and_aborts", "exit(1)", "fn exit(code: i32) {}"),
+    ("panics_and_aborts", "exit(1)", "app.exit(1)"),
+    ("thread_sleeps", "sleep(Duration::from_secs(1))", "let sleeper = 1;"),
+    ("thread_sleeps", "time::sleep(d).await", "let sleeper = 1;"),
+    ("thread_sleeps", "thread::sleep(d)", "fn sleep(d: u64) {}"),
+    ("thread_sleeps", "sleep(d)", "worker.sleep(d)"),
+    ("io", "TcpStream::connect(addr)", "let tcp_stream_x = 1;"),
+    ("io", "TcpListener::bind(addr)", "let x = 1;"),
+    ("io", "OpenOptions::new()", "let x = 1;"),
+    ("io", "io::stdout().flush()", "let x = 1;"),
 ]
 
 
@@ -146,7 +165,8 @@ def test_rust_macro_invocation_boundary_regression():
     """
     old_patterns = {
         "high_risk_execution": re.compile(r"\b(panic!|todo!|unimplemented!|process::exit|abort)\b"),
-        "test": re.compile(
+        # the assertion macros were `test`'s then; owner ruling 2026-12-28 (#12170) moved them to `safety` (C1)
+        "safety": re.compile(
             r"#\[(?:tokio::)?test\]|#\[cfg\(test\)\]|\b(?:assert!|assert_eq!|assert_ne!)\b|\b(?:describe|it|test)\s*\("
         ),
         "globals": re.compile(r"\b(static\s+mut|lazy_static!|OnceCell|OnceLock|LazyLock|std::env::var)\b"),
@@ -162,7 +182,7 @@ def test_rust_macro_invocation_boundary_regression():
     }
     realistic = {
         "high_risk_execution": 'panic!("oops")',
-        "test": "assert!(x)",
+        "safety": "assert!(x)",
         "globals": "lazy_static! { static ref X: u32 = 5; }",
         "reflection_metaprogramming": "macro_rules! foo { () => {}; }",
         "macros": "macro_rules! foo { () => {}; }",
@@ -182,7 +202,7 @@ def test_rust_macro_invocation_boundary_regression():
     assert RUST_RULES["high_risk_execution"].search("process::exit(1)")
     assert RUST_RULES["test"].search("#[test]")
     assert RUST_RULES["globals"].search("static mut X: u32 = 5;")
-    assert RUST_RULES["reflection_metaprogramming"].search("std::mem::transmute(x)")
+    assert RUST_RULES["safety_bypasses"].search("std::mem::transmute(x)")  # #12170: raw memory
     assert RUST_RULES["macros"].search("#[proc_macro]")
     assert RUST_RULES["inline_asm"].search('core::arch::asm!("nop")')
     assert RUST_RULES["telemetry"].search("#[instrument]")
@@ -273,6 +293,62 @@ def test_rust_bitwise_ops_vs_closures_no_false_collision():
     assert not closures.search(shift)
 
 
+def test_rust_bitwise_ops_counts_binary_and_or_in_operator_position_9340():
+    """#9340: `&` / `|` / `&=` / `|=` count between operands; references, closure pipes and or-patterns do not."""
+    rule = RUST_RULES["bitwise_ops"]
+    counts = [
+        "let m = a & b;",
+        "let m = x | y;",
+        "flags |= F;",
+        "mask &= k;",
+        "let m = (a) & mask;",
+        "let m = v[i] | 1;",
+        "let m = x as u32 & 0xff;",
+        "v.iter().map(|a| a | 1)",
+        "let r = ((i128::from(a)) >> 64) as i64;",
+    ]
+    for line in counts:
+        assert rule.search(line), line
+    ignored = [
+        "let r = &x;",
+        "f(&mut y);",
+        "for a in &v {",
+        "return &x;",
+        "let r = &*p;",
+        "fn f(x: &str) {}",
+        "let f = |a| a + 1;",
+        "let f = move |x| x;",
+        "if a && b {}",
+        "if a || b {}",
+        "Some(1) | Some(2) => 1,",
+        "fn f() -> Poll<io::Result<()>> {",
+        "let v: Vec<Vec<T>> = x;",
+    ]
+    for line in ignored:
+        assert not rule.search(line), line
+
+
+def test_rust_io_skips_error_and_address_type_paths_9340():
+    """#9340: `std::io::Error`, `IoSlice`, `std::net::SocketAddr`, `Shutdown` move no data; the operations still count."""
+    rule = RUST_RULES["io"]
+    for line in (
+        "fn f() -> std::io::Result<usize> {",
+        "fn f() -> Result<(), std::io::Error> {",
+        "bufs: &[std::io::IoSlice<'_>],",
+        "addr: std::net::SocketAddr,",
+        "s.shutdown_std(std::net::Shutdown::Write);",
+    ):
+        assert not rule.search(line), line
+    for line in (
+        "let f = std::fs::File::open(p)?;",
+        "let s = TcpStream::connect(a).await?;",
+        "let d = UnixDatagram::bind(p)?;",
+        "let l = std::net::TcpListener::bind(a)?;",
+        "let i = std::io::stdin();",
+    ):
+        assert rule.search(line), line
+
+
 def test_rust_explicit_casts_vs_pointers_no_false_collision():
     """
     Known ambiguity pattern from the issue template (already found in C:
@@ -291,6 +367,26 @@ def test_rust_explicit_casts_vs_pointers_no_false_collision():
     raw_ptr = "let p: *const i32 = &x;"
     assert pointers.search(raw_ptr)
     assert not explicit_casts.search(raw_ptr)
+
+
+def test_rust_explicit_casts_raw_pointer_cast_and_encapsulation_pub_in_path_9471():
+    """#9471: `as *const T` / `as *mut T` is a cast; `pub(in path)` is a restricted-visibility marker."""
+    casts = RUST_RULES["explicit_casts"]
+    for line in ("let p = x as *const u8;", "let p = x as *mut T;", "f(&mut v as *mut _)", "x as  *const u8"):
+        assert casts.search(line), line
+    for line in ("use a::b as c;", "<T as Trait>::f()", "let p: *const u8 = q;", "x as *constant", "alias *const u8"):
+        assert not casts.search(line), line
+    encap = RUST_RULES["encapsulation"]
+    for line in ("pub(in crate::a) fn f() {}", "pub(in super::b::c) struct S;", "pub(in  a) const X: u8 = 1;"):
+        assert encap.search(line), line
+    for line in (
+        "pub fn f() {}",
+        "pub(in) fn f() {}",
+        "my_pub(in a) fn f() {}",
+        "pub(inx) fn f() {}",
+        "pub(in a b) fn f() {}",
+    ):
+        assert not encap.search(line), line
 
 
 def test_rust_intentional_double_classification_sweep():
@@ -390,7 +486,8 @@ def test_rust_branch_deep_cases():
     assert branch.search("if let Some(x) = y {")
     assert branch.search("while let Ok(x) = stream.next().await {")
     assert branch.search("foo()?.bar()")
-    assert branch.search("x && y || z")
+    assert not branch.search("x && y || z")  # short_circuit now (#8862)
+    assert RUST_RULES["short_circuit"].search("x && y || z")
     assert branch.search("break 'outer;")
     assert branch.search("continue 'inner;")
     assert branch.search("} else if {")
@@ -399,6 +496,9 @@ def test_rust_branch_deep_cases():
     assert not branch.search("let r#if = true;")
     assert not branch.search("'loop: {")  # The 'loop itself shouldn't trigger branch
     assert not branch.search("T: ?Sized")
+    # #8868: `?` is a conditional early return, a branch; a `?` in a string or a `?Sized` bound is not
+    assert branch.search("let v = read(path)?;")
+    assert not branch.search("fn f<T: ?Sized>(x: &T) {}")
 
 
 def test_rust_args_deep_cases():
@@ -456,3 +556,20 @@ def test_rust_structural_boundaries_deep_cases():
     assert not sb.search("r#let")
     assert not sb.search("r#type")
     assert not sb.search("'yield")
+
+
+def test_rust_class_start_counts_macro_body_types_11125():
+    """A type declared inside a macro invocation's token tree counts (#11125).
+
+    tree-sitter reads a macro body as opaque tokens, so the family oracle misses these (tokio ``cfg_*!``,
+    syn ``ast_struct!``, serde ``macro_rules!`` visitors: the whole Rust class_start surplus on the crucible).
+    The rule counts them on purpose; a ruling that changes this must change this test.
+    """
+    class_start = RUST_RULES["class_start"]
+    for src in (
+        "cfg_net! {\n    pub struct UdpSocket {\n        io: u8,\n    }\n}",
+        "ast_struct! {\n    pub struct DeriveInput {\n    }\n}",
+        "macro_rules! m {\n    () => {\n        struct FieldVisitor;\n    };\n}",
+        "cfg_rt! {\n    pub(crate) enum Kind {\n        A,\n    }\n}",
+    ):
+        assert class_start.search(src), src

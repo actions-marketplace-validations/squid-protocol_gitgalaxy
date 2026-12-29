@@ -1,3 +1,6 @@
+---
+description: "This visualization module generates dependency indicators around file nodes based on external import volumes."
+---
 # External Dependency Rings
 
 > **File Reference:** [`gitgalaxy/core/detector.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/core/detector.py)

@@ -11,7 +11,8 @@ from pathlib import Path
 import pytest
 
 from gitgalaxy.tools.cobol_to_cobol.completeness_report import render_markdown
-from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir, scan_to_db
+from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import load_galaxy_ir
+from scan_server import scan_to_db
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import mainframe_corpus as mc  # noqa: E402
@@ -83,23 +84,29 @@ PINNED = {
     # #3578: the five `SEND MAP(CCARD-NEXT-MAP)` maps, moved from LIT-THISMAP, now resolve.
     "aws-mainframe-modernization-carddemo": {
         # #3710: + COBTUPDT (IKJEFT01 RUN PROGRAM) and 4 IMS programs (DFSRRC00 PARM), run by jobs now
-        "program calls": (70, 87), "copybooks": (173, 173), "transactions": (62, 73), "screens": (47, 47),
-        "data flows": (4945, 5054), "IMS PSBs": (7, 7), "batch entry": (16, 17),
+        # #4278: + the 3 EXEC SQL INCLUDE members inside records (CSDB2RWY ...), all resolved
+        "program calls": (70, 87), "copybooks": (176, 176), "transactions": (49, 55), "screens": (47, 47),
+        "data flows": (4953, 5054), "IMS PSBs": (7, 7), "batch entry": (16, 17),
     },
     "cics-banking-sample-application-cbsa": {
         # #3710: + BANKDATA, which IKJEFT01 RUN PROGRAM runs
-        "program calls": (143, 151), "copybooks": (88, 88), "transactions": (42, 47), "screens": (36, 37),
-        "data flows": (4742, 4743), "IMS PSBs": (0, 0), "batch entry": (1, 1),
+        # #4278: + 11 EXEC SQL INCLUDE members inside records (PROCDB2, ACCDB2, CONTDB2 ...)
+        # #4457: 4742 -> 4743 data flows -- GETSCODE's LITERAL-SORTCODE (COPY SORTCODE REPLACING) is a record now
+        "program calls": (143, 151), "copybooks": (99, 99), "transactions": (42, 47), "screens": (36, 37),
+        "data flows": (4743, 4743), "IMS PSBs": (0, 0), "batch entry": (1, 1),
     },
     "cics-genapp": {
-        "program calls": (95, 101), "copybooks": (29, 29), "transactions": (74, 74), "screens": (52, 52),
-        "data flows": (1284, 1285), "IMS PSBs": (0, 0), "batch entry": (0, 0),
+        # #4278: + 11 EXEC SQL INCLUDE members inside records (LGCMAREA, LGPOLICY)
+        "program calls": (95, 101), "copybooks": (40, 40), "transactions": (57, 57), "screens": (52, 52),
+        "data flows": (1285, 1285), "IMS PSBs": (0, 0), "batch entry": (0, 0),
     },
     # #3576: PL/I main programs are scored too -- PSAM1 is run by RUNPSAM1.jcl; MACSAMP (the
     # macro-preprocessor showcase) and PSAM1LIB (a library copy of PSAM1) are run by no step.
     "zopeneditor-sample": {
+        # #4457: 327 -> 372 data flows -- the CUST-REC / CSTOUT-REC ... records of `COPY CUSTCOPY REPLACING
+        # ==:TAG:== BY ==CUST==` (SAM1, SAM1LIB, SAM2 and the multiroot copies) exist now
         "program calls": (8, 8), "copybooks": (6, 6), "transactions": (0, 0), "screens": (0, 0),
-        "data flows": (327, 374), "IMS PSBs": (0, 0), "batch entry": (4, 6),
+        "data flows": (372, 374), "IMS PSBs": (0, 0), "batch entry": (4, 6),
     },
     # #3576: DSF's 431 PL/I OPTIONS(MAIN) programs are scored: 310 are CICS (themselves or
     # through a %INCLUDEd member), 235 of them reached by a LINK / XCTL; with no CSD in the
@@ -109,7 +116,38 @@ PINNED = {
     # read from the code stream now, so it is the batch main its source says it is.
     "dsf": {
         "program calls": (6771, 6888), "copybooks": (0, 0), "transactions": (234, 309), "screens": (0, 2421),
-        "data flows": (149, 178), "IMS PSBs": (0, 1), "batch entry": (0, 129),
+        "data flows": (178, 178), "IMS PSBs": (0, 1), "batch entry": (0, 129),
+    },
+    # cicsdev's async credit-card example (#4270): ten CICS programs, no copybooks, BMS, JCL or CSD deck (the CICS
+    # resources are Eclipse bundle definitions, which no reader here takes). Every program call resolves (the LINK
+    # operands are VALUE-initialised data names, one-digit levels). Transactions 7 of 10: the 3 left are CICS
+    # programs no transaction reaches (the two front ends and one service have no transaction definition read).
+    "cics-async-api-credit-card-application-example": {
+        "program calls": (7, 7), "copybooks": (0, 0), "transactions": (7, 10), "screens": (0, 0),
+        "data flows": (42, 42), "IMS PSBs": (0, 0), "batch entry": (0, 0),
+    },
+    # IBM example-health-apis (#8120, the first blind estate, burned after trial start #8154): 29 CICS programs.
+    # Measured on the scan at the pin; the unresolved calls and the one copybook are members the repository does not ship.
+    "example-health-apis": {
+        "program calls": (31, 40), "copybooks": (64, 65), "transactions": (34, 38), "screens": (31, 31),
+        "data flows": (689, 693), "IMS PSBs": (0, 0), "batch entry": (0, 0),
+    },
+    # IBM DBB MortgageApplication (estate 4): every program call resolves; the last, EPSCSMRT's dynamic CALL
+    # WS-CALLED-PROGRAM, since #4736 (a MOVE from an element of its VALUE table). Most
+    # unresolved data-flow operands are in that generated web-service wrapper. EPSMLIST
+    # is reached by no transaction in the repository (no CSD), and EPSCSMRT is a batch
+    # driver no JCL step runs. #4242: EPSCSMRD (the web-service wrapper, `PROGRAM-ID. 'EPSCSMRD'.`) records
+    # its program since the quoted name is read; it is a CICS program no transaction here reaches.
+    # #4245: 549/567 data flows -- EPSCSMRD holds 13 programs, and only the first one's DATA
+    # DIVISION was read, so 408 operands of the other 12 resolved to nothing. Of the 18 left,
+    # 11 are EPSCSMRD's XML PARSE special registers (XML-TEXT / XML-NTEXT read as items) and 7
+    # are EPSCSMRT's; `MOVE XML-CODE TO ERROR-CODE` now resolves its target and counts as
+    # `system`, out of the denominator.
+    # #4447: CALLs between the sibling programs of one member now resolve (epscsmrd.cbl holds 13
+    # programs, eleven siblings and two nested): program calls 7 -> 18 of 19.
+    "dbb-mortgage-application": {
+        "program calls": (19, 19), "copybooks": (11, 11), "transactions": (2, 4), "screens": (7, 7),
+        "data flows": (549, 567), "IMS PSBs": (0, 0), "batch entry": (0, 1),
     },
     # #3512: ECS001 ("Sample CICS program initiated via a terminal") issues only
     # EXEC CICS WEB, so it read as a batch program until WEB commands drew rows; it
@@ -122,6 +160,7 @@ PINNED = {
 }  # fmt: skip
 
 
+@pytest.mark.slow(reason="scans a whole pinned corpus (15.4s on a CI runner); the scan cannot be shared across corpora")
 @pytest.mark.parametrize("corpus", mc.load_manifest(), ids=lambda c: c["name"])
 def test_pinned_corpus_completeness(corpus):
     """Local only: skipped unless the corpus is fetched at its pin."""

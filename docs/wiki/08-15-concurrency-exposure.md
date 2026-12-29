@@ -1,3 +1,6 @@
+---
+description: "Evaluates the density of asynchronous execution primitives and multithreading logic within a source file."
+---
 # Concurrency Exposure
 
 > **File Reference:** [`gitgalaxy/metrics/signal_processor.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/metrics/signal_processor.py)

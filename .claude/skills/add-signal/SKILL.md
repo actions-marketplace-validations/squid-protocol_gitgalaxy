@@ -27,7 +27,8 @@ are the ground truth):
   `SHORT_KEY_MAP`, `DNA_SOURCES`, `SURFACE_FAMILIES`, zero producers): vector width is
   unchanged, `feature_contract_sha` and `test_archetype_parity`'s pins DO NOT move — if the
   sha moves, stop, something else is wrong. But the dimension goes constant-zero → live, so
-  an archetype retrain (`train-archetypes` skill) is owed AT merge, not eventually.
+  an archetype retrain (the "Archetype brain retrain" workflow in `docs/ecosystem.md`) is
+  owed AT merge, not eventually.
 - **Brand-new non-`sec_` key**: widens the archetype vector — retrain AND
   `EXPECTED_CONTRACT_SHA` re-pin are mandatory, plus all four wiring sites in
   `analysis_lens.py` and a `record_keeper.py` short key. Budget accordingly.
@@ -58,7 +59,7 @@ without `-x` and triage the tally instead.
    know: `orphan-contract` fires while no language defines the key (fine mid-PR);
    `missing-contract` fires the moment one does — land the trio and the rules together.
 2. **Rollout parity = the sibling set, exactly.** The canonical "real language" set is the
-   files carrying `serialization_parsing` (38 today); data/markup formats carry no sensor
+   files carrying `serialization_parsing` (44 as of 2026-11); data/markup formats carry no sensor
    keys at all. Every file in the set gets a rule OR an explicit `None` with a one-line
    morphology rationale — an absent key is an unreviewed absence. Verify with one line:
    `set(has(new_key)) == set(has("serialization_parsing"))` over `LANGUAGE_DEFINITIONS`.
@@ -87,29 +88,32 @@ without `-x` and triage the tally instead.
    positive/negative case per live rule (`test_every_non_none_rule_has_a_simple_case`).
    Add the key to all six baselines, to the None-sets where the rule is `None`, cases where
    it is live, and move any re-homed construct's cases/separations/pathological rows to the
-   new owner. Then run `pytest tests/extraction/languages/ -q` in full.
+   new owner. Then run `pytest tests/extraction/languages/ -q` in full. If the new key GATES
+   extraction (read without a default), also declare it in `MOCK_LANG_DEFS`
+   (`tests/core_engine/test_detector.py`), or `test_detector_classification_and_wiring` fails.
 7. **Full audits.** `signal_contract_audit.py --ci`, `dead_key_audit.py`,
    `pytest tests/core_engine/` (parity + vector width), then the whole suite without `-x`.
    Known environmental reds in a zero-dep venv: the ML-gated `test_security_auditor` block
    and the fidelity-freshness pin — confirm they fail identically on an unmodified main
    worktree before blaming your diff, and say so in the PR.
 8. **Golden masters — leaf-only, both fixtures (#3005 discipline).** Scan the crucible with
-   the branch engine (`PYTHONPATH` beats the editable install, so the venv's `galaxyscope`
+   the branch engine (`PYTHONPATH` beats the editable install, so the venv's `gitgalaxy scan`
    runs your worktree): `GITGALAXY_DISABLE_GIT_HISTORY=1` + the license key, then diff with
    `tests/golden_diff.py`. Every structural mismatch must be your signal's leaves; patch
    exactly those into BOTH `golden_master_audit/` and `golden_master_zero_dep_audit/`
    — never `--update` wholesale. Traversal: group keys are directory paths
    (`"solidity/openzeppelin"`), files live under `[group]["Files"][path]`, the per-file node
-   is `"7. Structural Signatures (Net Mitigated Signals)"` keyed by the FRIENDLY name
-   (`"Auth Middleware"`, not `def_auth`), zeros already present. Serialize with
-   `json.dumps(d, indent=4, ensure_ascii=True)` — any other convention rewrites the 58MB
-   file (a 0.16.6-formatted dump shrank it 14MB; content-equal, diff-poisoned). Sanity: the
-   byte delta should be roughly the digits you changed. Dep-context mismatches
+   is `"7. Structural Signatures (Net Mitigated Signals)"` keyed by the display name (`signal_display_name`)
+   (`"Authentication & Permission Checks"`, not `def_auth`), zeros already present. The fixtures are a split
+   store (#3384): read and write them only through `tests/golden_store.py` (`load()` /
+   `write()`), never a hand-rolled `json.dumps`. Sanity: the diff should be roughly the
+   digits you changed. Dep-context mismatches
    (`Missing Dependencies/...`, `Zero-Dependency Mode Active`) are your local env, not drift.
-9. **CI formatting.** The zero-tolerance `ruff format --check` runs pinned `ruff==0.16.0`
-   over `gitgalaxy/` ONLY (`tests/ruff_audit.py`'s `SCAN_ROOT`). The v6 venv's newer ruff
-   formats implicit string concats differently — check with the pinned version
-   (`pip install --target <scratch> ruff==0.16.0`) and ignore its complaints about `tests/`.
+9. **CI formatting.** The zero-tolerance `ruff format --check` runs the ruff pinned in
+   `ci/requirements/lint.in` (CI's pin) over `gitgalaxy/` ONLY
+   (`tests/ruff_audit.py`'s `SCAN_ROOT`). A differently-versioned local ruff can format
+   implicit string concats differently — check with the pinned version
+   (`pip install --target <scratch> ruff==<lint.in pin>`) and ignore its complaints about `tests/`.
 
 ## Delegation
 

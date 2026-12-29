@@ -11,15 +11,15 @@
 #   func_fan_out   -- distinct functions it calls.
 #
 # The transitive blast radius (everything upstream of a function) is a QUERY,
-# not a column: tests/tools/function_blast_radius.py / the recursive CTE in
+# not a column: tools/sensors/neighbourhood.py (`reachable`) / the recursive CTE in
 # docs/function_call_graph.md. graph_engine.reach_counts computes it for every
 # node at once with bitsets, which is O(N^2) bits -- it exceeded any sane work
 # budget on every real repository measured (cpython's 93k functions,
 # elasticsearch's 305k), so a column would have been NULL almost everywhere.
 #
 # WHAT IS AN EDGE (decided by the #3327 contract and #3328):
-#   - only scoped/unique resolutions (class, qualified, file, import, unique);
-#     an ambiguous pair (unseen, nearest, receiver, tie) is never an edge, so a common
+#   - only scoped/unique resolutions (CONFIDENT_RESOLUTIONS in call_resolver.py);
+#     an ambiguous pair (unseen, nearest, receiver, overload, tie) is never an edge, so a common
 #     name cannot pool fan-in onto whichever definition happened to be nearest;
 #   - only function targets: a constructor call that resolved to a class has no
 #     function node to land on;
@@ -31,7 +31,7 @@
 # networkx, identical numbers in every mode. Nothing here feeds a risk score or
 # a file-level column -- #3333 decides whether it ever should.
 # ==============================================================================
-from typing import Any, Optional
+from typing import Any
 
 from gitgalaxy.core.call_resolver import CONFIDENT_RESOLUTIONS
 from gitgalaxy.core.graph_engine import GraphIndex, pagerank
@@ -74,7 +74,7 @@ def function_metrics(
         return {}
     index = GraphIndex(nodes, ((a, b, 1.0) for a, b in edges))
     try:
-        ranks: Optional[list[float]] = pagerank(index)
+        ranks: list[float] | None = pagerank(index)
     except RuntimeError:
         ranks = None
 

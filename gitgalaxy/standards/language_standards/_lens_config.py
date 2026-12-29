@@ -71,11 +71,18 @@ LENS_CONFIG: LensConfig = {
         ".y",
         ".m",
         ".map",
+        ".fs",
         ".sql",
         ".ddl",
         ".dml",
         ".asm",
         ".cmd",
+        ".mac",
+        # #5624: Argonaut / Devpac assembly, proven by assembly's internal_discriminator.
+        ".a",
+        ".i",
+        # #5624: a `.rev` is LiveCode only on content (build counters share it).
+        ".rev",
     },
     "PROSE_ANCHORS": {
         "README",
@@ -128,6 +135,7 @@ LENS_CONFIG: LensConfig = {
         "MAINTAINERS",
         "POSTAMBLE",
         "README_BUFRLIB",
+        "PKG-INFO",
     },
     "DISQUALIFIERS": {
         "single_line_only": r"(?:^\s*using\s+namespace\b|^\s*public\s+(?:class|interface)\b|<\?php)",

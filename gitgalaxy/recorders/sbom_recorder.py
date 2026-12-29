@@ -1,7 +1,7 @@
 # ==============================================================================
 
 # galaxyscope:ignore sec_high_risk_execution, sec_io
-# GitGalaxy Spoke: Universal Zero-Trust SBOM Generator
+# GitGalaxy Spoke: Universal SBOM Generator
 # Purpose: Generates a CycloneDX SBOM with physical verification of dependencies
 #          across multiple language ecosystems (NPM, Composer, PyPI, Cargo).
 # ==============================================================================
@@ -12,9 +12,11 @@ import json
 import logging
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
+
+from gitgalaxy.core.source_text import read_source
 
 # UniversalManifestSlicer now lives in the canonical manifest module (PR A of
 # the dependency-audit overhaul). Re-imported here so existing consumers and
@@ -35,15 +37,15 @@ from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 class SbomRecorder:
     """
     Transforms the verified repository state into a CycloneDX SBOM manifest.
-    Integrates the zero-trust physical audit to guarantee component integrity.
+    Integrates the on-disk physical audit (declared vs. installed packages) to check component integrity.
     """
 
     def __init__(
         self,
         version: str = "2.4.0",
-        parent_logger: Optional[logging.Logger] = None,
+        parent_logger: logging.Logger | None = None,
         dependency_cache=None,
-        fresh_scan_budget: Optional[int] = None,
+        fresh_scan_budget: int | None = None,
     ):
         self.logger = parent_logger.getChild("sbom_recorder") if parent_logger else logging.getLogger("sbom_recorder")
         self.version = version
@@ -62,7 +64,7 @@ class SbomRecorder:
         summary: dict[str, Any],  # noqa: ARG002 -- shared generate_report() call shape across recorders; SBOM derives everything from session_meta and its own fresh scan
         session_meta: dict[str, Any],
         output_path: str,
-        manifest_paths: Optional[list[str]] = None,
+        manifest_paths: list[str] | None = None,
     ) -> None:
         target_path = Path(session_meta.get("target_directory", "")).resolve()
 
@@ -70,7 +72,7 @@ class SbomRecorder:
             self.logger.error(f"SBOM_FAILURE: Target directory {target_path} does not exist.")
             return
 
-        self.logger.info(f"SBOM: Engaging Universal Zero-Trust Generation on {target_path.name}...")
+        self.logger.info(f"SBOM: Generating universal SBOM for {target_path.name}...")
 
         security = SecurityLens()
         detector = LanguageDetector(LANGUAGE_DEFINITIONS, LEXICAL_FAMILY_HEURISTICS)
@@ -106,7 +108,7 @@ class SbomRecorder:
         if not manifests_found:
             self.logger.warning("SBOM: No supported manifests found. Outputting empty BOM.")
 
-        # 2. The Zero-Trust Physical Audit
+        # 2. The physical audit (declared vs. installed packages)
         for manifest, base_dir in manifests_found:
             ecosystem, packages = slicer.slice_manifest(manifest)
             if not packages:
@@ -117,15 +119,12 @@ class SbomRecorder:
             )
 
             for pkg_name, pkg_version in packages.items():
-                trust_status = "VERIFIED_SAFE"
-                anomaly_notes = []
-
                 pkg_path = slicer.locate_physical_package(base_dir, pkg_name, ecosystem, repo_root=target_path)
 
                 coverage = "0/0 files (package not on disk)"
                 if not pkg_path:
                     trust_status = "UNVERIFIED_MISSING_ON_DISK"
-                    anomaly_notes.append("Package declared in manifest but not found locally.")
+                    anomaly_notes = ["Package declared in manifest but not found locally."]
                     total_missing += 1
 
                 else:
@@ -169,11 +168,11 @@ class SbomRecorder:
             "serialNumber": f"urn:uuid:{uuid.uuid4()}",
             "version": 1,
             "metadata": {
-                "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
                 "tools": [
                     {
                         "vendor": "GitGalaxy",
-                        "name": "Universal Zero-Trust SBOM",
+                        "name": "Universal SBOM",
                         "version": f"v{self.version}",
                     }
                 ],
@@ -233,8 +232,7 @@ class SbomRecorder:
         """Runs the security lens + language detector on one file.
         Returns (is_spoof, notes) or None if the file was unreadable."""
         try:
-            with open(file_path, encoding="utf-8", errors="ignore") as f:
-                content = f.read(8192)
+            content = read_source(file_path, limit=8192).text  # #3813: no byte dropped
         except Exception as e:
             self.logger.debug(f"Skipped unreadable file during physical audit ({file_path}): {e}")
             return None

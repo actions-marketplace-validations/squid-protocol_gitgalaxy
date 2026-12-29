@@ -1,0 +1,93 @@
+{
+ "format": "det-sweep-coverage/2",
+ "scenarios": 12,
+ "paragraphs": {
+  "covered": 11,
+  "live": 11
+ },
+ "branches": {
+  "covered": 8,
+  "total": 12
+ },
+ "linked": {
+  "HCAZERRS": {
+   "paragraphs": {
+    "covered": 1,
+    "live": 1
+   },
+   "branches": {
+    "covered": 2,
+    "total": 4
+   }
+  },
+  "HCIMDB01": {
+   "paragraphs": {
+    "covered": 4,
+    "live": 6
+   },
+   "branches": {
+    "covered": 5,
+    "total": 14
+   }
+  },
+  "HCIPDB01": {
+   "paragraphs": {
+    "covered": 3,
+    "live": 4
+   },
+   "branches": {
+    "covered": 4,
+    "total": 8
+   }
+  },
+  "HCM1BI01": {
+   "paragraphs": {
+    "covered": 3,
+    "live": 4
+   },
+   "branches": {
+    "covered": 3,
+    "total": 11
+   }
+  },
+  "HCP1BI01": {
+   "paragraphs": {
+    "covered": 3,
+    "live": 4
+   },
+   "branches": {
+    "covered": 2,
+    "total": 4
+   }
+  }
+ },
+ "uncovered": {
+  "branches": [
+   "112:true",
+   "125:true",
+   "138:true",
+   "151:false"
+  ]
+ },
+ "inputs": {
+  "case": "23cdf750c25d2e943f58a34f84d6b52fa8b1e99251ff5a5334a580086cbf95ff",
+  "corpus": "f2ed5a9edac533aa068979a2ec46baf645bd4a289de5814884b6619364942134",
+  "harness": "a4061fde6ece2d9fd0036f52b405bbba30b10d3a8258565c0935610ad3188bfc",
+  "oracle": "4c11582b8bd778448e291ff75adb171ee80c55ae1f8a55cdbdd6f382e606e3c9",
+  "components": {
+   "harness": {
+    "harness:cics": "df83e59f23d9db5e6c2a629426b884dd59d56db4b79835cee8ffa5984d7ffbde",
+    "harness:core": "10f260350d74bbe5161b643a15343061c21800f57b1bcade32b71ae71f6ae678",
+    "harness:db2": "95df4f1862b475bb5de6fbdccda16962f8ee09682add0314bf31ae1fb3645fc4"
+   },
+   "oracle": {
+    "oracle:cics-stub": "c285a28195d430a065adcc2819616cfb3414b754eb0212ffb032620777133380",
+    "oracle:core": "b4bb775f0a30746a6054f259b4c8613e08cb0d8cf3b40f4a789d953aca4144a0",
+    "oracle:db2": "29ddb1c03f70d719795ec5b90fe42743545f6be4591ad6c8ba521b525d19ccd9",
+    "oracle:image-db2": "f138cc0d724e5e2bb4ff947dcd4c1cfed39aa35bfd7dcb27ff18a4e20b2c6198",
+    "oracle:le": "46468dd6f770792423212cec6fc5680aaaed969607d92ce1c0ec773ab1aa5394"
+   }
+  }
+ },
+ "measured_at": "b71013d80442cb1ddd8e3d8950d57060eb339ac6"
+}

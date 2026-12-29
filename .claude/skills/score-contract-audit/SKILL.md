@@ -23,6 +23,9 @@ follows `docs/_score_contract_template.md`, which mirrors its sections.
 tests/tools/worktree_env.sh score-<N> --corpus     # prints the five exports; eval them
 ```
 
+Never drop `--corpus` (or point `KEYWORD_ROSETTA_PATH` at a keyword-rosetta worktree at origin/main yourself):
+without it `KEYWORD_ROSETTA_PATH` is the stale primary corpus checkout (43 phantom regressions).
+
 ### Phase 0 -- decomposition before opinion (scout runs, orchestrator reads digests)
 ```sh
 $PY tests/tools/audit_score_inputs.py <metric> --corpus $KEYWORD_ROSETTA_PATH/data --summary
@@ -55,7 +58,7 @@ Adversary-review the draft equation with `gemini-analyzer` before locking it.
 - Build agent applies the formula edit from your exact spec (one `_calc_*`, one layer).
 - Scout re-runs `audit_score_inputs.py <metric>` (must be 0 residuals against the NEW
   formula) and the acceptance table's named files (must match your hand-computed values).
-- Scout runs the corpus regen (`bias_report.py` under the engine worktree paths) and
+- Scout runs the corpus regen (keyword-rosetta's `tools/bias_report.py` under the engine worktree paths) and
   returns the headline: open-defect share, this metric's cause table.
 
 ### Phase 3 -- engine PR
@@ -69,7 +72,7 @@ leaf keys are exactly this metric and its declared consumers, nothing else. Labe
 
 ### Phase 4 -- corpus PR (keyword-rosetta)
 `tools/rebless.py <lang> --engine <worktree> --note "<dated sentence> (gitgalaxy#N): ..."`
-per moved language + ledger entries per its GATING.md; retire any ledgered cell the new
+per moved language + ledger entries per its `docs/GATING.md`; retire any ledgered cell the new
 equation resolves (`--retire <id> --resolved-by gitgalaxy#N --verdict "..."`).
 
 ## Done criterion

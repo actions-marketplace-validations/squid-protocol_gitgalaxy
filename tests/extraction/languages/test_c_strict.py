@@ -86,7 +86,7 @@ _C_SIMPLE_CASES = [
     ("branch", "if(x) {", "ifdef FOO"),
     ("branch", "} else if (", "form_data = 1;"),
     ("branch", "case 1:", "case_name"),
-    ("branch", "x && y", "x & y"),
+    ("short_circuit", "x && y", "x & y"),
     ("branch", "a ? b : c", "int a = 1;"),
     # --- DEEP CASES FOR args ---
     ("args", "void myfunc(int (*cb)(int))", "foo(a, b);"),
@@ -107,9 +107,9 @@ _C_SIMPLE_CASES = [
     # --- DEEP CASES FOR class_start ---
     ("class_start", "struct Point {", "int x;"),
     ("class_start", "typedef struct {", "structing foo;"),
-    ("class_start", "enum foo", "instruction"),
-    ("class_start", "union bar", "unionize"),
-    ("class_start", "  typedef union bar", "reunion"),
+    ("class_start", "enum foo {", "instruction"),
+    ("class_start", "union bar {", "unionize"),
+    ("class_start", "  typedef union bar {", "reunion"),
     # --- DEEP CASES FOR structural_boundaries ---
     ("structural_boundaries", "return x;", "return_val = 1;"),
     ("structural_boundaries", "struct foo", "structured_data"),
@@ -130,9 +130,8 @@ _C_SIMPLE_CASES = [
     ("ui_framework", "GtkWidget *w;", "x = 1;"),
     ("globals", "int global_var = 5;", "if (x == 1)"),
     ("decorators", "[[nodiscard]] int foo();", "int foo();"),
-    ("generics", "_Generic(x, int: 1, float: 2);", "int x;"),
     ("scientific", "sqrt(x);", "foo(x);"),
-    ("reflection_metaprogramming", "#define MAX(a,b) ((a)>(b)?(a):(b))", "#define MAX 100"),
+    ("reflection_metaprogramming", 'void *fn = dlsym(h, "init");', "#define MAX(a,b) ((a)>(b)?(a):(b))"),
     ("import", "#include <stdio.h>", "#define FOO 1"),
     ("ownership", "// Author: Jane Doe", "// just a note"),
     ("planned_debt", "// TODO: fix this", "// done"),
@@ -140,7 +139,7 @@ _C_SIMPLE_CASES = [
     ("spec_exposure", "[SPEC-123]", "// just a note"),
     ("ssr_boundaries", "FCGI_Accept();", "x = 1;"),
     ("events", "epoll_wait(fd, events, 10, -1);", "x = 1;"),
-    ("dependency_injection", "struct foo_ops ops;", "x = 1;"),
+    ("dependency_injection", "plugin_register(&p);", "struct foo_ops ops;"),
     ("macros", "#define FOO 1", "int x = 1;"),
     ("pointers", "int *p = &x;", "int x = 1;"),
     ("memory_alloc", "malloc(10);", "x = 1;"),
@@ -156,10 +155,13 @@ _C_SIMPLE_CASES = [
     ("cleanup", "fclose(f);", 'fopen(f, "r");'),
     ("encapsulation", "static int helper(void) {", "int helper(void) {"),
     ("listeners", "signal(SIGINT, handler);", "x = 1;"),
-    ("test_skip", "mock();", "test_run();"),
+    ("test_skip", "IGNORE_TEST(foo)", "mock();"),
     ("serialization_parsing", "cJSON_Parse(str);", "x = 1;"),
     ("regex_execution", "regcomp(&re, pattern, 0);", "x = 1;"),
     ("time_date_logic", "time_t t = time(NULL);", "x = 1;"),
+    ("time_date_logic", "now = time(NULL);", "now = obj.time(x);"),
+    ("time_date_logic", "d = difftime(a, b);", "n = ptr->time(x);"),
+    ("time_date_logic", "c = clock();", "r = runtime(x) + uptime(y);"),
     ("ipc_rpc_bridges", "pipe(fds);", "x = 1;"),
 ]
 
@@ -228,23 +230,6 @@ def test_c_scientific_cblas_prefix_boundary_regression():
     assert scientific.search("dgemm(args);"), "the already-working bare dgemm form must still work"
 
 
-def test_c_test_skip_empty_call_boundary_regression():
-    """
-    Real bug found and fixed (Rule 10): `mock\\(`/`fake\\(` end in a literal
-    `(` but shared a trailing `\\b` with word-ending siblings -- broke on
-    the truly-empty-argument call form (`mock()`), where the next char
-    after `(` is `)`, not a word char.
-    """
-    old_pattern = re.compile(r"\b(IGNORE_TEST|test\.skip|mock\(|fake\()\b")
-    realistic = "mock();"
-    assert not old_pattern.search(realistic), "sanity check: bug must reproduce against the old pattern"
-
-    test_skip = C_RULES["test_skip"]
-    assert test_skip.search(realistic)
-    assert test_skip.search("fake();")
-    assert test_skip.search("IGNORE_TEST(foo)"), "the already-working IGNORE_TEST form must still work"
-
-
 def test_c_spec_exposure_redos_regression():
     """
     Real bug found and fixed (Rule 14): adjacent unbounded quantifiers with
@@ -290,6 +275,28 @@ def test_c_explicit_casts_vs_pointers_no_false_collision():
     assert pointers.search(cast_and_ptr), "a real pointer declaration alongside a cast should still fire pointers"
 
 
+@pytest.mark.parametrize(
+    "declarator",
+    [
+        "void abort(void) __attribute__((noreturn));",
+        "extern int f(void) __THROW;",
+        "extern int f (int) __attribute__((x));",
+    ],
+)
+def test_c_function_declarator_before_attribute_is_not_a_cast(declarator):
+    """#9433: a parameter list `f(void) __attribute__(...)` is a declarator, not a cast."""
+    assert not C_RULES["explicit_casts"].search(declarator)
+
+
+@pytest.mark.parametrize(
+    "cast",
+    ["return (int) x;", "else (int) y;", "do (void) g();", "case (int) z:", "x = (int) y;"],
+)
+def test_c_cast_after_expression_keyword_still_counts(cast):
+    """#9433: the declarator guard keeps the keywords that take an expression, so a cast after them still fires."""
+    assert C_RULES["explicit_casts"].search(cast)
+
+
 def test_c_func_start_vs_macros_no_false_collision():
     """
     Known ambiguity pattern from the issue template (already found in C++:
@@ -323,7 +330,7 @@ def test_c_intentional_double_classification_sweep():
     Ambiguity sweep finding: several C constructs legitimately fire two
     signatures representing different perspectives on the same underlying
     action -- intentional, not false collisions:
-    - `free(p)` -> cleanup (resource release) + memory_alloc (deallocation)
+    - `free(p)` -> cleanup only (#10763: a deallocator is not an allocation request)
     - `mmap(...)` -> memory_alloc + ipc_rpc_bridges (mmap is both a raw
       allocation and a common shared-memory/IPC primitive)
     - `socket(...)` -> io + ipc_rpc_bridges
@@ -332,19 +339,18 @@ def test_c_intentional_double_classification_sweep():
     - `close(fd)` -> io + cleanup
     - `alloca(10)` -> safety_bypasses (unchecked stack allocation) +
       memory_alloc
-    - `pthread_mutex_lock(&m)` -> concurrency + sync_locks (both explicitly
-      define this as their own primitive)
+    - `pthread_mutex_lock(&m)` -> sync_locks only since #12170 (both used to
+      define it as their own primitive)
     - `restrict`/`alignas(...)` -> structural_boundaries (own keyword list)
       + immutability_locks (own keyword list) -- both rules intentionally
       claim these qualifiers
-    - `goto end;` -> reflection_metaprogramming only: an unconditional
+    - `goto end;` -> neither since #12170: an unconditional
       transfer is not a decision (#2822 corollary 3, the #2545 return shape)
-    - `struct foo_ops ops;` -> class_start (any struct declaration) +
-      dependency_injection (the `_ops` vtable-style suffix)
+    - `struct foo_ops ops;` -> neither (#10697: an ops table is not IoC; #11122: a type use is not a declaration)
     """
     free_call = "free(p);"
     assert C_RULES["cleanup"].search(free_call)
-    assert C_RULES["memory_alloc"].search(free_call)
+    assert not C_RULES["memory_alloc"].search(free_call)
 
     mmap_call = "mmap(NULL, len, PROT_READ, 0, fd, 0);"
     assert C_RULES["memory_alloc"].search(mmap_call)
@@ -368,7 +374,7 @@ def test_c_intentional_double_classification_sweep():
     assert C_RULES["memory_alloc"].search(alloca_call)
 
     mutex_call = "pthread_mutex_lock(&m);"
-    assert C_RULES["concurrency"].search(mutex_call)
+    assert not C_RULES["concurrency"].search(mutex_call)  # #12170: a lock is sync_locks' alone
     assert C_RULES["sync_locks"].search(mutex_call)
 
     assert C_RULES["structural_boundaries"].search("restrict")
@@ -378,11 +384,48 @@ def test_c_intentional_double_classification_sweep():
 
     goto_stmt = "goto end;"
     assert not C_RULES["branch"].search(goto_stmt)
-    assert C_RULES["reflection_metaprogramming"].search(goto_stmt)
+    assert not C_RULES["reflection_metaprogramming"].search(goto_stmt)
 
     ops_struct = "struct foo_ops ops;"
-    assert C_RULES["class_start"].search(ops_struct)
-    assert C_RULES["dependency_injection"].search(ops_struct)
+    assert not C_RULES["class_start"].search(ops_struct)
+    assert not C_RULES["dependency_injection"].search(ops_struct)
+
+
+def test_c_class_start_counts_declarations_not_type_uses_11122():
+    """class_start contract C1: the declaration of a named type opens a body; a use of the type does not."""
+    rule = C_RULES["class_start"]
+    for decl in (
+        "struct Point {",
+        "struct Point\n{",
+        "typedef struct {",
+        "typedef struct\n{",
+        "typedef struct node {",
+        "union u {",
+        "enum color {",
+        "typedef enum {",
+        "struct __attribute__((packed)) hdr {",
+        "struct EXPORT_API widget {",
+    ):
+        assert rule.search(decl), decl
+    for use in (
+        "struct foo_ops ops;",
+        "struct node *next;",
+        "typedef struct node Node;",
+        "struct node *make_node(void) {",
+        "static struct config cfg = {",
+        "static struct config cfgs[] = {",
+        "int f(struct node *n) {",
+        "enum color c;",
+        "  struct stat st;",
+        "union u v, w;",
+        "    union {",
+        "enum {",
+        "\tstruct {",
+    ):
+        assert not rule.search(use), use
+    assert rule.search("struct Point {").group(1) == "Point"
+    assert rule.search("typedef struct {").group(1) is None
+    assert len(rule.findall("struct a {\n  struct b *p;\n};\nstruct b {\n};\n")) == 2
 
 
 def test_c_knr_ambiguity_trap_2():
@@ -430,8 +473,9 @@ def test_c_redos_immunity_sweep():
     assert_redos_immune(C_RULES["func_start"], "__attribute__((" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(C_RULES["class_start"], "struct " + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(C_RULES["decorators"], "[[" + "a" * 100000, timeout_sec=3.0)
-    assert_redos_immune(C_RULES["generics"], "_Generic(" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(C_RULES["explicit_casts"], "(int" + " " * 100000, timeout_sec=3.0)
+    assert_redos_immune(C_RULES["explicit_casts"], "(unsigned" + " int" * 30000, timeout_sec=3.0)
+    assert_redos_immune(C_RULES["explicit_casts"], "(unsigned" + " " * 100000, timeout_sec=3.0)
     assert_redos_immune(C_RULES["_dependency_capture"], "#include <" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(C_RULES["import"], "#include <" + "a" * 100000, timeout_sec=3.0)
     assert_redos_immune(C_RULES["inline_asm"], "asm" + " " * 100000, timeout_sec=3.0)
@@ -442,6 +486,17 @@ def test_c_redos_immunity_sweep():
     assert C_RULES["func_start"].search("int foo(int a) {")
     assert C_RULES["class_start"].search("struct Point {")
     assert C_RULES["explicit_casts"].search("y = (int)x;")
+
+
+def test_c_cast_recall_and_include_next_9469():
+    """#9469: multi-word / typedef / digit / paren-operand casts count; a declarator still does not; `#include_next` imports."""
+    cast = C_RULES["explicit_casts"]
+    for src in ("(unsigned char)c", "(size_t)c", "(uint8_t)c", "(long long)c", "(int)3", "(int)(x)"):
+        assert cast.search(f"y = {src};"), src
+    for src in ("int f(unsigned char)(x);", "n = sizeof(size_t)(x);", "int g(long long);"):
+        assert not cast.search(src), src
+    assert C_RULES["import"].search("#include_next <stdio.h>")
+    assert C_RULES["_dependency_capture"].search("#include_next <stdio.h>").group(1) == "stdio.h"
 
 
 def test_c_doc_block_and_line_marker_count_once_regression():
@@ -564,3 +619,84 @@ def test_c_api_variable_declarations_are_globals_not_api_2907():
     # ReDoS: bounded {1,4} type-word repetition on an unterminated run.
     assert_redos_immune(api, "a " * 40000 + "b", timeout_sec=3.0)
     assert_redos_immune(api, "a" * 40000 + " " + "*" * 40000, timeout_sec=3.0)
+
+
+def test_c_doc_excludes_ascii_star_banners():
+    """ASCII star-banner box borders (`/*****...*****/`, `/*** section ***/`)
+    and `////` rule dividers must not match C's `doc` rule as if they were
+    Doxygen `/** ... */` or `///` documentation blocks."""
+    doc = C_RULES["doc"]
+
+    assert doc.search("/** @brief Valid Doxygen block */")
+    assert doc.search("/**\n * Multi-line Doxygen comment.\n */")
+    assert doc.search("/// Single-line Doxygen comment")
+    assert doc.search("/* @param x bare Doxygen tag inside normal comment */")
+
+    assert not doc.search("/******************************************************************************/")
+    assert not doc.search("/*** dict_keys ***/")
+    assert not doc.search('/********** From the file "build.h" ************************************/')
+    assert not doc.search("////////////////////////////////////////////////////////////////////////////////")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "fgets(buf, n, fp);",
+        "fputs(s, fp);",
+        "c = fgetc(fp);",
+        "fputc(c, fp);",
+        "getline(&line, &cap, fp);",
+        "getdelim(&line, &cap, ',', fp);",
+        "p = mmap(0, n, PROT_READ, MAP_SHARED, fd, 0);",
+        "pread(fd, buf, n, off);",
+        "pwrite(fd, buf, n, off);",
+        "recvfrom(s, buf, n, 0, a, &l);",
+        "sendto(s, buf, n, 0, a, l);",
+        "recvmsg(s, &m, 0);",
+        "sendmsg(s, &m, 0);",
+    ],
+)
+def test_c_io_counts_libc_transfer_calls_8868(call):
+    assert C_RULES["io"].search(call), call
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x.fgets(a);",
+        "p->mmap(a);",
+        "myfgets(buf);",
+        "fgetsx(buf);",
+        "int mmap_size = 4;",
+        "// fgets is not called here",
+        "#include <sys/mman.h>",
+        "close(fd);",
+        "fclose(fp);",
+    ],
+)
+def test_c_io_ignores_look_alikes_and_cleanup_8868(text):
+    assert not C_RULES["io"].search(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "void (*callback)(int);",
+        "int run(fn_t handler);",
+        "handler(x);",
+        "callback(ctx);",
+        "h = handler;",
+        "s.callback = fn;",
+        "ops->handler(ev);",
+    ],
+)
+def test_c_listeners_bare_identifier_is_not_a_registration_9604(text):
+    assert not C_RULES["listeners"].search(text), text
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["signal(SIGINT, handler);", "sigaction(SIGTERM, &callback, NULL);", "on_event(handler);"],
+)
+def test_c_listeners_registration_counts_once_9604(text):
+    assert len(C_RULES["listeners"].findall(text)) == 1, text

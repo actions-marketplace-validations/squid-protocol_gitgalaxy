@@ -1,3 +1,6 @@
+---
+description: "You are operating within bitcoin-0.1.0, the historical original release of the Bitcoin software, primarily composed of monolithic C++ (78.8%)."
+---
 # AGENTS.md: bitcoin-0.1.0 Architectural Context & Engagement Rules
 
 ## 1. System Context & Paradigm
@@ -21,7 +24,7 @@ The following files are load-bearing "God Nodes." They possess extreme cumulativ
 * `src/serialize.h` (Extreme structural footprint handling peer-to-peer and disk serialization)
 
 ## 4. Threat & Security Boundaries
-**Status: SECURE PERIMETER (WITH RAW MEMORY CAVEATS).** Structural XGBoost Threat Intelligence audits have flagged 0 malicious artifacts. 
+**Status: SECURE PERIMETER (WITH RAW MEMORY CAVEATS).** No malware claim: the malware classifier never ran with a trained model and was removed (2026-11-19, research pending, #8430). 
 
 **CRITICAL WARNINGS:**
 1. **Raw Memory Manipulation:** Files such as `src/main.cpp`, `src/sha.cpp`, and `src/net.cpp` rely heavily on raw memory manipulation, pointer arithmetic, and C-style casting. Any modifications to buffer parsing, serialization (`src/serialize.h`), or networking buffers MUST be rigorously bounded to prevent buffer overflows or remote code execution (RCE).

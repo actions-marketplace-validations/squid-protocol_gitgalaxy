@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from _timing import assert_cpu_below
 
 from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 
@@ -531,11 +532,8 @@ def test_abap_scope_filter_redos_immunity():
     # a statement that is all skippable content must return no opener quickly.
     ext = StructuralExtractor("abap", LANGUAGE_DEFINITIONS)
     payload = ('"' + "x" * 60 + "\n") * 800 + " " * 50000
-    import time
-
-    t0 = time.perf_counter()
     assert ext._abap_statement_opener(payload, 0, len(payload)) is None
-    assert time.perf_counter() - t0 < 1.0
+    assert_cpu_below(lambda: ext._abap_statement_opener(payload, 0, len(payload)), 1.0, what="abap opener")
 
 
 def test_abap_calls_out_strict():
@@ -560,3 +558,39 @@ def test_abap_calls_out_strict():
     # 3. ReDoS Scale Testing
     payload = "CALL FUNCTION " + ("A" * 10000)
     assert_redos_immune(calls_out, payload)
+
+
+# --- class_start counts a type's declaration, not its body or a forward declaration (#11125) ---
+@pytest.mark.parametrize(
+    "line",
+    [
+        "CLASS zcl_foo DEFINITION.",
+        "CLASS zcl_foo DEFINITION PUBLIC FINAL CREATE PUBLIC.",
+        "  CLASS lcl DEFINITION FINAL.",
+        "INTERFACE zif_foo PUBLIC.",
+        "INTERFACE lif.",
+    ],
+)
+def test_abap_class_start_counts_declaration_11125(line):
+    assert ABAP_RULES["class_start"].search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "CLASS zcl_foo IMPLEMENTATION.",
+        "CLASS lcl DEFINITION DEFERRED.",
+        "CLASS lcl DEFINITION LOAD.",
+        "INTERFACE lif LOAD.",
+        "INTERFACE lif DEFERRED.",
+        "INTERFACES lif.",
+        "CLASS-METHODS run.",
+    ],
+)
+def test_abap_class_start_skips_body_and_forward_declaration_11125(line):
+    assert not ABAP_RULES["class_start"].search(line)
+
+
+def test_abap_class_start_redos_11125():
+    assert_redos_immune(ABAP_RULES["class_start"], "CLASS " + "a" * 100000, timeout_sec=3.0)
+    assert_redos_immune(ABAP_RULES["class_start"], "INTERFACE " + "a" * 100000 + " ", timeout_sec=3.0)

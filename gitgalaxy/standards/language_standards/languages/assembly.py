@@ -8,10 +8,22 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_CALL_VERB, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import (
+    CALLS_OUT_CALL_VERB,
+    GLOBAL_FRAGILE_DEBT,
+    GLOBAL_PLANNED_DEBT,
+    commented_keyword_statement,
+)
+
+# #7207: x86 / ARM register names and a destination operand (register, or a `[mem]` with an optional size word).
+_ASM_REG = r"(?:[er]?[abcd]x|[abcd][lh]|[er]?[sd]i|[er]?[sb]p|r\d{1,2}[dwb]?|[xw]\d{1,2}|sp|lr|pc)\b"
+_ASM_DST = r"(?:" + _ASM_REG + r"|(?:(?:byte|word|dword|qword)[ \t]+(?:ptr[ \t]+)?)?\[[^\]\n]{1,60}\])"
+
+_NOT_DIRECTIVE = r"(?<!\.)"
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -31,6 +43,11 @@ DEFINITION: dict[str, Any] = {
         ".masm",
         ".arm",
         ".a51",
+        # #5624: Argonaut / Devpac / vasm sources (DOOM-FX: `.a` code, `.i` includes). Both are
+        # contested (static-library archives, SWIG/preprocessed C), so they join COLLISION_FREQUENCIES
+        # and are assembly only on the dialect evidence in `internal_discriminator` below.
+        ".a",
+        ".i",
     ],
     # ABSOLUTE IDENTITY & EXACT FILENAMES: Assembly is assembled directly to machine code; no extensionless exact configurations exist.
     "exact_matches": [],
@@ -47,6 +64,19 @@ DEFINITION: dict[str, Any] = {
     ],
     # EXECUTION SIGNATURES: Assembly is compiled/assembled to binary; no shebangs exist.
     "shebangs": [],
+    # #5624: collision resolution for `.a` / `.i` / `.inc` / `.asm`: the 68k / 65816 / SuperFX
+    # assemblers' export and section statements (`xdef`/`xref`, a lone `public NAME`, `section NAME`
+    # with an optional `,CODE`), `include x.i`, and `name var ...` / `name macro` definitions. HLASM and the other `.inc` claimants never write them in operation
+    # position. Registered before hlasm, so nothing here may match an HLASM member (no EQU/MACRO).
+    "extensions_needing_discriminator": [".a", ".i"],
+    "internal_discriminator": re.compile(
+        r"^[ \t]+(?:xdef|xref)[ \t]+[A-Za-z_]"
+        r"|^[ \t]+public[ \t]+[A-Za-z_]\w{0,63}[ \t]*(?:;[^\n]{0,200})?$"
+        r"|^[ \t]+include[ \t]+[\w./\\-]{1,100}\.i\b"
+        r"|^[A-Za-z_]\w{0,63}[ \t]+(?:var[ \t]+[$%#(\w-]|macro\b)"
+        r"|^[ \t]+section[ \t]+[A-Za-z_]\w{0,63}(?:,[ \t]*(?:code|data|bss)\w{0,8})?[ \t]*(?:;[^\n]{0,200})?$",
+        re.M | re.I,
+    ),
     # UPGRADED: Maps to Family 8 (Singular/Unique)
     # Rationale: Uses unique line delimiters ';' (NASM/Intel) and '#' (GAS/ARM).
     "lexical_family": "line_exclusive",
@@ -55,7 +85,7 @@ DEFINITION: dict[str, Any] = {
         "calls_out": CALLS_OUT_CALL_VERB,
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # 1. branch (Control Flow / Branching)
-        # Decisions only. EXCLUDES system exits/halts (bailout_hits) and, since
+        # Decisions only. EXCLUDES system exits/halts (Error Exits) and, since
         # #2764, every UNCONDITIONAL control transfer.
         #
         # BUG FIX #2764: this alternation used to carry `jmp|call|ret|b|bl|bx|blr`
@@ -82,7 +112,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(je|jne|jz|jnz|ja|jb|jl|jg|jge|jle|jae|jbe|cbz|cbnz|tbz|tbnz|beq|bne|loop)\b",
             re.I,
         ),
-        # 2. args (Parameters / Coupling)
+        # 2. args (Calls & Signatures With Arguments)
         # Assembly uses ABI registers for parameter coupling. Also covers the
         # legacy 8/16-bit x86 register forms (al/ah/ax, etc.) and the r8/r9
         # sub-register suffixes (r8d/r8w/r8b), since this language's own
@@ -97,7 +127,7 @@ DEFINITION: dict[str, Any] = {
             r"|a[xhl]|b[xhl]|c[xhl]|d[xhl]|si|di)\b",
             re.I,
         ),
-        # 3. linear (Sequential Boundaries)
+        # 3. structural_boundaries (Structural Keywords)
         # Data movement, arithmetic primitives, and unconditional control transfer
         # (calls, returns and unconditional jumps -- structure, not decisions;
         # #2764 relocated those here out of `branch`, the same "relocate, not
@@ -123,12 +153,24 @@ DEFINITION: dict[str, Any] = {
         # agc_assembly's own data-label win). Section/visibility/type/align directives
         # are deliberately NOT in the list -- those legitimately sit between a real
         # function's label and its first instruction.
+        # #5624: a COLUMN-0 label with no colon, alone on its line and followed (past blank lines) by an
+        # indented instruction, is an entry too -- the Argonaut / Devpac / vasm convention (`_RLInitIRQ`
+        # / `\tmode 'A!'`). `name equ ...`, `name macro` and `name dc.b ...` keep their statement on the
+        # label's line, and a label before `dc`/`ds`/`equ`/... is data, so neither matches. Exports
+        # (`public`/`xdef`) are not required: like the colon form, every code label is a unit, except
+        # the dialect's own local-label convention, a name ending in three or more digits (`FIC200`).
         "func_start": re.compile(
-            r"^[ \t]*(?!\.L|\.LC|\d|\.text|\.data|\.bss)([a-zA-Z_?@.][a-zA-Z0-9_.$?@]*)(?=[ \t]*:)"
-            r"(?![ \t]*:[ \t]*(?:\r?\n[ \t]*)?"
+            r"^(?:[ \t]*(?!\.L|\.LC|\d|\.text|\.data|\.bss)(?=[a-zA-Z_?@.][a-zA-Z0-9_.$?@]*[ \t]*:"
+            r"(?![ \t]*(?:\r?\n[ \t]*)?"
             r"(?:\.(?:org|endobj|asciz|ascii|string|byte|hword|short|word|long|int|value"
             r"|quad|octa|single|double|float|fill|space|skip|zero|incbin)"
-            r"|d[bwdq]|res[bwdq]|times)\b)",
+            r"|d[bwdq]|res[bwdq]|times)\b))"
+            r"|(?!(?i:end|endm|endc|endif|else|even|mend)\b)(?![A-Za-z_?@][A-Za-z_?@$]*[0-9]{3,}\b)"
+            r"(?=[A-Za-z_?@][A-Za-z0-9_$?@]*[ \t]*(?:;[^\n]{0,200})?\r?\n"
+            r"(?:[ \t]*(?:;[^\n]{0,200})?\r?\n){0,6}"
+            r"[ \t]+(?!(?i:d[cs](?:\.[bwl])?|dcb|rs(?:\.[bwl])?|d[bwdq]|res[bwdq]|equ|set|var|macro|reg|org|times"
+            r"|include|incbin|section|xdef|xref|public|global|end[a-z]?)\b)[A-Za-z_?@.]))"
+            r"([a-zA-Z_?@.][a-zA-Z0-9_.$?@]*)",
             re.M,
         ),
         # 5. class_start (Object / Entity Declarations)
@@ -138,14 +180,14 @@ DEFINITION: dict[str, Any] = {
             re.M | re.I,
         ),
         # --- PHASE 2: RISK & STRUCTURAL INTEGRITY ---
-        # 6. safety (Defensive Programming / Validation)
+        # 6. safety (Defensive Checks: assert/try/guards, validation)
         # Stack preservation and defensive frame setups.
         # C2: frame mechanics/alignment are structure; CFI/pointer-auth hardening stays.
         "safety": re.compile(
             r"\b(endbr64|paciasp|autiasp|bti|retab)\b",
             re.I,
         ),
-        # 7. safety_neg (Safety Bypasses / Unchecked Types)
+        # 7. safety_bypasses (Unsafe Constructs: indirect jumps and interrupt disabling)
         # Indirect jumps and hardware interrupt disabling.
         "safety_bypasses": re.compile(
             r"\b(?:jmp|call)\s+(?:\*|\[|[er]?[abcd]x|r\d+)\b|\bbr\s+[xw]\d+\b|\b(cli|msr\s+daifclr)\b",
@@ -162,7 +204,7 @@ DEFINITION: dict[str, Any] = {
             r"^[ \t]*(?:in|out)[ \t]+[a-z0-9]|\b(?:ins[bdw]|outs[bdw]|syscall|svc|int\s+0x80|sys_read|sys_open)\b",
             re.I | re.M,
         ),
-        # 10. api (Public Surface Area)
+        # 10. api (Public / Exported Surface)
         # Linker-visible global exports.
         # BUG FIX #2730 (api contract): `EXTERN`/`IMPORT` declare a symbol
         # defined in *another* translation unit -- they make an outside name
@@ -194,7 +236,21 @@ DEFINITION: dict[str, Any] = {
             re.I | re.M,
         ),
         # 12. dead_code (Commented Logic / Deprecated Trails)
-        "dead_code": re.compile(r"(?i)(?:;|#|//)[ \t]*(?:jmp|call|mov|push|pop|cmp|add|sub)\b"),
+        # #7207: an instruction's shape (operands: a register or `[mem]` destination, a symbol-like branch target,
+        # a pushed/popped register), not just the mnemonic.
+        "dead_code": re.compile(
+            commented_keyword_statement(
+                "jmp|call|mov|push|pop|cmp|add|sub",
+                marker=r"(?:;|#|//)",
+                extra=r"(?:(?<=mov)|(?<=add)|(?<=sub)|(?<=cmp))[ \t]+" + _ASM_DST + r"[ \t]*,[ \t]*[^\n]{1,60}(?m:$)"
+                r"|(?:(?<=jmp)|(?<=call))[ \t]+(?:(?:short|near|far)[ \t]+)?"
+                r"(?:[\w.@$]*[_.@$\d][\w.@$]*|\[[^\]\n]{1,60}\]|" + _ASM_REG + r")[ \t]*(?m:$)"
+                r"|(?:(?<=push)|(?<=pop))[ \t]+(?:"
+                + _ASM_REG
+                + r"|\[[^\]\n]{1,60}\]|0x[\da-f]{1,16}|\d{1,10})[ \t]*(?m:$)",
+            ),
+            re.I,
+        ),
         # 13. doc (Structured Documentation)
         # #2882 contract C4: doc counts the block, not the author tag -- @author is ownership's alone.
         "doc": re.compile(r"^[;#@/|]+\s*@(?:param|return|brief|note)", re.M | re.I),
@@ -246,7 +302,7 @@ DEFINITION: dict[str, Any] = {
             r"\b(fadd|fsub|fmul|fdiv|fsqrt|vadd[ps][sd]|vsub[ps][sd]|vmul[ps][sd]|fmla|fmov)\b",
             re.I,
         ),
-        # 23. heat_triggers (Metaprogramming & Reflection)
+        # 23. reflection_metaprogramming (Metaprogramming: macros, reflection, goto).
         # Complex SIB addressing and block replication.
         "reflection_metaprogramming": re.compile(r"\[\s*[a-zA-Z0-9_]+\s*\+\s*[a-zA-Z0-9_]+\s*\*\s*\d+", re.I),
         # 24. import (Dependency Inclusions)
@@ -258,14 +314,15 @@ DEFINITION: dict[str, Any] = {
         # 25. ownership (Authorship Metadata)
         # #2882 contract: C2 `Copyright:` out; @author is ownership's (doc released it, C4)
         "ownership": re.compile(
-            r"^[ \t]*(?:[;#@|]+|//+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:[;#@|]+|//+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.M | re.I,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
         # 26. planned_debt (Annotated Debt / TODOs)
-        "planned_debt": GLOBAL_PLANNED_DEBT,
+        # #7064: `.stub` / `.hack` is a directive (a macro name in code), not a comment marker: 52 hits in one real file
+        "planned_debt": re.compile(_NOT_DIRECTIVE + "(?:" + GLOBAL_PLANNED_DEBT.pattern + ")", re.I),
         # 27. fragile_debt (Acknowledged Hacks / FIXMEs)
-        "fragile_debt": GLOBAL_FRAGILE_DEBT,
+        "fragile_debt": re.compile(_NOT_DIRECTIVE + "(?:" + GLOBAL_FRAGILE_DEBT.pattern + ")", re.I),
         # 29. spec_exposure (Spec / Audit Traceability)
         # BUG FIX (Rule 14, #713): adjacent unbounded quantifiers with
         # overlapping character sets (`\d+` next to `[^\]]*`) -- the
@@ -309,10 +366,10 @@ DEFINITION: dict[str, Any] = {
         "debug_prints": re.compile(r"\b(?:call|bl)\s+(?:printf|puts|sys_write)\b", re.I),
         # # 40. explicit_casts (Explicit Type Casting)
         "explicit_casts": re.compile(r"(?i)\b(?:byte|word|dword|qword)[ \t]+ptr\b"),
-        # 41. panics_and_aborts (Execution Interrupts / Fatal Aborts)
+        # 41. panics_and_aborts (Error Exits: raise/throw/abort)
         # Hard execution destruction and unrecoverable hardware exceptions. [cite: 780]
         "panics_and_aborts": re.compile(r"(?i)\b(?:hlt|ud2|brk|svc|int[ \t]+3)\b"),
-        # 42. thread_sleeps (Thread Blocking / Synchronous Pauses)
+        # 42. thread_sleeps (Sleeps & Timed Waits: a call that blocks the thread or forces a delay)
         # Forcing hardware threads to sleep or pause execution. [cite: 781]
         "thread_sleeps": re.compile(r"(?i)\b(?:pause|hlt|wfi|wfe)\b"),
         # 43. bitwise_ops (Bitwise Operations)
@@ -321,13 +378,13 @@ DEFINITION: dict[str, Any] = {
         # 44. sync_locks (Resource Management & Stability)
         # Explicit hardware coordination to prevent race conditions (e.g., atomic instructions, memory barriers). [cite: 783]
         "sync_locks": re.compile(r"(?i)\b(?:lock|xchg|cmpxchg|stxr|ldxr|dmb|dsb|isb)\b"),
-        # 45. immutability_locks (Immutability Constraints)
+        # 45. immutability_locks (Immutability (const/readonly/final))
         # Explicit locking of data to prevent mutation (e.g., read-only data sections or constants). [cite: 784]
-        "immutability_locks": re.compile(r"(?i)\b(?:equ|\.rodata|\.rdata)\b"),
+        "immutability_locks": re.compile(r"(?i)\bequ\b|\.(?:rodata|rdata)\b"),
         # 46. cleanup (Resource Cleanup / Teardown)
         # Assembly relies on manual memory management via standard instructions, lacking dedicated cleanup APIs. [cite: 785]
         "cleanup": re.compile(r"\b(?:call|bl)\s+_?free\b", re.I),
-        # 47. encapsulation (Access Modifiers / Encapsulation)
+        # 47. encapsulation (Private Scope: private/static/_name)
         # Logic hidden from view via visibility directives. [cite: 786]
         "encapsulation": re.compile(r"^[ \t]*(?:\.local|\.private)\b", re.M | re.I),
         # 48. listeners (Event Listeners / Observers)

@@ -6,19 +6,19 @@
   "value": {
     "highest": [
       {
+        "name": "checker.ts",
+        "path": "typescript/typescript_compiler/checker.ts",
+        "value": 60057.44
+      },
+      {
+        "name": "Sema.zig",
+        "path": "zig/zig/Sema.zig",
+        "value": 20599.38
+      },
+      {
         "name": "module_physics_init.F",
         "path": "fortran/wrf/module_physics_init.F",
-        "value": 13658.6
-      },
-      {
-        "name": "module_sf_noahdrv.F",
-        "path": "fortran/wrf/module_sf_noahdrv.F",
-        "value": 12731.28
-      },
-      {
-        "name": "codegen.c",
-        "path": "cobol/gnucobol_internals/codegen.c",
-        "value": 12285.36
+        "value": 13653.0
       }
     ],
     "lowest": [

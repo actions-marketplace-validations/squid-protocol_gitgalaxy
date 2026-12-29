@@ -27,11 +27,10 @@ Two gotchas cost real time; bake them in:
 
 - **Engine tools** (`rule_probe`, `rosetta_audit`, `crucible_check`, `bless_scope`,
   `audit_score_inputs`, the audits) run from the engine worktree with
-  `PYTHONPATH=$PWD GITGALAXY_PATH=$PWD`. The interpreter is the PRIMARY checkout's venv --
-  `~/nyx_projects/gitgalaxy/.venv/bin/python` on the primary box (full precision:
-  `.crucible_venvs/full_precision`); wherever the checkout lives, it is
-  `<primary>/.venv/bin/python` (call it `$PY`; `worktree_env.sh` prints the matching
-  `GALAXYSCOPE_BIN`). The baseline-gated audits (`tests/ruff_audit.py`, `tests/mypy_audit.py`,
+  `PYTHONPATH=$PWD GITGALAXY_PATH=$PWD`. The interpreter is `$GG_PY` if set, else the PRIMARY
+  checkout's venv `<primary>/.venv/bin/python` (full precision: `.crucible_venvs/full_precision`;
+  `PRIMARY` derived as in `gitgalaxy-pr-worker.md` Setup 1; call it `$PY`; `worktree_env.sh` prints
+  the matching `GALAXYSCOPE_BIN`). The baseline-gated audits (`tests/ruff_audit.py`, `tests/mypy_audit.py`,
   `tests/tools/audit_check.py`) shell out to bare `ruff`/`mypy` -- **prefix
   `PATH=<primary>/.venv/bin:$PATH`** or they die `FileNotFoundError`.
 - **Corpus tools** (`bias_report.py`, `na_check`, `decoy_check`, `ledger_orphan_check`,
@@ -43,7 +42,8 @@ Two gotchas cost real time; bake them in:
 
 The caller hands you the two worktree paths and the signal name. Long legs (probe ~2min,
 rosetta_audit ~3min, bless ~2-4min, bias_report ~5min) should run in the background; report when
-they land.
+they land. For bless / regen legs (5-10 min) wait inside ONE Bash call (`tests/tools/box/wait-pids.sh
+<pid>` or a bounded poll); never end your turn while a job is still running.
 
 ## Job 0 -- the Phase-0 digest (one message, replaces ~30 orchestrator reads)
 
@@ -63,7 +63,7 @@ Given `<signal>`, return exactly this, nothing else:
 
 Given `<lang>` and a proposed plant snippet (or a full replacement file), compile that language's
 rules from `LANGUAGE_DEFINITIONS` under the engine-worktree PYTHONPATH and report which gated
-signals the snippet fires (old file vs new file, the delta). Do not use `screen_plant.py` if it
+signals the snippet fires (old file vs new file, the delta). Do not use the keyword-rosetta `screen_plant` tool if it
 hard-codes the primary checkout; an inline `LANGUAGE_DEFINITIONS[lang]["rules"]` loop is safer.
 Report the moved signals as `{signal: (before, after)}`. The caller decides if the plant is clean
 (only the target signal + ungated `structural_boundaries` should move).
@@ -136,7 +136,7 @@ Report: the bias_report headline line (open-defect share N/2296, consistency %, 
 whether `<signal>` carries any ledgered cell now (parse `cell_categories` for `<signal>/*`), and
 each check's verdict line. **`decoy_check` failing "under the 2-keyword floor" is a real find**,
 not noise -- a rule change can leave a comment decoy unable to fire any gated signal; surface it
-loudly. Run `verify_language.py <lang>` for any language whose plant you changed and report
+loudly. Run the keyword-rosetta `verify_language` tool with `<lang>` for any language whose plant you changed and report
 `PASS/FAIL: N assertions`.
 
 ## Job 6 -- score-contract legs (#2916)

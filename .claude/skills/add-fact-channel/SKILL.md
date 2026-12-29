@@ -38,15 +38,24 @@ count, you're in the wrong skill — use `add-signal`.**
    `extract_boundary()`. Read the PRISM code stream; emit a flat, source-ordered dict list (tree →
    `ordinal`/`parent_ordinal`, rebuilt by the reader).
 3. `galaxyscope.py` boundary block: read the key with a default, add to `data_payload`.
-4. `record_keeper.py`: `CREATE TABLE <name>_data (… file_id … ON DELETE CASCADE)` + two indexes;
-   insert via `_insert_per_file_child`.
-5. `state_rehydrator.py`: restore via `_restore_child_table` and set `node["<key>"]` — mandatory, or
-   incremental scans drop unchanged files' facts.
+4. `core/fact_channels/<name>.py` + one line in `core/fact_channels/__init__.py` (`CHANNELS`, #3383):
+   ONE `FactChannel` module carries the schema (`ddl` `CREATE TABLE … file_id … ON DELETE CASCADE`,
+   `extra_columns` heals, `indexes`), the insert (`columns` + `to_row`), the restore (`restore_select` +
+   `to_payload`; mandatory, or incremental scans drop unchanged files' facts), and the report renderers
+   (`audit_section`, `llm_line`, optional `llm_summary`). `record_keeper.py`, `state_rehydrator.py`,
+   `audit_recorder.py`, and `llm_recorder.py` all iterate the registry and need no edits.
+5. (merged into 4.)
 6. `galaxy_ir.py`: `Engine<Fact>` dataclass, `EngineFile.<facts>` field, `_has_table`-gated read,
    and **update the SCOPE comment**.
-7. `refraction_differential.py`: a real forge-vs-engine compared datum with a real cause (never
+6b. Report sections: declared as `audit_section=AuditSection(...)` and `llm_line=FactLine(...)` (+ optional
+   `llm_summary=FactSummary(...)`) right on the channel's `FactChannel` in `core/fact_channels/<name>.py`
+   (derived into `audit_recorder.AUDIT_SECTIONS` and `llm_recorder.FACT_LINES` / `FACT_SUMMARIES`).
+   `test_fact_channels.py` fails a per-file `payload_key` with neither (or without a listed reason).
+7. `refraction_differential.py`: a `SetChannel` entry (set-difference channel; `compare`/`summarize`/`flatten`/
+   `_key_verdict` iterate `SET_CHANNELS`, never edit them) and `differential="<language>"` on the registry entry; a real forge-vs-engine compared datum with a real cause (never
    `stated_absence` once the DB carries it); re-bless the baseline, `unexplained` must not rise.
-8. `cobol_answer_key.py`: drafted field via the key's OWN independent reader; INDEPENDENT verdict
+8. `cobol_answer_key.py`: a `DraftSection` in `DRAFT_SECTIONS` for a per-file section (the `add-<x>` command is built
+   from it), else a drafted field via the key's OWN independent reader; INDEPENDENT verdict
    gated behind an explicit per-program flag.
 8b. **Ground truth** (skill `mainframe-ground-truth`):
     - a scored field in `score()`, plus a `ground_truth_ledger.TRUTH_FLAGS` entry for its sign-off flag;
@@ -104,9 +113,11 @@ step above, but the spine describes *how*, this is *did you actually do it*:
 - [ ] **`llm_recorder.py` brief section**: a `_<name>_facts_lines(parsed_files)` that summarizes
   (roots + counts, not the full tree) and returns `[]` when absent. Not golden-mastered, but still
   required — a channel with only the audit block leaves the LLM brief blind to it.
-- [ ] **Recipe channel table** (`gitgalaxy/core/how_to_add_a_fact_channel.md`'s table) and any
-  **README** that lists channels (`gitgalaxy/core/README.md`, `docs/ecosystem.md` if the channel
-  changes cross-repo consumers) get a new row — a channel that only exists in code and not in the
+- [ ] **Recipe channel table** (`gitgalaxy/core/how_to_add_a_fact_channel.md`'s table: a row naming the table
+  in its table column) and a paragraph in **`gitgalaxy/recorders/README.md`** (the DB schema doc; both are
+  checked against the registry by `tests/core_engine/test_fact_channels.py`, so a missing one fails there). Any
+  other **README** that lists channels (`gitgalaxy/core/README.md`, `docs/ecosystem.md` if the channel
+  changes cross-repo consumers) gets a new row — a channel that only exists in code and not in the
   reference table gets re-discovered from scratch by the next agent.
 
 ## PR-body evidence template
@@ -118,7 +129,7 @@ the PR body, not a paraphrase of what you expect it to say:
 ## Evidence
 
 **DB rows from a real galaxyscope scan** (not a unit test):
-    galaxyscope <corpus-path> --db-only --output /tmp/gg
+    gitgalaxy scan <corpus-path> --db-only --output /tmp/gg
     sqlite3 /tmp/gg/<repo>_galaxy_master.db "SELECT * FROM <name>_data LIMIT 20;"
 <paste the actual rows>
 
@@ -156,7 +167,7 @@ join another *channel* depends on. Say this plainly in the PR body ("consumed by
 answer key, audit/LLM recorders; NOT yet the refactor pipeline, tracked in #3348") rather than
 implying the new fact is live in the forge output — it isn't, until #3348 lands.
 
-## Rebase / re-bless after a sibling merges
+## Merge / re-bless after a sibling merges
 
 Every #3249-round channel PR touched the same shared seams (`galaxy_ir.py` SCOPE + accessors,
 `refraction_differential.py`, `cobol_answer_key.py`, `record_keeper.py`, `state_rehydrator.py`,
@@ -165,18 +176,18 @@ every sibling on exactly those seams (#3383, #3384) — 8 rebase cycles of 15–
 round, one answer-key merge redone by hand. Until the channel registry (#3383) removes the shared
 seams:
 
-1. `git fetch origin` and rebase your branch onto `origin/main`.
+1. `git fetch origin` and `git merge origin/main` into your branch (never rebase).
 2. On a golden-master or ruff-baseline conflict, take **main's side wholesale** — do not hand-merge
    JSON/baseline entries — then regenerate (`crucible_check.py --update --yes`, `audit_check.py
    --regenerate`).
 3. Diff the regenerated golden masters against main and confirm the drift is **only your own fact
    keys** (plus the usual topological X/Y/Z ripple) — re-bless someone else's drift and you've
    silently reverted their channel.
-4. Push with `git push --force-with-lease` only — never plain `--force` — since a sibling agent may
-   have pushed to the same branch name space independently.
+4. Push normally; never force-push (the merge keeps history linear for reviewers and siblings).
 
-`tests/tools/rebase_rebless.py` (#3385, in progress) will automate steps 1–3 and verify the
-own-drift constraint automatically; until it lands, do this by hand and don't skip step 3.
+`tests/tools/rebase_rebless.py` (#3385) automates a rebase-based variant of steps 1–3 and verifies
+the own-drift constraint (dry run by default; `--execute`; `--push` is `--force-with-lease`, so it
+needs the same confirmation as any force-push). Doing it by hand, don't skip step 3.
 
 ## Invariants that cost incidents (the whole reason this skill exists)
 
@@ -186,8 +197,8 @@ own-drift constraint automatically; until it lands, do this by hand and don't sk
   `golden_master_audit/` + `golden_master_zero_dep_audit/` with `crucible_check.py --update`
   and confirm the diff is only your fact keys (plus the topological X/Y/Z ripple).
 - **Match CI's pinned tool versions before regenerating any baseline** — ruff is pinned in
-  `.github/workflows/ruff-audit.yml` (a newer local ruff drops findings CI still emits, so a local
-  regen silently breaks CI). `pip install "ruff==<pinned>"` first.
+  `ci/requirements/lint.in` (installed by `.github/workflows/ruff-audit.yml`; a newer local ruff drops findings CI still emits, so a local
+  regen silently breaks CI). Install `ruff==<pinned>` into a private venv first (never the shared one).
 - **FK cascade + delta-scan restore** both required; prove byte-identical full-vs-incremental
   (excluding the autoincrement `id`, which drifts on delete+reinsert).
 - **Hyphen boundary**: `\bBINARY\b` matches inside `TWO-BYTES-BINARY`; use
@@ -196,6 +207,12 @@ own-drift constraint automatically; until it lands, do this by hand and don't sk
   fields without regenerating (regen wipes `validated`); commit `draft`.
 - **The key stays an oracle** only if its reader imports neither the engine nor the forge, and a
   drafted field never adjudicates.
+- **A new registry helper key needs a `signal_contracts.HELPER_KEYS` entry** (`tests/signal_contract_audit.py`
+  fails otherwise).
+- **Build long regexes from named pieces**: X-Ray flags long literals. Parsed CICS option words go on
+  `tests/dead_key_audit.py`'s `ALLOWLIST`.
+- **`CREATE TABLE IF NOT EXISTS` keeps a stale scratch DB's old columns**: rescan into a fresh DB.
+- **A new fact-channel column needs** DDL plus `extra_columns`, a `restore_select` choosing it with `has_column`, and a `_has_column` guard in the `galaxy_ir` loader; build SQL column choices via an f-string over a one-of-two-literals variable with an S608 `noqa` (#7716).
 
 ## Environment & verify
 

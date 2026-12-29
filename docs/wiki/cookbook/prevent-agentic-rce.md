@@ -1,3 +1,6 @@
+---
+description: "If you are building autonomous coding agents or integrating LLMs into your CI/CD pipeline, your greatest security threat is Agentic RCE (Remote…"
+---
 # How to Block Autonomous LLM Agents from Executing RCE
 
 If you are building autonomous coding agents or integrating LLMs into your CI/CD pipeline, your greatest security threat is **Agentic RCE** (Remote Code Execution) via Prompt Injection.
@@ -14,10 +17,10 @@ Instead of relying on rigid ASTs, GitGalaxy uses a specialized `security_lens.py
 Run the GitGalaxy engine against your agent framework:
 
 ```bash
-galaxyscope /path/to/your/llm_agent_repo --ai-guardrails
+gitgalaxy scan /path/to/your/llm_agent_repo --ai-guardrails
 ```
 
-(The `--ai-guardrails` flag enables the Zero-Trust Guardrails phase, which is off by default — an LLM agent repo is exactly the kind of target it exists for.)
+(The `--ai-guardrails` flag enables the AI Guardrails phase, which is off by default — an LLM agent repo is exactly the kind of target it exists for.)
 
 ### 2. Identify the Choke Points
 GitGalaxy generates an `_llm.md` context brief and an `_audit.json` file. Look specifically for the **Injection Surface Risk Exposure**.

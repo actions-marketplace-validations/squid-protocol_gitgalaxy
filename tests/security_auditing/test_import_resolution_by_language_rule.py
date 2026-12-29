@@ -7,6 +7,8 @@ by tests/tools/import_graph_accuracy.py; these pin each shape it found.
 import pytest
 
 from gitgalaxy.core.network_risk_sensor import NetworkRiskSensor
+from gitgalaxy.galaxyscope import extract_raw_imports
+from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
 
 
 def _edges(files):
@@ -240,6 +242,48 @@ def test_an_extensionless_include_names_an_extensionless_file():
     assert edges == {("test/perf.cc", "include/fmt/format.h"), ("test/perf.cc", "vendor/QtCore/QString")}
 
 
+def test_a_generated_forwarder_include_names_the_lowercase_header_under_its_directory():
+    # #6266, doomsday: `<de/EmbeddedApp>` is written by the build; the repository holds de/embeddedapp.h
+    edges = _edges(
+        [
+            ("apps/gloomed/editorapp.h", "cpp", ["de/EmbeddedApp", "de/String", "chrono", "Foo"]),
+            ("libs/core/include/de/embeddedapp.h", "cpp", []),
+            ("libs/core/include/de/string.h", "cpp", []),
+            ("libs/core/include/foo.h", "cpp", []),
+            ("libs/core/include/chrono.h", "cpp", []),
+        ]
+    )
+    # the forwarder shape needs a directory and a capital: `<chrono>` and a bare `<Foo>` stay unresolved
+    assert edges == {
+        ("apps/gloomed/editorapp.h", "libs/core/include/de/embeddedapp.h"),
+        ("apps/gloomed/editorapp.h", "libs/core/include/de/string.h"),
+    }
+    # two headers claiming the forwarder's path name nothing
+    two = _edges(
+        [
+            ("a/x.h", "cpp", ["de/Widget"]),
+            ("p/de/widget.h", "cpp", []),
+            ("q/de/widget.hpp", "cpp", []),
+        ]
+    )
+    assert two == set()
+
+
+def test_a_quoted_include_repeated_across_module_trees_takes_the_importers_own_module():
+    # #6266, doomsday gamekit: hud/widgets/armoriconwidget.h under libs/doom/include and libs/doom64/include
+    edges = _edges(
+        [
+            ("libs/doom/src/hud/widgets/armoriconwidget.cpp", "cpp", ["hud/widgets/armoriconwidget.h"]),
+            ("libs/doom/include/hud/widgets/armoriconwidget.h", "cpp", []),
+            ("libs/doom64/include/hud/widgets/armoriconwidget.h", "cpp", []),
+            ("tools/other.cpp", "cpp", ["hud/widgets/armoriconwidget.h"]),
+        ]
+    )
+    assert edges == {
+        ("libs/doom/src/hud/widgets/armoriconwidget.cpp", "libs/doom/include/hud/widgets/armoriconwidget.h")
+    }
+
+
 def test_a_bare_js_specifier_is_a_package_not_a_same_named_file():
     edges = _edges(
         [
@@ -395,3 +439,120 @@ def test_scala_declarations_members_and_package_objects():
     )
     src = "app/src/main/scala/todo/Todo.scala"
     assert edges == {(src, base + "Error.scala"), (src, base + "syntax/package.scala"), (src, base + "Json.scala")}
+
+
+def test_scala_named_package_object_imports_nested_owners_and_relative_owners():
+    """#4128, circe: a NAMED import of a package object or its member is its package.scala;
+    a nested object's owner may be declared in a file not named after it; an import may be
+    relative to the enclosing package; and a resource that mirrors the package path is never
+    a Scala import's target."""
+    base = "core/src/main/scala/io/circe/"
+    src = "tests/src/test/scala/io/circe/Suite.scala"
+    parsed = [
+        {
+            "path": src,
+            "lang_id": "scala",
+            "raw_imports": [
+                "io.circe.jawn",  # the package object itself
+                "io.circe.jawn.parse",  # a member it inherits: package.scala, not JawnParser.scala
+                "io.circe.syntax.EncoderOps",  # a class inside the package object
+                "io.circe.DecodingFailure.Reason.MissingField",  # owner DecodingFailure: Error.scala
+                "Decoder.state._",  # relative to package io.circe
+                "io.circe.tests.examples.glossary",  # a val, not resources/.../glossary.json
+                "io.circe.parser",  # a package directory: not io/circe/package.scala
+                "io.circe.pointer._",  # no package object: no edge
+            ],
+            "classes": [],
+            "functions": [],
+        },
+        {"path": base + "package.scala", "lang_id": "scala", "raw_imports": [], "classes": [{"name": "circe"}]},
+        {"path": base + "jawn/package.scala", "lang_id": "scala", "raw_imports": [], "classes": [{"name": "jawn"}]},
+        {
+            "path": base + "jawn/JawnParser.scala",
+            "lang_id": "scala",
+            "raw_imports": [],
+            "classes": [{"name": "JawnParser"}],
+            "functions": [{"name": "parse"}],
+        },
+        {"path": base + "syntax/package.scala", "lang_id": "scala", "raw_imports": [], "classes": [{"name": "syntax"}]},
+        {
+            "path": base + "Error.scala",
+            "lang_id": "scala",
+            "raw_imports": [],
+            "classes": [{"name": "Error"}, {"name": "DecodingFailure"}],
+        },
+        {"path": base + "Decoder.scala", "lang_id": "scala", "raw_imports": [], "classes": [{"name": "Decoder"}]},
+        {"path": base + "parser/Parser.scala", "lang_id": "scala", "raw_imports": [], "classes": []},
+        {"path": base + "pointer/Pointer.scala", "lang_id": "scala", "raw_imports": [], "classes": []},
+        {"path": "tests/src/main/scala/io/circe/tests/examples/package.scala", "lang_id": "scala", "raw_imports": []},
+        {
+            "path": "tests/src/main/resources/io/circe/tests/examples/glossary.json",
+            "lang_id": "json",
+            "raw_imports": [],
+        },
+    ]
+    edges = set(NetworkRiskSensor().resolve_import_edges(parsed))
+    assert edges == {
+        (src, base + "jawn/package.scala"),
+        (src, base + "syntax/package.scala"),
+        (src, base + "Error.scala"),
+        (src, base + "Decoder.scala"),
+        (src, "tests/src/main/scala/io/circe/tests/examples/package.scala"),
+    }
+
+
+# ----------------------------------------------------------------------------- #3641 shell source paths
+
+
+def _sourced(*lines):
+    """The files `a/t/run.sh` sources with `lines`, through the real extractor."""
+    shell = LANGUAGE_DEFINITIONS["shell"]
+    tokens = extract_raw_imports(shell["rules"]["_dependency_capture"], "\n".join(lines), shell)
+    files = ["a/t/x.sh", "a/x.sh", "b/x.sh", "a/lib/y.sh", "a/wazi.config"]
+    edges = _edges([("a/t/run.sh", "shell", tokens)] + [(p, "shell", []) for p in files])
+    return {target for _, target in edges}
+
+
+@pytest.mark.parametrize(
+    "line, target",
+    [
+        (". ${SCRIPT_DIR}/../wazi.config", "a/wazi.config"),  # DBB WaziDeploy env.sh
+        ('source "$SCRIPT_DIR/../x.sh"', "a/x.sh"),
+        ('source "$DIR"/../x.sh', "a/x.sh"),
+        (". $DIR/./x.sh", "a/t/x.sh"),
+        (". $DIR/sub/../x.sh", "a/t/x.sh"),
+        (". $ROOT/../lib/y.sh", "a/lib/y.sh"),
+        ('. "${BASH_SOURCE%/*}/x.sh"', "a/t/x.sh"),
+        ('. "${BASH_SOURCE[0]%/*}/x.sh"', "a/t/x.sh"),
+        (". ${0%/*}/../x.sh", "a/x.sh"),
+        ('. "$(dirname "$0")/x.sh"', "a/t/x.sh"),
+        ("source $(dirname $0)/../x.sh", "a/x.sh"),
+        ('. "$(dirname "$0")"/x.sh', "a/t/x.sh"),
+        (". `dirname $0`/x.sh", "a/t/x.sh"),
+        ('source "$(dirname "${BASH_SOURCE[0]}")/../lib/y.sh"', "a/lib/y.sh"),
+        ('. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/x.sh"', "a/t/x.sh"),
+        ('. "$(cd "$(dirname "$0")/.." >/dev/null 2>&1 && pwd -P)/x.sh"', "a/x.sh"),
+        ('. "$(cd -P "$(dirname "$0")"; pwd)/x.sh"', "a/t/x.sh"),
+        ('. "$(git rev-parse --show-toplevel)/a/lib/y.sh"', "a/lib/y.sh"),
+    ],
+)
+def test_shell_source_paths_behind_the_script_directory(line, target):
+    assert _sourced(line) == {target}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '. "$(dirname "$0")/lib/missing/y.sh"',  # the script's directory is exact: no search
+        ". $(dirname $0)/y.sh",  # never lib/y.sh by name
+        ". `pwd`/x.sh",  # another command's directory is unknown
+        '. "$(git rev-parse --show-toplevel)/x.sh"',
+        ". $DIR/../missing.sh",
+        ". ${DIR%/*}/x.sh",  # an unknown directory's parent
+        ". ${DIR%/*}/../x.sh",
+        ". $(which x.sh)",
+        "source <(kubectl completion bash)",
+    ],
+)
+def test_shell_source_paths_that_name_no_one_file_draw_no_edge(line):
+    assert _sourced(line) == set()

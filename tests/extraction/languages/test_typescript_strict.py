@@ -51,7 +51,7 @@ _TYPESCRIPT_SIMPLE_CASES = [
     ("test", "it('works', () => {})", "myRegex.test('x')"),
     ("concurrency", "await foo();", "const x = 1;"),
     ("ui_framework", "className='foo'", "const x = 1;"),
-    ("closures", "() => {", "const x = 1;"),
+    ("closures", "run(() => {", "const x = 1;"),
     ("globals", "window.location", "const x = 1;"),
     ("decorators", "@Component", "const x = 1;"),
     ("generics", "Array<Foo>", "const x = 1;"),
@@ -94,7 +94,6 @@ _TYPESCRIPT_SIMPLE_CASES = [
     ("llm_api", "import OpenAI from 'openai';", "const x = 1;"),
     ("llm_orchestrator", "import { Chain } from 'langchain';", "const x = 1;"),
     ("llm_vector_store", "import { Client } from 'chromadb';", "const x = 1;"),
-    ("ml_traditional", "import x from 'sklearn';", "const x = 1;"),
     ("dl_frameworks", "import * as tf from 'tensorflow';", "const x = 1;"),
     # --- ADVERSARIAL CASES FOR HIGH-AMBIGUITY SIGNATURES ---
     ("branch", "const result = (a ?? b) || c && d ? e : f;", None),
@@ -354,6 +353,31 @@ def test_typescript_func_start_nested_generic_constraint_regression():
     assert_redos_immune(func_start, "myMethod<" + "a" * 100000, timeout_sec=3.0)
 
 
+@pytest.mark.parametrize("nl", ["\n", "\r\n"])
+def test_typescript_func_start_ternary_consequent_is_not_a_definition_5503(nl):
+    """A call on the line after `cond ?` whose `: alternate;` reads as a return type is no function."""
+    func_start = TYPESCRIPT_RULES["func_start"]
+
+    def names(src):
+        return [m.group(0).strip().split("(")[0] for m in func_start.finditer(src.replace("\n", nl))]
+
+    ternary = "const n = ok ?\n    countWhere(xs, p => !p.f)\n    : length(xs);\n"
+    assert names(ternary) == []
+    assert names("x = ok ?\n    getNodePos()\n    : other(a);\n") == []
+    assert names("x = a ?\n    f(1) :\n    g(2);\n") == []
+    # a blanked comment line between the `?` and the call (prism leaves spaces)
+    assert names("x = ok ?\n        \n    f(1)\n    : g(2);\n") == []
+    # a function-typed property returning `readonly T[]` is a type, not a function value
+    assert names("interface I {\n  getAll: () => readonly Foo[];\n}\n") == []
+    # multi-line parameter lists: neither `name: T,` lines nor a default-valued arrow are definitions
+    params = "function f(\n  a: string,\n  b: number,\n  c = (): string => g(a),\n) {}\n"
+    assert names(params) == ["function f"]
+    # controls: stubs, bodies and a method after an optional property still match
+    assert names("interface I {\n  foo(): void;\n}\n") == ["foo"]
+    assert names("class A {\n  p?: number;\n  bar(x: number): number {\n    return x;\n  }\n}\n") == ["bar"]
+    assert names("const o = {\n  baz(a) {\n    return a;\n  },\n};\n") == ["baz"]
+
+
 def test_typescript_bitwise_ops_vs_closures_no_false_collision():
     """
     Known ambiguity pattern from the issue template (already found in Rust
@@ -380,10 +404,10 @@ def test_typescript_intentional_double_classification_sweep():
     Ambiguity sweep finding: several typescript constructs legitimately
     fire two signatures representing different perspectives on the same
     underlying action -- intentional, not false collisions:
-    - `clearTimeout(id)` -> cleanup (resource release) + time_date_logic
-      (timer/clock API)
+    - `clearTimeout(id)` -> cleanup (resource release) alone: a timer is a timed
+      wait, not a clock value, so it is not time_date_logic (#8868)
     - `setTimeout(fn, ms)` -> concurrency (async scheduling) + thread_sleeps
-      (a delayed/blocking-shaped primitive) + time_date_logic
+      (a delayed/blocking-shaped primitive); not time_date_logic (#8868)
     - `fetch(url, {telemetry: data})` -> io (network call) + exfiltration_
       camouflage (disguised traffic) -- the whole point of the sensor
     - `Object.freeze(x)` -> immutability_locks + safety (defensive freezing)
@@ -396,12 +420,12 @@ def test_typescript_intentional_double_classification_sweep():
       encapsulation (private modifier)
     """
     assert TYPESCRIPT_RULES["cleanup"].search("clearTimeout(id);")
-    assert TYPESCRIPT_RULES["time_date_logic"].search("clearTimeout(id);")
+    assert not TYPESCRIPT_RULES["time_date_logic"].search("clearTimeout(id);")
 
     set_timeout = "setTimeout(fn, 100);"
     assert TYPESCRIPT_RULES["concurrency"].search(set_timeout)
     assert TYPESCRIPT_RULES["thread_sleeps"].search(set_timeout)
-    assert TYPESCRIPT_RULES["time_date_logic"].search(set_timeout)
+    assert not TYPESCRIPT_RULES["time_date_logic"].search(set_timeout)
 
     fetch_camo = "fetch(url, {telemetry: data})"
     assert TYPESCRIPT_RULES["io"].search(fetch_camo)
@@ -517,3 +541,57 @@ def test_typescript_api_contract_2730():
 
     # ReDoS detonation on a modifier run that never reaches a declaration.
     assert_redos_immune(api, "public " + "static " * 20000 + "@", timeout_sec=3.0)
+
+
+_REGEX_POSITIVES_8868 = [
+    "const ok = /^a+$/.test(s);",
+    "if (re.test(s)) {}",
+    "const m = re.exec(s);",
+    "for (const x of s.matchAll(/a/g)) {}",
+    "s.replaceAll('a', 'b');",
+    "const re = /ab[/]c\\/d/gi;",
+    "return /x/.source;",
+    "const parts = [/a/, /b/];",
+    "f(/x+/g, y);",
+]
+_REGEX_NEGATIVES_8868 = [
+    "const q = a / b / c;",
+    "const q = (a + b) / c / d;",
+    "// see /not/a/regex here",
+    "const u = 'http://x/y/z';",
+    "return <div>x</div>;",
+    "child_process.exec('ls');",
+    "test('x', () => {});",
+]
+
+
+def test_regex_execution_covers_regex_methods_and_literals_8868():
+    """#8868: `.test(`, `.exec(`, matchAll/replaceAll and operand-position regex literals count; division,
+    comments, strings, JSX closers and child_process.exec do not."""
+    rule = TYPESCRIPT_RULES["regex_execution"]
+    for line in _REGEX_POSITIVES_8868:
+        assert rule.search(line), line
+    for line in _REGEX_NEGATIVES_8868:
+        assert not rule.search(line), line
+    assert not TYPESCRIPT_RULES["test"].search("re.test(s)")
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "<span>Blocked on child</span>",
+        "function ref(on?: boolean): void;",
+        "Effect.runPromise(Effect.provide(effect, layer));",
+    ],
+)
+def test_typescript_listeners_ignores_bare_words_10752(line):
+    """#10752: `on` / `effect` as words (JSX text, a parameter, a variable) are not registrations."""
+    assert not TYPESCRIPT_RULES["listeners"].search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    ['emitter.on("data", h);', "watch(src, cb);", "useEffect(() => {}, []);", "el.addEventListener('x', f);"],
+)
+def test_typescript_listeners_keeps_call_forms_10752(line):
+    assert TYPESCRIPT_RULES["listeners"].search(line)

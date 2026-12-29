@@ -1,0 +1,527 @@
+{
+ "clang": {
+  "chocolate-doom": {
+   "agree": 12021,
+   "clang_edges": 12021,
+   "disagreements_in_clean_files": 0,
+   "engine_edges": 12121,
+   "files_fatal": 318,
+   "precision": 0.9917,
+   "recall": 1.0
+  },
+  "crispy-doom": {
+   "agree": 13823,
+   "clang_edges": 13839,
+   "disagreements_in_clean_files": 0,
+   "engine_edges": 13966,
+   "files_fatal": 350,
+   "precision": 0.9898,
+   "recall": 0.9988
+  },
+  "doom-ascii": {
+   "agree": 1944,
+   "clang_edges": 1944,
+   "disagreements_in_clean_files": 12,
+   "engine_edges": 1964,
+   "files_fatal": 4,
+   "precision": 0.9898,
+   "recall": 1.0
+  },
+  "doom-wasm": {
+   "agree": 3956,
+   "clang_edges": 3956,
+   "disagreements_in_clean_files": 0,
+   "engine_edges": 4013,
+   "files_fatal": 155,
+   "precision": 0.9858,
+   "recall": 1.0
+  },
+  "doomgeneric": {
+   "agree": 2097,
+   "clang_edges": 2097,
+   "disagreements_in_clean_files": 13,
+   "engine_edges": 2129,
+   "files_fatal": 13,
+   "precision": 0.985,
+   "recall": 1.0
+  },
+  "doomretro": {
+   "agree": 6987,
+   "clang_edges": 6998,
+   "disagreements_in_clean_files": 3,
+   "engine_edges": 7082,
+   "files_fatal": 20,
+   "precision": 0.9866,
+   "recall": 0.9984
+  },
+  "dsda-doom": {
+   "agree": 10658,
+   "clang_edges": 10674,
+   "disagreements_in_clean_files": 22,
+   "engine_edges": 10785,
+   "files_fatal": 200,
+   "precision": 0.9882,
+   "recall": 0.9985
+  },
+  "fastdoom": {
+   "agree": 2456,
+   "clang_edges": 2456,
+   "disagreements_in_clean_files": 27,
+   "engine_edges": 2529,
+   "files_fatal": 82,
+   "precision": 0.9711,
+   "recall": 1.0
+  },
+  "inter-doom": {
+   "agree": 13606,
+   "clang_edges": 13606,
+   "disagreements_in_clean_files": 0,
+   "engine_edges": 13682,
+   "files_fatal": 258,
+   "precision": 0.9944,
+   "recall": 1.0
+  },
+  "linuxdoom": {
+   "agree": 1539,
+   "clang_edges": 1539,
+   "disagreements_in_clean_files": 2,
+   "engine_edges": 1546,
+   "files_fatal": 2,
+   "precision": 0.9955,
+   "recall": 1.0
+  },
+  "nugget-doom": {
+   "agree": 9751,
+   "clang_edges": 9772,
+   "disagreements_in_clean_files": 3,
+   "engine_edges": 9993,
+   "files_fatal": 199,
+   "precision": 0.9758,
+   "recall": 0.9979
+  },
+  "prboom-plus": {
+   "agree": 4451,
+   "clang_edges": 4462,
+   "disagreements_in_clean_files": 18,
+   "engine_edges": 4796,
+   "files_fatal": 106,
+   "precision": 0.9281,
+   "recall": 0.9975
+  },
+  "puredoom": {
+   "agree": 1864,
+   "clang_edges": 1864,
+   "disagreements_in_clean_files": 0,
+   "engine_edges": 1872,
+   "files_fatal": 2,
+   "precision": 0.9957,
+   "recall": 1.0
+  },
+  "sdl-doom": {
+   "agree": 2031,
+   "clang_edges": 2031,
+   "disagreements_in_clean_files": 11,
+   "engine_edges": 2056,
+   "files_fatal": 22,
+   "precision": 0.9878,
+   "recall": 1.0
+  },
+  "woof": {
+   "agree": 8797,
+   "clang_edges": 8830,
+   "disagreements_in_clean_files": 3,
+   "engine_edges": 9028,
+   "files_fatal": 198,
+   "precision": 0.9744,
+   "recall": 0.9963
+  }
+ },
+ "consensus": {
+  "divergent": 341,
+  "engine_missed": 2,
+  "false_edge_suspects": 0,
+  "family": [
+   "linuxdoom",
+   "doomgeneric",
+   "doom-ascii",
+   "sdl-doom",
+   "puredoom",
+   "chocolate-doom",
+   "crispy-doom",
+   "doom-wasm",
+   "inter-doom"
+  ],
+  "holes": 343,
+  "missed_by_port": {
+   "crispy-doom": 1,
+   "inter-doom": 1
+  },
+  "missed_by_shape": {
+   "function-pointer": 2
+  },
+  "quorum": 0.75
+ },
+ "engine_sha": "cbb6dc02a",
+ "ports": {
+  "chocolate-doom": {
+   "agree": 12115,
+   "engine_calls": 12417,
+   "engine_only_by_kind": {
+    "macro-expansion": 302
+   },
+   "functions": 5026,
+   "macro_expansion_calls": 302,
+   "misses_by_shape": {},
+   "oracle_calls": 12115,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 19,
+   "unmatched_functions": 0
+  },
+  "crispy-doom": {
+   "agree": 14020,
+   "engine_calls": 14359,
+   "engine_only_by_kind": {
+    "macro-expansion": 339
+   },
+   "functions": 5767,
+   "macro_expansion_calls": 339,
+   "misses_by_shape": {},
+   "oracle_calls": 14020,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 32,
+   "unmatched_functions": 0
+  },
+  "doom-ascii": {
+   "agree": 1973,
+   "engine_calls": 1990,
+   "engine_only_by_kind": {
+    "macro-expansion": 17
+   },
+   "functions": 1019,
+   "macro_expansion_calls": 17,
+   "misses_by_shape": {},
+   "oracle_calls": 1973,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 2,
+   "unmatched_functions": 0
+  },
+  "doom-wasm": {
+   "agree": 4062,
+   "engine_calls": 4247,
+   "engine_only_by_kind": {
+    "macro-expansion": 185
+   },
+   "functions": 2052,
+   "macro_expansion_calls": 185,
+   "misses_by_shape": {},
+   "oracle_calls": 4062,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 13,
+   "unmatched_functions": 0
+  },
+  "doom3-bfg": {
+   "agree": 47631,
+   "engine_calls": 48627,
+   "engine_only_by_kind": {
+    "function-pointer": 21,
+    "macro-expansion": 230,
+    "type": 745
+   },
+   "functions": 16379,
+   "macro_expansion_calls": 230,
+   "misses_by_shape": {},
+   "oracle_calls": 47631,
+   "precision": 0.9842,
+   "recall": 1.0,
+   "text_fallback_functions": 647,
+   "unmatched_functions": 3
+  },
+  "doom3do": {
+   "agree": 879,
+   "engine_calls": 885,
+   "engine_only_by_kind": {
+    "macro-expansion": 6
+   },
+   "functions": 511,
+   "macro_expansion_calls": 6,
+   "misses_by_shape": {},
+   "oracle_calls": 879,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 1,
+   "unmatched_functions": 0
+  },
+  "doomgeneric": {
+   "agree": 2156,
+   "engine_calls": 2167,
+   "engine_only_by_kind": {
+    "macro-expansion": 11
+   },
+   "functions": 1192,
+   "macro_expansion_calls": 11,
+   "misses_by_shape": {},
+   "oracle_calls": 2156,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 2,
+   "unmatched_functions": 0
+  },
+  "doomretro": {
+   "agree": 6871,
+   "engine_calls": 7012,
+   "engine_only_by_kind": {
+    "macro-expansion": 141
+   },
+   "functions": 2236,
+   "macro_expansion_calls": 141,
+   "misses_by_shape": {},
+   "oracle_calls": 6871,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 40,
+   "unmatched_functions": 1
+  },
+  "doomsday": {
+   "agree": 68186,
+   "engine_calls": 73467,
+   "engine_only_by_kind": {
+    "function-pointer": 196,
+    "macro-expansion": 3074,
+    "type": 2011
+   },
+   "functions": 25436,
+   "macro_expansion_calls": 3074,
+   "misses_by_shape": {},
+   "oracle_calls": 68186,
+   "precision": 0.9686,
+   "recall": 1.0,
+   "text_fallback_functions": 949,
+   "unmatched_functions": 1
+  },
+  "dsda-doom": {
+   "agree": 10773,
+   "engine_calls": 10977,
+   "engine_only_by_kind": {
+    "macro-expansion": 200,
+    "type": 4
+   },
+   "functions": 4934,
+   "macro_expansion_calls": 200,
+   "misses_by_shape": {},
+   "oracle_calls": 10773,
+   "precision": 0.9996,
+   "recall": 1.0,
+   "text_fallback_functions": 12,
+   "unmatched_functions": 0
+  },
+  "edge-classic": {
+   "agree": 10508,
+   "engine_calls": 11122,
+   "engine_only_by_kind": {
+    "function-pointer": 1,
+    "macro-expansion": 486,
+    "type": 127
+   },
+   "functions": 4963,
+   "macro_expansion_calls": 486,
+   "misses_by_shape": {},
+   "oracle_calls": 10508,
+   "precision": 0.988,
+   "recall": 1.0,
+   "text_fallback_functions": 53,
+   "unmatched_functions": 0
+  },
+  "eternity": {
+   "agree": 15825,
+   "engine_calls": 16044,
+   "engine_only_by_kind": {
+    "function-pointer": 63,
+    "macro-expansion": 22,
+    "type": 134
+   },
+   "functions": 7161,
+   "macro_expansion_calls": 22,
+   "misses_by_shape": {},
+   "oracle_calls": 15825,
+   "precision": 0.9877,
+   "recall": 1.0,
+   "text_fallback_functions": 479,
+   "unmatched_functions": 0
+  },
+  "fastdoom": {
+   "agree": 2869,
+   "engine_calls": 3118,
+   "engine_only_by_kind": {
+    "macro-expansion": 249
+   },
+   "functions": 1715,
+   "macro_expansion_calls": 249,
+   "misses_by_shape": {},
+   "oracle_calls": 2869,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 2,
+   "unmatched_functions": 2
+  },
+  "gzdoom": {
+   "agree": 42961,
+   "engine_calls": 46852,
+   "engine_only_by_kind": {
+    "function-pointer": 193,
+    "macro-expansion": 2401,
+    "type": 1297
+   },
+   "functions": 18050,
+   "macro_expansion_calls": 2401,
+   "misses_by_shape": {},
+   "oracle_calls": 42961,
+   "precision": 0.9665,
+   "recall": 1.0,
+   "text_fallback_functions": 567,
+   "unmatched_functions": 0
+  },
+  "inter-doom": {
+   "agree": 13633,
+   "engine_calls": 14158,
+   "engine_only_by_kind": {
+    "macro-expansion": 525
+   },
+   "functions": 6233,
+   "macro_expansion_calls": 525,
+   "misses_by_shape": {},
+   "oracle_calls": 13633,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 16,
+   "unmatched_functions": 0
+  },
+  "linuxdoom": {
+   "agree": 1589,
+   "engine_calls": 1608,
+   "engine_only_by_kind": {
+    "macro-expansion": 19
+   },
+   "functions": 779,
+   "macro_expansion_calls": 19,
+   "misses_by_shape": {},
+   "oracle_calls": 1589,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 2,
+   "unmatched_functions": 0
+  },
+  "nugget-doom": {
+   "agree": 8966,
+   "engine_calls": 10157,
+   "engine_only_by_kind": {
+    "macro-expansion": 1191
+   },
+   "functions": 4108,
+   "macro_expansion_calls": 1191,
+   "misses_by_shape": {},
+   "oracle_calls": 8966,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 19,
+   "unmatched_functions": 0
+  },
+  "odamex": {
+   "agree": 20201,
+   "engine_calls": 20870,
+   "engine_only_by_kind": {
+    "function-pointer": 55,
+    "macro-expansion": 316,
+    "type": 298
+   },
+   "functions": 8633,
+   "macro_expansion_calls": 316,
+   "misses_by_shape": {},
+   "oracle_calls": 20201,
+   "precision": 0.9828,
+   "recall": 1.0,
+   "text_fallback_functions": 307,
+   "unmatched_functions": 1
+  },
+  "prboom-plus": {
+   "agree": 4575,
+   "engine_calls": 4661,
+   "engine_only_by_kind": {
+    "macro-expansion": 85,
+    "type": 1
+   },
+   "functions": 2331,
+   "macro_expansion_calls": 85,
+   "misses_by_shape": {},
+   "oracle_calls": 4575,
+   "precision": 0.9998,
+   "recall": 1.0,
+   "text_fallback_functions": 25,
+   "unmatched_functions": 3
+  },
+  "puredoom": {
+   "agree": 3675,
+   "engine_calls": 3743,
+   "engine_only_by_kind": {
+    "macro-expansion": 68
+   },
+   "functions": 1558,
+   "macro_expansion_calls": 68,
+   "misses_by_shape": {},
+   "oracle_calls": 3675,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 6,
+   "unmatched_functions": 0
+  },
+  "sdl-doom": {
+   "agree": 2076,
+   "engine_calls": 2087,
+   "engine_only_by_kind": {
+    "macro-expansion": 11
+   },
+   "functions": 1079,
+   "macro_expansion_calls": 11,
+   "misses_by_shape": {},
+   "oracle_calls": 2076,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 2,
+   "unmatched_functions": 0
+  },
+  "srb2": {
+   "agree": 19143,
+   "engine_calls": 22362,
+   "engine_only_by_kind": {
+    "macro-expansion": 3218,
+    "type": 1
+   },
+   "functions": 6732,
+   "macro_expansion_calls": 3218,
+   "misses_by_shape": {},
+   "oracle_calls": 19143,
+   "precision": 0.9999,
+   "recall": 1.0,
+   "text_fallback_functions": 399,
+   "unmatched_functions": 8
+  },
+  "woof": {
+   "agree": 8155,
+   "engine_calls": 9170,
+   "engine_only_by_kind": {
+    "macro-expansion": 1015
+   },
+   "functions": 3723,
+   "macro_expansion_calls": 1015,
+   "misses_by_shape": {},
+   "oracle_calls": 8155,
+   "precision": 1.0,
+   "recall": 1.0,
+   "text_fallback_functions": 13,
+   "unmatched_functions": 0
+  }
+ }
+}

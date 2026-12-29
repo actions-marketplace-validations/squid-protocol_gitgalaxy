@@ -2,10 +2,35 @@ name: Golden Crucible Resilience Test
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]  # #5104: a draft starts only the cheap audits
     branches:
       - main
       - v6-dev
-    paths-ignore: ["docs/**"]
+    # #5132: what the scan and its fixtures read. The COBOL-to-Java translator and its entry point are never read by a
+    # scan (same exclusion as crucible-path-independence.yml), so a translator-only PR starts neither leg.
+    paths:
+      - "gitgalaxy/**"
+      - "tests/golden_master_audit/**"
+      - "tests/golden_master_zero_dep_audit/**"
+      - "tests/test_golden_crucible.py"
+      - "tests/conftest.py"
+      - "tests/golden_diff.py"
+      - "tests/golden_store.py"
+      - "tests/golden_*_snapshot.py"
+      - "tests/golden_timeout_guard.py"
+      - "tests/tools/scan_cost_gate.py"
+      - "tests/_crucible_pin.py"
+      - "tests/crucible_pins.toml"
+      - "tests/tools/crucible_pins.py"
+      - "pyproject.toml"
+      - "ci/requirements/**"
+      - ".github/workflows/golden-crucible.yml"
+      - "!gitgalaxy/tools/cobol_to_java/**"
+      - "!gitgalaxy/cobol_to_java_controller.py"
+      - "!**/*.md"
+
+permissions:
+  contents: read
 
 concurrency:
   # One run per workflow per PR (or per ref outside a PR). Without this, a PR
@@ -21,6 +46,7 @@ concurrency:
 
 jobs:
   crucible-audit:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}  # #5104: draft PRs skip heavy CI
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -36,54 +62,48 @@ jobs:
           persist-credentials: false
 
       - name: Setup Python 3.11
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.11'
           cache: 'pip'
+          cache-dependency-path: |
+            gitgalaxy/pyproject.toml
+            gitgalaxy/ci/requirements/*.txt
 
       - name: Install GitGalaxy Environment
         run: |
           cd gitgalaxy
-          python -m pip install --upgrade pip setuptools wheel
+          tests/tools/ci_retry.sh 4 10 -- python -m pip install --require-hashes -r ci/requirements/bootstrap.txt
           # PyYAML is installed in BOTH legs -- since #1104 it's an optional
           # `gitgalaxy[yaml]` extra, not a core dependency, so `pip install -e .`
           # no longer pulls it in for either leg. "Zero-Dependency Mode" here has
-          # only ever meant tiktoken/pandas/xgboost are absent (networkx is not used
+          # only ever meant tiktoken is absent (networkx is not used
           # at all since #3041); the
           # golden-master zero-dep fixture (tests/golden_master_zero_dep_audit/)
           # expects PyYAML present even on this leg.
           if [ "${{ matrix.mode }}" = "full-precision" ]; then
             echo "Installing heavy engines for Full-Precision Mode..."
-            pip install PyYAML tiktoken pandas xgboost
+            tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r ci/requirements/engines.txt
           else
-            echo "Deliberately skipping tiktoken/pandas/xgboost -- Zero-Dependency Mode leg."
-            pip install PyYAML
+            echo "Deliberately skipping tiktoken -- Zero-Dependency Mode leg."
+            tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r ci/requirements/yaml.txt
           fi
-          pip install -e .
-          pip install pytest
+          tests/tools/ci_retry.sh 4 10 -- pip install --no-build-isolation -e .
+          tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r ci/requirements/pytest.txt
 
       - name: Fetch Golden Test Repo (Language Crucible)
         run: |
-          echo "Cloning Language Crucible repository (pinned via LANGUAGE_CRUCIBLE_REF)..."
-          # GitHub withholds repository variables (like secrets) from pull_request runs
-          # raised from a fork, so `vars.LANGUAGE_CRUCIBLE_REF` is empty there. That used to
-          # fail this job before any code ran. But the corpus repo is PUBLIC and clones with
-          # no credentials -- the only thing a fork run actually lacks is the ref *string*,
-          # and that string is already committed in-repo as PINNED_TAG. So fall back to it
-          # and give fork contributors real signal. Same escape-hatch shape as
-          # rosetta-audit.yml's unpinned checkout of keyword-rosetta main, but pinned exactly
-          # rather than floating on main. See tests/_crucible_pin.py's docstring for why the
-          # pin lives in two places, and remember to bump BOTH when moving it.
-          ref="${{ vars.LANGUAGE_CRUCIBLE_REF }}"
-          if [ -z "$ref" ]; then
-            ref=$(sed -n 's/^PINNED_TAG = "\(.*\)"/\1/p' gitgalaxy/tests/_crucible_pin.py)
-            echo "::notice title=Corpus pin read from the repo::LANGUAGE_CRUCIBLE_REF was empty -- expected on a pull_request run raised from a fork -- so this audit pinned its corpus to '$ref', read from tests/_crucible_pin.py."
-          fi
-          if [ -z "$ref" ]; then
-            echo "::error title=Corpus pin unavailable::Could not resolve a corpus pin from either the LANGUAGE_CRUCIBLE_REF repository variable or PINNED_TAG in gitgalaxy/tests/_crucible_pin.py. If PINNED_TAG was renamed or its formatting changed, update the sed fallback in this workflow to match. See CONTRIBUTING.md, 'Corpus-backed checks'."
-            exit 1
-          fi
-          git clone --branch "$ref" --depth 1 https://github.com/squid-protocol/language-crucible.git language-crucible
+          echo "Cloning Language Crucible repository (pinned in tests/crucible_pins.toml)..."
+          # The pin is tests/crucible_pins.toml (one source; a fork PR reads it too).
+          ref=$(python3 gitgalaxy/tests/tools/crucible_pins.py get language)
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- bash -c 'rm -rf language-crucible && git clone --branch "$1" --depth 1 https://github.com/squid-protocol/language-crucible.git language-crucible' _ "$ref"
+
+      - name: Check the LANGUAGE_CRUCIBLE_REF repository variable against the manifest
+        # No workflow reads the variable any more (tests/crucible_pins.toml is the only source); this
+        # only warns when a leftover variable disagrees. Add --strict to make a mismatch fail.
+        run: python3 gitgalaxy/tests/tools/crucible_pins.py check-var "${VARS_LANGUAGE_CRUCIBLE_REF}"
+        env:
+          VARS_LANGUAGE_CRUCIBLE_REF: ${{ vars.LANGUAGE_CRUCIBLE_REF }}
 
       - name: Run Golden Crucible Test (${{ matrix.mode }})
         run: |
@@ -96,3 +116,61 @@ jobs:
       - name: Debug File System (Tree)
         if: always()  # This ensures the tree prints even if the previous step fails
         run: tree -L 2
+
+  # #11022: the scan-cost gate. Both regressions fixed in #11020 shipped past every test: a per-worker git history
+  # walk (golden scans run with history off) and a JavaScript rule that took seconds per file and pushed react files
+  # past the 60 s failsafe (no crucible file had that shape, and a dropped file fails nothing). This job scans the
+  # crucible, a synthetic stress corpus and a synthetic 30,000-commit repository with the BASE engine and the PR's
+  # merge commit on the same runner, and fails on a newly dropped file, a file over 3x its base CPU, or whole-scan
+  # CPU over 1.15x (tests/tools/scan_cost_gate.py states the limits once). CPU, not wall, and the minimum over
+  # interleaved rounds, so the runner's speed and load cancel out.
+  scan-cost:
+    # Base vs head needs a pull request; the draft test is the repo's standard form (#5104: draft PRs skip heavy CI).
+    if: ${{ github.event_name == 'pull_request' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout the PR (merge commit = head)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: gitgalaxy
+          persist-credentials: false
+
+      - name: Checkout the base (the merge commit's first parent)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: |
+            gitgalaxy/pyproject.toml
+            gitgalaxy/ci/requirements/*.txt
+
+      - name: Install the engines' dependencies (full precision)
+        # Dependencies only: each side is imported from its own checkout through PYTHONPATH, and the gate checks
+        # that it really was (an editable install would make both sides one engine).
+        run: |
+          cd gitgalaxy
+          tests/tools/ci_retry.sh 4 10 -- python -m pip install --require-hashes -r ci/requirements/bootstrap.txt
+          tests/tools/ci_retry.sh 4 10 -- pip install --require-hashes -r ci/requirements/engines.txt
+
+      - name: Fetch the Language Crucible (pinned in tests/crucible_pins.toml)
+        run: |
+          ref=$(python3 gitgalaxy/tests/tools/crucible_pins.py get language)
+          gitgalaxy/tests/tools/ci_retry.sh 4 10 -- bash -c 'rm -rf language-crucible && git clone --branch "$1" --depth 1 https://github.com/squid-protocol/language-crucible.git language-crucible' _ "$ref"
+
+      - name: Scan-cost gate (base vs head)
+        run: |
+          python gitgalaxy/tests/tools/scan_cost_gate.py prepare --out "$RUNNER_TEMP/gate"
+          python gitgalaxy/tests/tools/scan_cost_gate.py run \
+            --base-engine base --head-engine gitgalaxy \
+            --target language-crucible/data --target "$RUNNER_TEMP/gate/stress" \
+            --history-target "$RUNNER_TEMP/gate/history" \
+            --summary "$GITHUB_STEP_SUMMARY" --json "$RUNNER_TEMP/scan_cost.json"

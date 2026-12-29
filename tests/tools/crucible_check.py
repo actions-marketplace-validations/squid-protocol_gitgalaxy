@@ -5,7 +5,7 @@ One-command wrapper for the Golden Crucible verification workflow.
 Why this exists: verifying golden_crucible correctly requires TWO purpose-built venvs
 (zero-dependency and full-precision), and each one's `pip install -e .` must be scoped to
 whichever checkout/worktree you're actually running from. Reusing a venv whose editable
-install points at a *different* checkout silently scans the WRONG code -- `galaxyscope` is
+install points at a *different* checkout silently scans the WRONG code -- `gitgalaxy scan` is
 invoked as a subprocess, so it resolves `gitgalaxy` via the venv's editable-install pointer,
 not via the calling process's cwd. This is a confirmed root cause (2026-07-28, PR #723): a
 long-lived personal venv's editable install pointed at the main checkout, so golden_crucible
@@ -62,6 +62,8 @@ Exits non-zero if any checked mode fails (or if the corpus isn't found), so it's
 as a CI/pre-PR gate directly.
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import re
@@ -82,11 +84,11 @@ CRUCIBLE_PATH = Path(os.environ.get("LANGUAGE_CRUCIBLE_PATH", REPO_ROOT.parent /
 # PyYAML is in BOTH modes' list, not just "full": since #1104 it's an optional
 # extra (`gitgalaxy[yaml]`), not a core pyproject.toml dependency, so a bare
 # `pip install -e .` no longer pulls it in for either venv. "zero-dependency"
-# here has only ever meant the optional tiktoken/pandas/xgboost stack (networkx: none since #3041)
+# here has only ever meant the optional tiktoken package (networkx: none since #3041)
 # is absent -- the golden-master zero-dep fixture (tests/golden_master_zero_dep_audit/)
 # expects PyYAML present even in that mode ("pyyaml": false, i.e. NOT missing).
 MODES = {
-    "full": ("full_precision", ["PyYAML", "tiktoken", "pandas", "xgboost"]),
+    "full": ("full_precision", ["PyYAML", "tiktoken"]),
     "zero": ("zero_dependency", ["PyYAML"]),
 }
 
@@ -97,12 +99,12 @@ def _venv_python(mode_dir: Path) -> Path:
 
 def _venv_env(py: Path) -> dict:
     """Environment for any subprocess that must run AS a specific venv's python (or a
-    console-script installed into it, like `galaxyscope`) -- strips `PYTHONPATH` from
+    console-script installed into it, like `gitgalaxy scan`) -- strips `PYTHONPATH` from
     whatever this process' own caller happens to have set, since an inherited `PYTHONPATH`
     entry pointing at a real `gitgalaxy/` package (e.g. this repo's own root) shadows the
     venv's own editable-install finder with NO error message at all (confirmed root cause of
     a real, hours-long chain of false leads -- see this module's own header comment). `PATH`
-    is also prepended with the venv's own bin/ so a bare `galaxyscope`/`python` resolves to
+    is also prepended with the venv's own bin/ so a bare `gitgalaxy scan`/`python` resolves to
     THIS venv first if anything downstream shells out without an absolute path.
     """
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
@@ -287,8 +289,12 @@ def run_check(mode_key: str, py: Path) -> bool:
         # pytest.fail()'s own "Structural drift detected" message (already capped at 50
         # diff lines by the test itself) instead of guessing how many lines to keep.
         combined = result.stdout + result.stderr
-        marker = "Structural drift detected"
+        # #4247: a timeout exclusion is reported ahead of any drift (it causes the drift).
+        marker = "Regex timeout exclusion"
         idx = combined.find(marker)
+        if idx == -1:
+            marker = "Structural drift detected"
+            idx = combined.find(marker)
         if idx != -1:
             print(combined[idx : idx + 4000])
         else:
@@ -296,11 +302,15 @@ def run_check(mode_key: str, py: Path) -> bool:
     return passed
 
 
-def run_update(mode_key: str, py: Path, yes: bool) -> None:
+def run_update(mode_key: str, py: Path, yes: bool, allow_timeouts: bool = False) -> bool:
+    """Bless one leg. False when update_golden_master.py refused or failed (#4247: a
+    regex-timeout exclusion in the run), so a refusal never reads as a successful bless."""
     args = [str(py), str(REPO_ROOT / "tests" / "tools" / "update_golden_master.py")]
     if yes:
         args.append("--yes")
-    subprocess.run(args, cwd=REPO_ROOT, env=_venv_env(py), check=False)
+    if allow_timeouts:
+        args.append("--allow-timeouts")
+    return subprocess.run(args, cwd=REPO_ROOT, env=_venv_env(py), check=False).returncode == 0
 
 
 def main() -> int:
@@ -310,6 +320,11 @@ def main() -> int:
         "--update", action="store_true", help="Regenerate (bless) the fixture(s) instead of just checking."
     )
     parser.add_argument("--yes", action="store_true", help="Skip update_golden_master.py's confirmation prompt.")
+    parser.add_argument(
+        "--allow-timeouts",
+        action="store_true",
+        help="Bless even if a regex timeout excluded files in the run (#4247). Deliberate use only.",
+    )
     args = parser.parse_args()
 
     if not (CRUCIBLE_PATH / "data").exists():
@@ -324,11 +339,15 @@ def main() -> int:
     mode_keys = ["full", "zero"] if args.mode == "both" else [args.mode]
 
     if args.update:
+        blessed = True
         for mode_key in mode_keys:
             py = ensure_venv(mode_key)
             _check_unsafe_corpus_path(py)
-            run_update(mode_key, py, args.yes)
-        return 0
+            if not run_update(mode_key, py, args.yes, args.allow_timeouts):
+                blessed = False
+                print(f"❌ {MODES[mode_key][0]}: bless refused or failed; no further legs are blessed.")
+                break
+        return 0 if blessed else 1
 
     results = []
     for mode_key in mode_keys:

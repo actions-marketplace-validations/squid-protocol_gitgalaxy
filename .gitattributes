@@ -35,7 +35,7 @@
 #   them out of the repo's language statistics.
 #
 # Neither attribute affects `git diff --name-only`, so the change-detection in
-# .github/workflows/golden-master-guard.yml still fires on these paths, and
+# .github/workflows/small-audits.yml still fires on these paths, and
 # neither changes merge behaviour. `text eol=lf` keeps every part LF on every OS:
 # golden_store.check_canonical compares bytes, and a Windows checkout's autocrlf
 # would otherwise rewrite all ~200 parts to CRLF and fail
@@ -47,6 +47,31 @@ tests/golden_master_zero_dep_audit/** text eol=lf -diff linguist-generated=true
 # (tests/tools/mainframe_corpus.py excerpt). -text stops a Windows checkout's
 # autocrlf from rewriting it; linguist-vendored keeps it out of the language stats.
 tests/cobol_mainframe/refraction_excerpts/** -text linguist-vendored
+# port_invariance.py: upstream COBOL vendored the same way, beside the det port's generated Java for it.
+tests/cobol_mainframe/port_invariance/**/cobol/** -text linguist-vendored
+tests/cobol_mainframe/port_invariance/**/java/** -text linguist-generated=true
+# The site's vendored three.js / tween.js / fonts are pinned by site/vendor/SHA256SUMS
+# (test_site_self_hosted.py): -text keeps a Windows checkout byte-identical.
+site/vendor/** -text linguist-vendored
 # #3212: generated-output snapshots, compared as text. LF on every OS; left
 # uncollapsed on purpose, because the diff is the review surface.
 tests/cobol_mainframe/refraction_snapshot/** text eol=lf
+tests/unicode_gauntlet/baseline.txt merge=union
+tests/cultural_gauntlet/baseline.txt merge=union
+# Append-only log (tests/tools/record_language_cost.py writes one JSON line per row; nothing edits or reorders a
+# row). Two PRs each appending a row conflicted on it 4 times in Oct 19-Nov 3 (nyx churn conflict study): a union
+# merge keeps both rows.
+gitgalaxy/standards/language_addition_costs.jsonl merge=union
+
+# Evidence and port-provenance records hash these files' bytes (tests/tools/evidence.py,
+# crucible_port_provenance.py): a Windows checkout with core.autocrlf=true would turn the LF the ports were
+# proven with into CRLF and read every record as stale (#4494). text=auto leaves binary files alone.
+tests/equivalence/** text=auto eol=lf
+tests/cics_crucible/ports/** text=auto eol=lf
+tests/cics_crucible/strengthened/** text=auto eol=lf
+# #4918 / #4915: template requirement lockfiles are hashed byte-for-byte by sha256sum
+# in CI templates and tested against raw.githubusercontent.com contents; keep them LF on every OS.
+templates/requirements/** text eol=lf
+
+# Vendored files are verified byte for byte against site/vendor/SHA256SUMS: never convert line endings (a Windows checkout broke the hash, #9027).
+site/vendor/** -text

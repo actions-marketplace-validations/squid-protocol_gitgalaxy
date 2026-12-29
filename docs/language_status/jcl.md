@@ -1,3 +1,6 @@
+---
+description: "| Metric | Value |"
+---
 # JCL (IBM z/OS JCL)
 
 ## 1. At a glance
@@ -13,7 +16,7 @@
 
 ## 2. Identification surface
 
-- **Extensions**: `.jcl`, `.prc`, `.bms`
+- **Extensions**: `.jcl`, `.prc`, `.bms`, `.idcams` (#5089: an IDCAMS SYSIN member, read for its DEFINE CLUSTER / AIX / PATH `vsam_defines`)
 - **Exact matches**: (none)
 - **Discriminators**: `.cbl`, `.cob`, `.cpy`
 - **Shebangs**: (none)
@@ -44,7 +47,7 @@
 **Architecture & Domain Sensors**
 - `api`: Matches `//name PROC` — a cataloged or in-stream procedure, the callable surface that `EXEC name` / `EXEC PROC=name` in other members invoke (the [api contract](../api_rule_contract.md)'s fallback family; the call site is a reference and does not count). Added by [#2748](https://github.com/squid-protocol/gitgalaxy/issues/2748). 13 declarations in 13 corpus files, invoked by 185 of its 376 `EXEC` statements.
 - `import`: Matches JCL includes (`INCLUDE`).
-- `_dependency_capture`: Captures the `MEMBER=` name for the dependency graph, as well as dataset names in `DD` statements and `JCLLIB` orders.
+- `_dependency_capture`: Captures the `MEMBER=` name for the dependency graph, as well as dataset names in `DD` statements. A `JCLLIB ORDER=` library is a PROC/INCLUDE search path, not a dataset a step reads, so it is not captured (#7065).
 - `ownership`: Matches ownership/maintainer comments like `//* Author:` (counted on the comment stream since #2610 — previously it only worked by accident on the code stream, see §10).
 - `telemetry`: Matches `MSGLEVEL=` / `MSGCLASS=` (job-log verbosity and routing — JCL's observability dials). Added by #2610.
 - `planned_debt` / `fragile_debt`: The shared `GLOBAL_PLANNED_DEBT` / `GLOBAL_FRAGILE_DEBT` comment-anchored patterns (same wiring as cobol) — a `//* TODO ...` / `//* HACK ...` banner in a job deck now counts. Added by #2610; structurally dead before it because JCL's comment stream was always empty (§10).
@@ -112,7 +115,7 @@ bare `0/376` / `0/118` with no badge. This pass re-established the record.
 
 **Method.** The same three independent readings as the 2026-08-29 pass, over the whole v1.2.0
 corpus: GitGalaxy's own `func_start` / `class_start` regex; an independent line scanner sharing no
-implementation; and a `galaxyscope --db-only` pipeline cross-check (`struct_*` vs. `*_count` vs.
+implementation; and a `gitgalaxy scan --db-only` pipeline cross-check (`struct_*` vs. `*_count` vs.
 `function_data` / `class_data` row counts), per file.
 
 | Signature | Corpus truth | Independent scanner | Pipeline | False positives | Misses |
@@ -150,7 +153,7 @@ This pass re-established the record against the full corpus.
    for JOB cards, `^//([A-Za-z0-9#$@]{0,8})\s+EXEC\s` for EXEC steps).
 
 Plus a step-2b pipeline cross-check: `file_data.struct_func_start` / `struct_class_start` from a
-real `galaxyscope --db-only` run, per file, against the raw regex count.
+real `gitgalaxy scan --db-only` run, per file, against the raw regex count.
 
 | Signature | Corpus truth | Independent scanner | False positives | Misses | Pipeline (`struct_*`) vs. raw, per scanned file |
 | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -283,7 +286,7 @@ do. The cross-language page is [cics_mainframe_facts.md](cics_mainframe_facts.md
 
 | fact | extractor | verification |
 |---|---|---|
-| job flow: step order, COND= / IF-ELSE, PROC calls (expanded in the reader), each DSN DD's DISP and GDG generation, dataset producer → consumer edges | `core/job_flow.py` (#3451) | cross_verified on five corpora: 558 (CardDemo), 410 (CBSA), 253 (GENAPP), 138 (zopeneditor-sample), 261 (zECS) |
+| job flow: step order, COND= / IF-ELSE, PROC calls (expanded in the reader), each DSN DD's DISP (normal and abnormal end) and GDG generation, a DSN-less DD with SPACE / UNIT / VOL as a TEMP row (#7065), dataset producer → consumer edges | `core/job_flow.py` (#3451); run / bypass: `core/jcl_flow.py`, CardDemo case `tests/equivalence/jcl/carddemo/` (#7065) | cross_verified on five corpora: 558 (CardDemo), 410 (CBSA), 253 (GENAPP), 138 (zopeneditor-sample), 261 (zECS) |
 | DD names, input and output datasets per step | `core/mainframe_boundary.py` (#3201) | cross_verified |
 | PROC / SET symbol resolution of DSNs | `_jcl_resolve_datasets` (#3345) | cross_verified on zopeneditor-sample; sample_verified on CardDemo, CBSA, GENAPP, zECS (#3575). Override DDs (`//PROCSTEP.DD`) are out of scope |
 | IDCAMS `DEFINE CLUSTER` / AIX / PATH | `core/file_control.py` (#3455) | cross_verified: CardDemo 24, CBSA 2, GENAPP 4 |
@@ -291,9 +294,70 @@ do. The cross-language page is [cics_mainframe_facts.md](cics_mainframe_facts.md
 | job submission to the internal reader (`SYSOUT=(x,INTRDR)`) | `core/job_submits.py` (#3448) | cross_verified on CardDemo (3 facts) |
 | CICS web-services assistant steps (DFHLS2WS / DFHLS2JS / DFHWS2LS / DFHJS2LS) | `core/web_services.py` (#3496) | cross_verified on GENAPP (18) |
 | CSD definitions run through DFHCSDUP in-stream | the csd reader (#3356) | cross_verified: every deck, in full (#3575) |
+| in-stream utility control decks (`DD *` / `DD DATA`): SYSIN (DFSORT, IDCAMS, DSNUTILB, ADRDSSU, IEBIMAGE), SYMNAMES, SORTCNTL, DFSPARM, TOOLIN and `xxxxCNTL` (ICETOOL), SYSTSIN (IKJEFT01 DSN / BIND; the scorer joins its `+` and `-` continuations), STDPARM / STDIN / STDENV (BPXBATCH) as INSTREAM job-flow rows | `core/job_flow.py` (#4268, #7065) | scored by the estate-crucible `jcl_utility_cards` channel; a DD statement whose operands continue on `//` lines (`DD *,` then `// DLM=ZZ`) is read with the continuation joined, and its row's `line` is the statement's last line; data decks (SYSUT1, SORTIN) are not kept |
+
+A DD after a procedure call that names no procedure step belongs to the step the previous DD statement named, else to the procedure's first step ([z/OS JCL Reference, "Adding an OUTPUT JCL or DD statement"](https://www.ibm.com/docs/en/SSLTBW_2.5.0/com.ibm.zos.v2r5.ieab600/iea3b6_Adding_an_OUTPUT_JCL_or_DD_statement.htm), #10086); a `DUMMY` or `SYSOUT=` override written that way replaces the procedure's data set.
 
 What JCL cannot tell you:
 - **Cross-job order** lives in the scheduler (CA-7, Control-M, TWS), not in JCL. The completeness
   report asks for a scheduler export whenever a repository has more than one job.
 - **Symbolics set outside the repository** (installation PROCLIBs, the JES configuration) stay
   unresolved and are reported as such.
+
+## 12. Reach of JCL constructs in the burned estates (#4891, 2026-12-16)
+
+Command: `python tests/tools/jcl_reach.py` (reads `$GITGALAXY_MAINFRAME_CORPORA`, the burned estates only; `--json` for the raw counts).
+Corpus commits: carddemo `59cc6c2`, cbsa `4173345`, genapp `f6f3f4b`, dbb-mortgage `ce2c1be`, example-health-apis `2e84b0d`, zecs `6d6bcbb`; the async credit-card estate holds no JCL.
+A member counts once per construct. A text-level reader: columns 1-71, `//*` comments dropped, continuations joined. "Symbolic" counts any `SET` or `&NAME` (including `&SYSUID` on a JOB card), so it is an upper bound.
+
+**Jobs (members holding a JOB statement)**
+
+| Construct | carddemo | cbsa | cics-genapp | zecs | dbb-mortgage-application | cics-async-api-credit-card-application-example | example-health-apis | Total |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| members | 55 | 46 | 27 | 10 | 3 | 0 | 16 | 157 |
+| PROC call (EXEC name / PROC=) | 8 | 3 | 11 | 1 | 1 | 0 | 2 | 26 |
+| PROC / PEND definition | 0 | 0 | 2 | 0 | 1 | 0 | 2 | 5 |
+| INCLUDE / JCLLIB | 8 | 33 | 9 | 1 | 0 | 0 | 0 | 51 |
+| IF / THEN / ELSE | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| COND= (EXEC or JOB) | 9 | 2 | 5 | 0 | 2 | 0 | 8 | 26 |
+| GDG generation DSN | 8 | 0 | 0 | 0 | 0 | 0 | 0 | 8 |
+| DD DUMMY / NULLFILE | 11 | 5 | 5 | 5 | 0 | 0 | 4 | 30 |
+| DD SYSOUT | 50 | 37 | 18 | 9 | 2 | 0 | 16 | 132 |
+| DD * / DATA (in-stream) | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
+| temporary dataset (&&name) | 1 | 2 | 2 | 3 | 0 | 0 | 4 | 12 |
+| DD concatenation (unnamed DD) | 10 | 4 | 5 | 0 | 3 | 0 | 4 | 26 |
+| DD DISP= | 40 | 36 | 17 | 9 | 3 | 0 | 16 | 121 |
+| DDNAME= / SUBSYS= / PATH= | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| PARM= | 9 | 3 | 6 | 0 | 1 | 0 | 4 | 23 |
+| RESTART= / RD= | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| CHKPT= / SYSCKEOV / CHKPT call | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| SET / symbolic (&NAME) | 55 | 46 | 25 | 1 | 1 | 0 | 16 | 144 |
+
+**Proc / step members (no JOB statement)**
+
+| Construct | carddemo | cbsa | cics-genapp | zecs | dbb-mortgage-application | cics-async-api-credit-card-application-example | example-health-apis | Total |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| members | 6 | 63 | 2 | 0 | 0 | 0 | 0 | 71 |
+| PROC call (EXEC name / PROC=) | 1 | 47 | 0 | 0 | 0 | 0 | 0 | 48 |
+| PROC / PEND definition | 6 | 3 | 0 | 0 | 0 | 0 | 0 | 9 |
+| INCLUDE / JCLLIB | 0 | 47 | 0 | 0 | 0 | 0 | 0 | 47 |
+| IF / THEN / ELSE | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| COND= (EXEC or JOB) | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 4 |
+| GDG generation DSN | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| DD DUMMY / NULLFILE | 5 | 11 | 0 | 0 | 0 | 0 | 0 | 16 |
+| DD SYSOUT | 6 | 11 | 2 | 0 | 0 | 0 | 0 | 19 |
+| DD * / DATA (in-stream) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| temporary dataset (&&name) | 4 | 3 | 0 | 0 | 0 | 0 | 0 | 7 |
+| DD concatenation (unnamed DD) | 4 | 3 | 2 | 0 | 0 | 0 | 0 | 9 |
+| DD DISP= | 6 | 15 | 2 | 0 | 0 | 0 | 0 | 23 |
+| DDNAME= / SUBSYS= / PATH= | 1 | 2 | 0 | 0 | 0 | 0 | 0 | 3 |
+| PARM= | 4 | 3 | 2 | 0 | 0 | 0 | 0 | 9 |
+| RESTART= / RD= | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| CHKPT= / SYSCKEOV / CHKPT call | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| SET / symbolic (&NAME) | 5 | 16 | 0 | 0 | 0 | 0 | 0 | 21 |
+
+
+Reading:
+- **Not reached by any burned job:** `RESTART=` / `RD=` and `CHKPT=` / `SYSCKEOV` (0 of 157 jobs and 71 proc members), `DD *` in-stream data outside one GenApp job, and `IF / THEN / ELSE` outside one CardDemo procedure member (`samples/proc/BLDCIDB2.prc`). The restart and checkpoint rows of the #4891 epic are frontier work by this count.
+- **Reached:** SYSOUT (132 of 157 jobs), DISP (121), INCLUDE / JCLLIB (51, mostly CBSA), DUMMY (30), COND= (26), PROC calls (26), unnamed-DD concatenation (26), PARM= (23), `&&` temporaries (12), and GDG generations (8, all CardDemo).
+- Only `.jcl`, `.prc` and `.proc` members are read.

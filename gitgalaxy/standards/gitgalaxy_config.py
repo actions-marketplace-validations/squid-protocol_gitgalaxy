@@ -19,8 +19,23 @@ out noise before the heavy static analysis engines are loaded into memory.
 
 from typing import Any
 
+# Directory names stripped from IGNORED_DIRECTORIES when --include-vendor is active.
+# Package-manager install trees (node_modules, bower_components, Pods, Carthage, venv) stay ignored.
+VENDOR_IGNORED_DIRECTORIES = frozenset(
+    {
+        "vendor",
+        "vendored",
+        "third_party",
+        "third-party",
+        "thirdparty",
+        "3rdparty",
+        "3rd_party",
+        "3rd-party",
+    }
+)
+
 # ------------------------------------------------------------------
-# ZERO-TRUST IMPORT CONTROL (Supply Chain Firewall)
+# IMPORT ALLOW/DENY CONTROL (Import Policy Gate)
 # Defines allowed and banned external dependencies (NPM, PyPI, Composer)
 # ------------------------------------------------------------------
 # True  = Strict Mode (Only allow packages explicitly in APPROVED_IMPORTS)
@@ -36,16 +51,16 @@ BLACKLISTED_IMPORTS: list[str] = [
 ]
 
 # ------------------------------------------------------------------
-# NETWORK-CENTRALITY RISK WEIGHTING (Supply Chain Firewall)
+# NETWORK-CENTRALITY RISK WEIGHTING (Import Policy Gate)
 # When True, a file's Downstream Exposure / Blast Radius (Phase 4 network
-# topology) amplifies its behavioral risk score before the firewall's block
+# topology) amplifies its behavioral risk score before the import policy gate's block
 # threshold is applied -- a highly central "hub" file gets less tolerance
 # for the same embedded threat signal than a peripheral one.
 # Off by default: this previously never actually ran in production (it was
 # reading a key nothing ever wrote), so it ships opt-in rather than
 # silently changing what existing pipelines block on.
 # ------------------------------------------------------------------
-FIREWALL_NETWORK_WEIGHTING = False
+IMPORT_GATE_NETWORK_WEIGHTING = False
 
 # ------------------------------------------------------------------
 # SECURITY LENS ON INERT FORMATS (#2978)
@@ -86,7 +101,8 @@ ALLOWLIST_PATHS = [
     # "tests/phpunit/integration/includes/Json/key1.pem.pub",
     # "tests/phpunit/integration/includes/Json/key2.pem",
     # "tests/phpunit/integration/includes/Json/key2.pem.pub"
-    "tests/"
+    "tests/",
+    ".test_durations",  # pytest-split's generated timings: test names, which can read like credentials
 ]
 
 # ------------------------------------------------------------------
@@ -117,9 +133,12 @@ XRAY_BYPASS_PATHS = [
     "gitgalaxy/tools/network_auditing/full_api_network_map.py",
     "gitgalaxy/tools/cobol_to_cobol/cobol_schema_forge.py",
     "gitgalaxy/tools/cobol_to_cobol/cobol_compiler_forge.py",
-    "gitgalaxy/tools/terabyte_log_scanning/pii_leak_hunter.py",
+    # #5274: CicsTask's containers family, split out of the transaction forge: IBM's channel-name character set
+    # (NAME_CHARS) is a dense Java literal that now falls in the first 8 KB X-Ray reads; the emitted Java is fixed
+    "gitgalaxy/tools/cobol_to_java/cics_task_containers.py",
+    "gitgalaxy/tools/log_scanning/pii_leak_hunter.py",
     "gitgalaxy/tools/supply_chain_security/binary_anomaly_detector.py",
-    "gitgalaxy/tools/supply_chain_security/supply_chain_firewall.py",
+    "gitgalaxy/tools/supply_chain_security/import_policy_gate.py",
     "site/css/styles.css",
 ]
 
@@ -191,13 +210,22 @@ APERTURE_CONFIG = {
         "Pods",
         "Carthage",
         "third_party",
+        # #4545: the other spellings of third_party. Vendored code is excluded, not flagged; the
+        # evidence-based names (libraries/, libs/, versioned SDL2-2.32.10/, *.framework) are decided
+        # by aperture.VendorDirectoryDetector.
+        "third-party",
+        "thirdparty",
+        "3rdparty",
+        "3rd_party",
+        "3rd-party",
+        "vendored",
         ".npm",
         # 3. Virtual Environments
+        # #4542: only the unambiguous names. `env`, `.env` and `virtualenv` are also real source
+        # directory names; aperture.looks_like_virtualenv excludes one only when it carries a
+        # virtualenv's markers (pyvenv.cfg, bin/activate, lib/python*/site-packages, ...).
         "venv",
         ".venv",
-        "env",
-        ".env",
-        "virtualenv",
         ".tox",
         ".nox",
         # 4. Caches, Meta-Frameworks & Bytecode
@@ -219,6 +247,9 @@ APERTURE_CONFIG = {
         "dist",
         "build",
         "_build",
+        # #8708 decision: `target` stays by name (Maven / Cargo build output, `target/generated-sources`); the
+        # fixture directories that share the name (sphinx `tests/roots/*/target/`) are not product code, and are
+        # recorded as `ignored directory: target`.
         "target",
         "obj",
         "out",
@@ -227,7 +258,6 @@ APERTURE_CONFIG = {
         "Debug",
         "cmake-build-debug",
         "CMakeFiles",
-        "classes",
         # 6. Testing Output & Coverage Reports
         "coverage",
         ".nyc_output",
@@ -243,21 +273,10 @@ APERTURE_CONFIG = {
         ".fleet",
         "DerivedData",
         "__MACOSX",
-        # 8. Transitory Runtime Data & Temp Files / Data
-        "tmp",
-        "temp",
-        "logs",
-        "log",
-        # 9. Documentation & Licensing
-        "LICENSES",
-        "licenses",
-        "LICENSE",
-        "license",
-        "DOCS",
-        "docs",
-        "LEGAL",
-        "legal",
-        "site",
+        # 8. Transitory Runtime Data & Temp Files / Data, 9. Documentation & Licensing
+        # #8708: `tmp` `temp` `log` `logs` `classes` `docs` `site` `legal` `license(s)` are also real
+        # source-directory names (DPDK `lib/log/`, mesa `.../nvidia/classes/`, curl `docs/examples/`): they are
+        # not matched by name here; aperture.EVIDENCE_DIRECTORY_NAMES prunes one only when its tree holds no source.
     },
     # --- 2. Extension Denylist ---
     "IGNORED_EXTENSIONS": {
@@ -366,11 +385,20 @@ APERTURE_CONFIG = {
     ],
     # --- 4. Integrity Thresholds ---
     "MAX_LINE_LENGTH": 500,
+    # A declared deterministic port (aperture.declared_port) may carry longer lines -- compound
+    # conditions spelled out in full -- up to this bound.
+    "DECLARED_PORT_MAX_LINE_LENGTH": 5000,
+    # #4543: a line over MAX_LINE_LENGTH that is wholly a prose comment in the file's own syntax
+    # does not trip the saturation gate, up to this bound.
+    "MAX_COMMENT_LINE_LENGTH": 5000,
     "MINIFICATION_SCAN_LIMIT": 50,
     # Soft ceiling: content-based classifiers (binary/minified/monotony/array
     # shields) decide whether a file over this size is real signal or noise.
     # An Intent-Locked file (GuideStar-recognized as important) bypasses it.
     "MAX_FILE_SIZE_MB": 50,
+    # Aperture Gate 3.2 line-count backstop (#5459): a larger file is an amalgamation. The per-file
+    # ReDoS fuse, not this number, bounds extraction time (doom.go, 43,874 lines, extracts in ~6 s).
+    "MAX_FILE_LOC": 150000,
     # Absolute ceiling: an unconditional, Intent-blind memory-safety backstop
     # checked before the file is ever opened for reading (see Aperture Gate
     # 1.0 in evaluate_path_integrity). Nothing bypasses this one.
@@ -465,16 +493,6 @@ GUIDESTAR_CONFIG: dict[str, Any] = {
         "libexec",
         "hooks",
     },
-    "EXEC_PREFIX_MAP": {
-        "python3": "python",
-        "python": "python",
-        "node": "javascript",
-        "npm": "javascript",
-        "sh": "shell",
-        "bash": "shell",
-        "cargo": "rust",
-        "go": "go",
-    },
 }
 
 
@@ -550,6 +568,20 @@ LEXICAL_FAMILY_HEURISTICS = {
         # branches for this family: REXX strings double their quote to escape,
         # never backslash, and cannot span lines.
         "recursive_block_rexx": {"delimiters": ["--", "/*", "*/"]},
+        # 2e. Recursive Block, ML dialect (#9303)
+        # OCaml's nesting `(* ... *)` comments (`(** ... *)` doc comments included), no line-comment
+        # token (so only two delimiters). Strings, `{id|...|id}` quoted strings and char literals
+        # are shielded first. Examples: ocaml.
+        "recursive_block_ml": {"delimiters": ["(*", "*)"]},
+        # 2f. Recursive Block, F# dialect (#9558)
+        # The ML `(* ... *)` nesting block plus F#'s `//` line comment (three delimiters, like the C-style
+        # family). Strings (`"..."`, `@"..."`, `"""..."""`) and char literals are shielded; `(*)` is an operator.
+        # Examples: fsharp.
+        "recursive_block_fsharp": {"delimiters": ["//", "(*", "*)"]},
+        # 2g. Recursive Block, SQL dialect (#9550)
+        # PostgreSQL's `--` line comment plus `/* ... */` blocks that nest (SQL Lexical Structure 4.1.5).
+        # Strings ('' doubling, E'' escapes) and "quoted identifiers" are shielded. Examples: postgresql.
+        "recursive_block_sql": {"delimiters": ["--", "/*", "*/"]},
         # 3. Line Exclusive
         # The language possesses no native multi-line block syntax. The engine ignores closing tags.
         # Examples: Python, Shell, Makefile, Ruby, Perl, Assembly.
@@ -589,8 +621,10 @@ LEXICAL_FAMILY_HEURISTICS = {
                 "perl": ["#"],
                 "embedded_python": ["#"],
                 "zig": ["//"],
+                "hcl": ["#", "//"],  # #9553: `/* */` blocks go through the block pre-pass in prism.py
                 "dockerfile": ["#"],
                 "matlab": ["%"],
+                "erlang": ["%"],  # #9200: `#` is a record sigil (`#state{}`), not a comment
                 "makefile": ["#"],
                 "csv": ["#"],
                 "yaml": ["#"],
@@ -730,10 +764,19 @@ CHRONOMETER_CONFIG = {
     # GITGALAXY_DISABLE_GIT_HISTORY=1 environment variable is the same
     # switch for subprocess invocations.
     "DISABLE_GIT_HISTORY": False,
+    # temporal-crucible#29: measure history as of the checked-out commit (window
+    # ends at HEAD's commit time, no time/coverage cut-off, out-of-window files
+    # dated by their last commit). GITGALAXY_HISTORY_ASOF=1 is the same switch.
+    "HISTORY_AS_OF_HEAD": False,
     # The absolute ceiling for OS-level fallback scanning
     "FALLBACK_SCAN_LIMIT": 25000,
     # Process management
     "STREAM_TIMEOUT_SECONDS": 60.0,
+    # The activity readings (commits in 365 and 90 days, authors, days since the last change; wiki 08-27) have their own complete pass over the
+    # year before HEAD's commit time, bounded by a COMMIT count, not by time or file coverage, so the result never depends on machine speed. Past
+    # the window cap the readings are NULL (not measured); past the dating cap a file untouched for the whole window has no date.
+    "ACTIVITY_MAX_COMMITS": 150000,
+    "ACTIVITY_DATING_MAX_COMMITS": 250000,
     # Dynamic Windowing Constraints (in seconds)
     # 10% of the project's lifespan will be used, bounded by these limits:
     "DYNAMIC_WINDOW_MIN_DAYS": 30,  # Never look at less than 1 month

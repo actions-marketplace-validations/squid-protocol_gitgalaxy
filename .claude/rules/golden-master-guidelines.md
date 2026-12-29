@@ -1,19 +1,85 @@
 ---
 description: "Guidelines and traps to avoid when updating golden masters"
-globs: "tests/golden_master_audit/**, tests/golden_master_zero_dep_audit/**, tests/golden_store.py, tests/tools/update_golden_master.py, gitgalaxy/galaxyscope.py"
+# Always loaded (no `paths`): blessing runs as a shell command that reads none of these files.
 ---
 # Golden Master Generation Guidelines
 
-**CRITICAL INSTRUCTION: Read these rules before running `update_golden_master.py`.**
+**CRITICAL INSTRUCTION: Bless only via `tests/tools/box/golden-lock.sh python tests/tools/crucible_check.py --update --yes`** (both legs, CI-matched venvs). Never run `update_golden_master.py` from a personal venv (py3.12 vs the CI pin gave ~2.9k phantom diffs, #4258).
 
-### 1. Untracked File Poisoning (The Clean State Rule)
-`GalaxyScope` aggressively scans the local filesystem. Untracked scratch files (`fix_strategy.md`, `.venv`, etc.) or internal shadow clones (like an internal `language-crucible/` checkout) will be ingested and baked into the local `golden_master_audit/` fixture. When pushed, the pristine CI environment won't have these files, resulting in hundreds of mismatched lines on GitHub Actions.
-* **Rule:** You MUST run `git clean -fd` to completely wipe out any untracked files, scratch artifacts, or ghost directories from the repository root BEFORE running `update_golden_master.py`.
+### 1. Untracked File Poisoning
+`GalaxyScope` scans the local filesystem. Untracked scratch files or shadow clones (an internal `language-crucible/` checkout) get baked into the local `golden_master_audit/` fixture, and the clean CI checkout then mismatches by hundreds of lines.
+* **Rule:** Keep scratch files outside the repo (`/tmp/gitgalaxy-scratch/`) and bless in a clean worktree. Never `git clean -fdx` in the primary checkout: it deletes `.crucible_venvs/` (the CI-matched bless venvs).
 
 ### 2. Environment Symmetry & Local Bypasses (The Timeout Trap)
-`GalaxyScope` uses a hardcoded 15-second `SIGALRM` ReDoS fuse. Slower CI runners may timeout on large files (like `frames.ts`) even if your local CPU doesn't, yielding `0` results on CI versus your locally generated master. Temporarily editing the local fuse to bypass the timeout locally guarantees a CI mismatch.
+`GalaxyScope` uses a hardcoded 60-second `SIGALRM` ReDoS fuse. Slower CI runners may timeout on large files (like `frames.ts`) even if your local CPU doesn't, yielding `0` results on CI versus your locally generated master. Temporarily editing the local fuse to bypass the timeout locally guarantees a CI mismatch.
 * **Rule:** NEVER bypass test configurations, timeouts, or constraints locally. If an execution timeout is tripping, you must increase the timeout in the committed codebase (e.g., `gitgalaxy/galaxyscope.py`) so the CI and local environments behave symmetrically.
 
 ### 3. Ghost Clones (Language Crucible Location)
 The test scripts resolve the `LANGUAGE_CRUCIBLE_PATH` corpus relative to the repo. If cloned inside the repo directory, it becomes untracked and poisons the scanner.
-* **Rule:** Ensure the `language-crucible` corpus is cloned as a **sibling** directory (e.g., `../language-crucible`) to the repo, or enforce its deletion from within the repository root during `git clean -fd`.
+* **Rule:** Ensure the `language-crucible` corpus is cloned as a **sibling** directory (e.g., `../language-crucible`) to the repo, never inside the repository root.
+
+### 4. Worktree env for the bless
+* `golden-lock.sh` and `heavy-run.sh` exec `python` by name: put the selfscan venv's bin dir on PATH (re-export it in EVERY Bash call: a worker shell loses it between calls) or they fail with
+  `python: No such file` (#5426, #5528). `audit_check.py` shells out to `mypy` the same way (FileNotFoundError 'mypy').
+  A `bg-job.sh` command needs it too: put the bin dir on PATH before the `env_check.py --exports` eval (#12272).
+  `pr_gates.py --ratchets` runs its checks with the interpreter that launched it: put the selfscan bin dir FIRST, ahead of
+  any tool dir with its own `python`, or ratchets fail or skip (#10057).
+* `heavy-run.sh` passes your environment through and sets no `PYTHONPATH`: the preset one names one checkout, so for
+  another pass it explicitly (`heavy-run.sh env PYTHONPATH=<checkout> python ...`), or the tool imports that other
+  engine (#10057).
+* The box's local `keyword-rosetta` checkout (the `pr_gates` default) can be months old and report false regressions:
+  audit against a git worktree of its `origin/main` via `KEYWORD_ROSETTA_PATH` (#10068), not a `git archive` export:
+  the fidelity-table freshness test fails on corpus sha "unknown" (#10999).
+  `/srv/storage_16tb/projects/keyword-rosetta-main-wt` on the owner's box is not that worktree: its gitdir is missing, and
+  a unicode-gauntlet test can fail in `pr_gates` against it. Make a fresh one (#12440).
+* `crucible_check.py` from a worktree needs `LANGUAGE_CRUCIBLE_PATH`, `CICS_CRUCIBLE_PATH` and `ESTATE_CRUCIBLE_PATH` set
+  to the sibling checkouts (`/srv/storage_16tb/projects/gitgalaxy/<name>` on the owner's box; run `sync-pins.sh` first).
+  A background shell loses them: pass them explicitly (#5426, #5435, #5471).
+* Before blessing a golden after a pack or callgraph-oracle change, diff the engine-only edge list between the old and new pack (#8938).
+* The golden scan reads all repos together: after a call-graph change, diff the combined scan for cross-repo edges, not
+  only each repo alone (#12404).
+* Never run `rebless_batch.py` or any bless under `heavy-run.sh` (`golden-lock.sh` alone): its `doom_rosetta_check.py`
+  step takes a heavy slot itself, and on a one-slot box waits on yours forever (#12399).
+* An aperture change can move a pinned corpus's ground truth with the pin unchanged: check the language baseline when an
+  aperture PR merges (#5481, #5504).
+* A fast lane that skips the detector on an ambiguous-extension `.h` file gets the file banished by
+  `statistical_auditor`; skip only the Security Lens (#5441).
+* `crucible_check.py` on pristine HEAD can show ~11k differences when box load is above 6: compare against an
+  unchanged-engine control before reading drift as yours (#6298). `doom_speedrun.py scan` reuses `<work>/scans/<engine-sha>`
+  at the same HEAD: `rm -rf` it to rescan after an engine edit (#6298). A frozen-engine run must override `PYTHONPATH` (the preset one points at main) or it silently regenerates at main (#8340).
+* Format with the CI-pinned ruff, not the selfscan venv's: the venv's ruff (0.16) differs from CI's (0.17.8) and reformats
+  unrelated lines (`det_mutation.py`). Call `~/.cache/gitgalaxy/ruff-0.17.8/bin/ruff format <file>` directly
+  (`pr_gates.pinned_ruff_lint(env)` takes an env argument), and revert hunks outside your change (#10244, #10293, #10433).
+* `pr_gates --ratchets` fails `estate` and `fact-crosscheck` with a pin mismatch when the estate-crucible checkout trails
+  the pin: run `sync-pins.sh`, then `--only-ratchets estate fact-crosscheck` (#10244). `*_CRUCIBLE_PATH` can be empty in a
+  worker: export all three before `crucible_check.py` (#10263).
+* A new `job_flow` row kind moves both golden legs through GenApp's JCL even when `job_dds` and refusals do not: run
+  `crucible_check.py` before calling a parser change golden-neutral (#10196).
+* `det_port.py check` in a worktree can list ~120 ports for `DatasetResolver.java` drift unrelated to your change:
+  re-prove only the ports whose diff names a file you edited (#10371).
+* Long jobs: `bg-job.sh start NAME -- tests/tools/box/heavy-run.sh ...` needs the full path to `heavy-run.sh` (not on PATH,
+  exit 127, #10194). A `bg-job.sh wait` over 10 minutes is killed and takes a `( gate1; gate2 ) &` chain with it: start each
+  long gate with its own `bg-job.sh start` (#10782). `heavy-run.sh` has nproc/4 slots (1 on the 6-core box): a job can
+  queue 40+ minutes behind another worker's `pr_gates` or `proof_sweep`, so start it at once and do other work
+  (#10648, #10834). Foreground `heavy-run.sh pytest` of `test_det_dli.py` or a Java-probe file (`test_jcl_forged_dataflow_4891.py`)
+  passes 600 s: run `-k` subsets or a bg-job (#10239, #10260). `test_det_dli.py` E2E tests skip silently without
+  `EQUIVALENCE_E2E=1` and the `equivalence_env.py --shell` environment (#10250).
+* Blanking text in Prism can join surrounding words into a fake declaration: compare function name/line sets before
+  accepting a bless (#10531).
+* Killing a first `crucible_check.py` run while it builds `.crucible_venvs/` leaves `full_precision` without tiktoken, and
+  the next bless silently writes the zero-dependency fixture twice: delete that venv and rerun (#10878).
+* keyword-rosetta is at `/srv/storage_16tb/projects/keyword-rosetta` on the owner's box, not under `projects/gitgalaxy/`.
+  The selfscan venv lacks `networkx`, so it scans that corpus in zero-dependency mode and still passes: use
+  `v6/.crucible_venvs/full_precision` with `PYTHONPATH` on your worktree, as its CI runs full precision (#10245, #10596,
+  #10863).
+* That same venv can carry an old `tree-sitter-language-pack` (1.15.8 where CI had 1.29.0), and a DOOM-rosetta bless from
+  it adds false `callgraph_precision` / `unscored` summary diffs: bless that one from a scratch venv built from
+  `ci/requirements` (#12320).
+* `git commit` / `fetch` can take minutes and print `task gc failed` (a stale `HEAD.lock` under the primary's
+  `.git/worktrees` breaks auto-gc); the command still succeeds. Never remove another session's lock (#10457).
+* `git diff` shows the golden JSON parts as binary: use `git diff --text` to attribute a bless (#11275).
+* `GITGALAXY_DISABLE_GIT_HISTORY=1` (needed to bless) fails three `test_chronometer` tests in `pr_gates --fast`: unset
+  it for the gates (#11798).
+* A one-unit change of the repo z-score moves every row hash in the golden `graph_sqlite` snapshot (#11798).
+* `pr_gates` installs every checkout into one shared mypy venv (`~/.cache/gitgalaxy/mypy-*`): concurrent runs can break
+  each other's install. Check `.editable-root` and rerun before suspecting your branch (#11804).

@@ -17,6 +17,19 @@ edges, and the mainframe channels (call sites, datasets, CSD and CICS resources,
 job flow), each keyed by path, names mapped. A CELL is one (seed language, script, encoding)
 variant; it passes when nothing differs.
 
+A Shift-JIS or GB18030 estate is scanned with its code page declared (`--source-encoding`), as a
+real one is (#3878). Neither can be told from cp1252 by its bytes -- GB18030 decodes almost any
+byte string -- so the engine never guesses one; a cell that scanned them undeclared would test a
+case the engine rules out by design, and hide whether the declared path works. cp1252 cells stay
+undeclared: that fallback is what they test.
+
+The mainframe seed is also written as raw EBCDIC (#3816): each file a fixed-block download in one of
+the Western European pages or the mixed CJK host pages (cp930 / cp939 / cp935 / cp937 / cp933), every
+line padded to an 80-byte card image and no line ends at all, as a binary transfer of a PDS member
+arrives. Those estates declare their page too, and the engine must
+read the same facts out of them as out of the UTF-8 seed. Nordic names go into cp277 / cp278 and
+German names into cp273, the pages whose `@ # $` positions carry those letters.
+
 Seeds:
   rosetta     keyword-rosetta's corpus (every language's planted probes; ../keyword-rosetta)
   mainframe   tests/unicode_gauntlet/mainframe/ -- PL/I, COBOL, JCL, CSD, HLASM, CICS with every
@@ -26,8 +39,12 @@ Seeds:
     python tests/tools/unicode_gauntlet.py --ci                   # fail on a cell not in the baseline
     python tests/tools/unicode_gauntlet.py --update-baseline      # record today's failing cells
 
-The baseline (tests/unicode_gauntlet/baseline.json) is a ratchet: known failing cells are listed
-with their first difference, a new failing cell fails CI, and a fix removes cells from it.
+The baseline (tests/unicode_gauntlet/baseline.txt) is a ratchet: known failing cells are listed
+with their first difference, a new failing cell fails CI, and a fix removes cells from it. It is one
+line per cell with no counts, and git merges it as a UNION (.gitattributes): two PRs that each fix
+cells merge without a conflict, and a line left for a cell that now passes is harmless (--ci reports
+it as "lower the baseline", never as a failure). The rosetta commit the cells were measured at is
+tests/unicode_gauntlet/rosetta_ref.
 """
 
 from __future__ import annotations
@@ -44,9 +61,38 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from gitgalaxy.core.ebcdic_codecs import register as register_ebcdic_codecs
+
+register_ebcdic_codecs()  # #3816: cp277 / cp278 / cp297 / cp1047 are not in Python's codec table
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HERE = REPO_ROOT / "tests" / "unicode_gauntlet"
-BASELINE = HERE / "baseline.json"
+BASELINE = HERE / "baseline.txt"
+ROSETTA_REF = HERE / "rosetta_ref"
+_BASELINE_HEADER = (
+    "# #3812: the Unicode Gauntlet's known failing cells -- a ratchet. CI fails on a failing cell not listed\n"
+    "# here; a fix removes cells (--update-baseline). One `cell<TAB>first difference` per line, sorted; git\n"
+    "# merges this file as a union, so a stale line is possible and harmless. Cells were measured at the\n"
+    "# keyword-rosetta commit in rosetta_ref.\n"
+)
+
+
+def read_baseline() -> dict[str, str]:
+    """{cell: its first difference} of the committed baseline (empty without one)."""
+    if not BASELINE.is_file():
+        return {}
+    rows = (line.split("\t", 1) for line in BASELINE.read_text(encoding="utf-8").splitlines())
+    return {r[0]: (r[1] if len(r) > 1 else "") for r in rows if r[0] and not r[0].startswith("#")}
+
+
+def write_baseline(failing: dict[str, str]) -> None:
+    def one_line(diff: str) -> str:  # a difference may quote multi-line source: keep it on its line
+        return " ".join(diff.split())[:240]
+
+    body = "".join(f"{cid}\t{one_line(d)}\n" for cid, d in sorted(failing.items()))
+    BASELINE.write_text(_BASELINE_HEADER + body, encoding="utf-8")
+
+
 LEGALITY = json.loads((HERE / "legality.json").read_text(encoding="utf-8"))
 
 # A word per script, appended to a unit name. Each exercises a failure class: ß upper-cases to SS
@@ -75,6 +121,20 @@ SCRIPTS: dict[str, str] = {
 NATIONAL = {"nordic": "ÆØÅ", "german": "ÄÖÜ"}
 
 ENCODINGS = ["utf-8", "utf-8-sig", "utf-16", "utf-16-be", "cp1252", "shift_jis", "gb18030", "crlf"]
+# Code pages an estate must declare (see the module docstring): the scan of a `<script>__<codec>`
+# estate passes `--source-encoding <codec>` for these.
+# #3816: raw EBCDIC, for the mainframe seed only (a Python file in EBCDIC is not a real estate).
+# The mixed CJK pages (part 3a) hold the seed in their single-byte half, read through the byte-level
+# record split that a Kanji comment or N-literal also goes through.
+EBCDIC = ["cp037", "cp273", "cp277", "cp278", "cp297", "cp1047", "cp930", "cp939", "cp935", "cp937", "cp933"]
+# the pages each national script is tested in: the ones whose national positions hold its letters
+EBCDIC_SCRIPTS = {"nordic": ["cp277", "cp278"], "german": ["cp273"]}
+FB_LRECL = 80  # a card image: the record length of a source PDS
+DECLARED = {"shift_jis", "gb18030", *EBCDIC}
+# #3815: the mainframe seed's national names with the FILE NAMES written decomposed (NFD), as a macOS
+# export or zip writes them; the content stays UTF-8 NFC. The engine stores paths in NFC, so the facts
+# must equal the NFC estate's -- and `%INCLUDE INCAÄÖÜ` must still find the NFD-named INCAÄÖÜ.inc.
+NFD_PATHS = "nfd-paths"
 
 # Counters a new name changes by design (a suffix changes the case style and the length) and the
 # token mass (a different script tokenises differently). Everything else must not move.
@@ -87,8 +147,29 @@ CHANNELS = ["function_data", "fcall_data", "call_site_data", "dataset_data", "cs
 
 
 # ---- the transforms ---------------------------------------------------------------------
+def fixed_block(text: str, codec: str, lrecl: int = FB_LRECL) -> bytes | None:
+    """#3816: `text` as a raw fixed-block EBCDIC download -- every line padded to `lrecl` bytes (0x40,
+    the EBCDIC space), back to back, no line ends. Bytes, not characters: on a mixed CJK page a
+    double-byte character is two bytes and its shifts one each. None when a line is longer than a
+    record or a character is not in the page."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    try:
+        records = [line.encode(codec) for line in lines]
+    except UnicodeEncodeError:
+        return None
+    if any(len(record) > lrecl for record in records):
+        return None
+    return b"".join(record.ljust(lrecl, b"\x40") for record in records)
+
+
 def encode(text: str, encoding: str) -> bytes | None:
     """The file's bytes in `encoding`, or None when the text cannot be written in it."""
+    if encoding in EBCDIC:
+        return fixed_block(text, encoding)
+    if encoding == NFD_PATHS:
+        return text.encode("utf-8")
     if encoding == "crlf":
         return text.replace("\r\n", "\n").replace("\n", "\r\n").encode("utf-8")
     if encoding == "utf-16-be":
@@ -131,16 +212,20 @@ def legality(language: str) -> dict[str, Any]:
 
 # ---- scanning and facts -----------------------------------------------------------------
 def scan(estate: Path, out: Path) -> Path:
-    from gitgalaxy.tools.cobol_to_cobol.galaxy_ir import scan_to_db
+    from scan_server import scan_to_db  # #5882: galaxy_ir.scan_to_db, the engine imported once a process
 
     # set for the scan only: a process-wide GITGALAXY_DISABLE_GIT_HISTORY outlives it and silently
     # turns git off for every later test in a pytest session (it once broke test_chronometer)
-    keys = ("GITGALAXY_LICENSE_KEY", "GITGALAXY_DISABLE_GIT_HISTORY")
+    keys = ("GITGALAXY_LICENSE_KEY", "GITGALAXY_DISABLE_GIT_HISTORY", "GALAXYSCOPE_MAX_WORKERS")
     saved = {k: os.environ.get(k) for k in keys}
     os.environ.setdefault("GITGALAXY_LICENSE_KEY", "COMMUNITY_FREE_TIER")
+    # --jobs scans already fill the box: a worker pool inside each one is N x N processes (#4896,
+    # #3913). An explicit value from the caller wins.
+    os.environ.setdefault("GALAXYSCOPE_MAX_WORKERS", "1")
     os.environ["GITGALAXY_DISABLE_GIT_HISTORY"] = "1"
+    codec = estate.name.rpartition("__")[2]
     try:
-        return scan_to_db(estate, out)
+        return scan_to_db(estate, out, extra_args=("--source-encoding", codec) if codec in DECLARED else ())
     finally:
         for k, v in saved.items():
             if v is None:
@@ -162,7 +247,11 @@ def facts(db: Path) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     ints = [c for c, t in _columns(cur, "file_data") if t == "INTEGER" and c != "id" and c not in NAME_STYLE]
     for row in cur.execute(f"SELECT file_path, language, {', '.join(ints)} FROM file_data"):  # noqa: S608
-        out[row[0]] = {"language": row[1], "ints": dict(zip(ints, row[2:])), **{c: [] for c in CHANNELS}}
+        out[row[0]] = {
+            "language": row[1],
+            "ints": dict(zip(ints, row[2:], strict=False)),
+            **{c: [] for c in CHANNELS},
+        }  # reason: length may differ
     tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     for table in CHANNELS:
         if table not in tables:
@@ -202,7 +291,10 @@ def expected(control: dict[str, Any], rename, prefix_from: str, prefix_to: str) 
     every text value renamed."""
 
     def path(p: str | None) -> str | None:
-        return None if p is None else rename(prefix_to + p[len(prefix_from) :]) if p.startswith(prefix_from) else p
+        if p is None or not p.startswith(prefix_from):
+            return p
+        # #3815: the engine stores paths in NFC (a renamed path carrying the `nfd` word included)
+        return _nfc(rename(prefix_to + p[len(prefix_from) :]))
 
     out = {}
     for p, f in control.items():
@@ -215,6 +307,10 @@ def expected(control: dict[str, Any], rename, prefix_from: str, prefix_to: str) 
                            for row in f[c]), key=repr)  # fmt: skip
         out[path(p)] = g
     return out
+
+
+def _nfc(text: str) -> str:
+    return unicodedata.normalize("NFC", text)
 
 
 def actual(variant: dict[str, Any], prefix: str) -> dict[str, Any]:
@@ -277,12 +373,18 @@ def _write(folder: Path, dest: Path, rename, enc: str) -> bool:
             continue
         raw = src.read_bytes()
         try:
-            data = encode(rename(raw.decode("utf-8")), enc)
+            text = raw.decode("utf-8")
+            # #3814: Perl takes Unicode names only under `use utf8`; the seed gets it too, so both sides match
+            if src.suffix in (".pl", ".pm", ".t") and "use utf8;" not in text:
+                text = "use utf8;\n" + text
+            data = encode(rename(text), enc)
         except UnicodeDecodeError:  # not text we can transform (an image, a legacy file): as it is
             data = raw
         if data is None:
             return False
         out = dest / rename(src.relative_to(folder).as_posix())
+        if enc == NFD_PATHS:
+            out = dest / unicodedata.normalize("NFD", rename(src.relative_to(folder).as_posix()))
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(data)
     return True
@@ -319,6 +421,10 @@ def build(seeds: dict[str, Path], seed_facts: dict[str, Any], root: Path, full: 
         for i, sc in enumerate(scripts):
             encs = ENCODINGS if full else ["utf-8", ENCODINGS[1 + i % (len(ENCODINGS) - 1)]]
             plan += [(sc, e) for e in encs]
+        if lang == "mainframe":  # #3816: every EBCDIC cell, in the sampled plan too, so CI runs them
+            plan += [("ascii", e) for e in EBCDIC]
+            plan += [(sc, e) for sc in scripts for e in EBCDIC_SCRIPTS.get(sc, [])]
+            plan += [(sc, NFD_PATHS) for sc in scripts]  # #3815: file names decomposed
         twins_done: set[str] = set()
         for script, enc in plan:
             if script == "ascii":
@@ -340,7 +446,22 @@ def build(seeds: dict[str, Path], seed_facts: dict[str, Any], root: Path, full: 
             cells.append({"id": f"{lang}|{script}|{enc}", "language": lang, "script": script, "encoding": enc,
                           "estate": f"{script}__{enc}", "reference": f"twin__{script}",
                           "mapping": {twin_map[u]: var_map[u] for u in units}, "id_chars": rule["id_chars"]})  # fmt: skip
+    _complete_ebcdic_estates(cells, root)
     return cells
+
+
+def _complete_ebcdic_estates(cells: list[dict[str, Any]], root: Path) -> None:
+    """An EBCDIC estate holds only the mainframe seed's variant, but the engine reads a file in its
+    project's context (an ambiguous `.inc` is resolved by the languages around it, #3867): give it
+    every other language exactly as its reference estate holds them, so the one thing that differs
+    from the reference is the mainframe files' encoding."""
+    for cell in cells:
+        estate, reference = root / cell["estate"], root / cell["reference"]
+        if cell["encoding"] not in EBCDIC or not reference.is_dir():
+            continue
+        for lang_dir in reference.iterdir():
+            if lang_dir.is_dir() and not (estate / lang_dir.name).exists():
+                shutil.copytree(lang_dir, estate / lang_dir.name)
 
 
 def _scan_facts(args: tuple[str, str]) -> dict[str, Any]:
@@ -349,9 +470,18 @@ def _scan_facts(args: tuple[str, str]) -> dict[str, Any]:
     return facts(scan(Path(estate), Path(out)))
 
 
-def run(corpus: Path, only: set[str] | None, full: bool, work: Path, jobs: int = 4) -> dict[str, Any]:
+def run(
+    corpus: Path,
+    only: set[str] | None,
+    full: bool,
+    work: Path,
+    jobs: int = 4,
+    cells_out: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Every estate is scanned on its own and holds every seed language (sibling variants in one
-    scan would make `import a` ambiguous between forty `a.py`)."""
+    scan would make `import a` ambiguous between forty `a.py`). `cells_out`, when given, receives
+    the planned cells (estate, reference, mapping): the tree-sitter comparison
+    (unicode_gauntlet_vs_treesitter.py) reads the same estates and scans under `work`."""
     from concurrent.futures import ProcessPoolExecutor
 
     seeds = rosetta_seeds(corpus)
@@ -362,9 +492,17 @@ def run(corpus: Path, only: set[str] | None, full: bool, work: Path, jobs: int =
         _write(folder, root / "seed" / lang, lambda t: t, "utf-8")
     seed_facts = facts(scan(root / "seed", work / "scans" / "seed"))
     cells = build(seeds, seed_facts, root, full)
+    if cells_out is not None:
+        cells_out.extend(cells)
     estates = sorted({c["estate"] for c in cells} | {c["reference"] for c in cells} - {"seed"})
     with ProcessPoolExecutor(max_workers=jobs) as pool:
-        scanned = dict(zip(estates, pool.map(_scan_facts, [(str(root / e), str(work / "scans" / e)) for e in estates])))
+        scanned = dict(
+            zip(
+                estates,
+                pool.map(_scan_facts, [(str(root / e), str(work / "scans" / e)) for e in estates]),
+                strict=False,
+            )
+        )  # reason: length may differ
     scanned["seed"] = seed_facts
     results = {}
     for cell in cells:
@@ -445,7 +583,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--full", action="store_true", help="every encoding for every script (default: two each)")
     ap.add_argument("--out", type=Path, help="write report.md, chart.svg and results.json here")
     ap.add_argument("--work", type=Path, help="keep the estates and scans here")
-    ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4, help="cells scanned in parallel")
+    ap.add_argument(
+        "--jobs",
+        type=int,
+        default=int(os.environ.get("GG_JOB_CORES") or os.cpu_count() or 4),
+        help="cells scanned in parallel (default: heavy-run.sh's GG_JOB_CORES share, else every core)",
+    )
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--ci", action="store_true", help="fail when a cell fails that the baseline does not list")
     ap.add_argument("--update-baseline", action="store_true")
@@ -464,15 +607,13 @@ def main(argv: list[str] | None = None) -> int:
 
         ref = subprocess.run(["git", "-C", str(args.corpus), "rev-parse", "HEAD"], capture_output=True, text=True,  # noqa: S603, S607
                              check=False).stdout.strip() or None  # fmt: skip
-        doc = {"about": "#3812: the Unicode Gauntlet's known failing cells -- a ratchet. CI fails on a failing cell "
-                        "not listed here; a fix removes cells (--update-baseline). Cells depend on the rosetta "
-                        "corpus, so CI checks it out at rosetta_ref.",
-               "rosetta_ref": ref, "cells": len(results), "passing": len(results) - len(failing), "failing": failing}  # fmt: skip
-        BASELINE.write_text(json.dumps(doc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        write_baseline(failing)
+        if ref:
+            ROSETTA_REF.write_text(ref + "\n", encoding="utf-8")
         print(f"baseline: {len(failing)} failing cells recorded")
         return 0
     if args.ci:
-        known = json.loads(BASELINE.read_text(encoding="utf-8"))["failing"] if BASELINE.is_file() else {}
+        known = read_baseline()
         new = sorted(set(failing) - set(known))
         fixed = sorted(set(known) - set(failing) & set(results))
         for cid in new:

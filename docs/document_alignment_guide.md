@@ -1,7 +1,10 @@
+---
+description: "GitGalaxy's documentation is large enough that no single person reads all of it before"
+---
 # Document Alignment Guide
 
 GitGalaxy's documentation is large enough that no single person reads all of it before
-editing any of it: `README.md`, ~190 pages under `docs/wiki/`, six `docs/*.md` process docs,
+editing any of it: `README.md`, ~350 pages under `docs/wiki/`, ~66 top-level `docs/*.md` pages (map: `docs/README.md`),
 and two evidence-generating subsystems (`docs/language_status/`, `docs/self_scan/`). Without
 an explicit map, a claim gets tightened in one place (see
 `docs/how_to_maintain_the_readme.md`, which already does this for `README.md` specifically)
@@ -53,7 +56,7 @@ The load-bearing claims in `README.md`, and where a reader lands if they click t
 | Runs unmodified at real-world scale | `#proof-not-just-claims` item 3 | [`museum-of-code/`](wiki/museum-of-code/index.md) (per-repo teardowns), [`LLM-reports/`](wiki/LLM-reports/index.md) | `gitgalaxy-raw-output` |
 | Measured extraction accuracy vs. Tree-sitter ground truth | `#proof-not-just-claims` item 4 | [`docs/language_status/`](language_status/README.md) | `docs/self_scan/tree_sitter_accuracy_chart.svg` + `_history.csv`, `tests/tree_sitter_accuracy_baseline_*.json` |
 | Multi-signal language detection with provenance, refusal, and repo-context | `#one-graph-not-five-separate-tools` | [`03-11-claim-11-multi-signal-detection`](wiki/03-11-claim-11-multi-signal-detection.md), [`02-05-language-lens`](wiki/02-05-language-lens.md) | `tests/detection_accuracy_baseline.json`, `language-crucible` (contested subset) |
-| Scan speed / scales near-linearly | "What Pain Point Does This Solve?" | [`03-01-claim-1-search-strategies`](wiki/03-01-claim-1-search-strategies.md) | `gitgalaxy-raw-output`'s speed telemetry |
+| Scan speed / scales near-linearly | "Every size, in seconds" | [`03-01-claim-1-search-strategies`](wiki/03-01-claim-1-search-strategies.md) | `gitgalaxy-raw-output`'s speed telemetry |
 | One graph feeds many tools (security, legacy, SBOM, AI guardrails) | "One Graph, Not Five Separate Tools", "Enterprise Codebase Tools & Use Cases" | `docs/wiki/04-*` (security), `05-*` (legacy), `cookbook/*` | Per-tool benchmark bullets in `README.md` itself |
 | Risk scores are prioritization signals, not verdicts | "What GitGalaxy Finds — and What It Doesn't Claim" | [`08-01-methodology`](wiki/08-01-methodology.md) onward | — (methodology) |
 
@@ -77,7 +80,7 @@ sound like they're describing the same engine.
 This wasn't rewritten as part of this pass — it's ~190 pages of established voice, most of
 which (the cookbook, agent reports, museum-of-code teardowns) don't carry evidence claims at
 all and don't need this treatment. The two Claim pages above are the actual candidates: file
-a follow-up issue (via the `issue-triage` skill) scoped to just those two, reconciling their
+a follow-up issue (via the `issue-generation` skill) scoped to just those two, reconciling their
 language with the measured numbers and adding a direct link to
 `docs/language_status/README.md`, rather than a wholesale wiki tone pass.
 

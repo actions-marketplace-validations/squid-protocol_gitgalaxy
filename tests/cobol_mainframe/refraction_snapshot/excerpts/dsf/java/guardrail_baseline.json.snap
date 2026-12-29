@@ -62,7 +62,22 @@
       "kind": "data",
       "methods": [],
       "program": null,
-      "sha256": "3d83e094c726376e0b05145c503e120422fce7ff4918d2b0b4f1285c3cabc24a"
+      "sha256": "4632d82161dfc8de2602aa1512375b46e077ba26fce43632b5a6d9c67812dc77",
+      "string_fields": [
+        "aarstall",
+        "blk",
+        "gate1",
+        "gate2",
+        "innAar",
+        "innaar",
+        "navn",
+        "navn1",
+        "navn2",
+        "navn22",
+        "navn3",
+        "poststed",
+        "utposten"
+      ]
     },
     "src/main/java/com/gitgalaxy/modernized/service/FrmerkService.java": {
       "calls": [],
@@ -78,20 +93,46 @@
       "program": "src/GML/FRMERK.cobol",
       "sha256": "768152957b1b018ba1a64884af60221ed056662b8b4a8b2f733c8696c9120613"
     },
+    "src/main/java/com/gitgalaxy/modernized/util/CobolCompare.java": {
+      "calls": [],
+      "classes": [
+        "CobolCompare"
+      ],
+      "endpoints": [],
+      "fields": [],
+      "kind": "other",
+      "methods": [
+        "CobolCompare",
+        "bytes",
+        "compare",
+        "eq",
+        "filled",
+        "ge",
+        "gt",
+        "highValues",
+        "le",
+        "lowValues",
+        "lt"
+      ],
+      "program": null,
+      "sha256": "a97626e7b0add603f98f9cc6bc825ef247c7fa57a6bba7619738a77b4385a45f"
+    },
     "src/main/java/com/gitgalaxy/modernized/util/EbcdicDecoderUtil.java": {
       "calls": [],
       "classes": [
-        "EbcdicDecoderUtil"
+        "EbcdicDecoderUtil",
+        "PackedDecimalDataException"
       ],
       "endpoints": [],
       "fields": [],
       "kind": "other",
       "methods": [
         "decodeEbcdicString",
+        "invalid",
         "unpackComp3"
       ],
       "program": null,
-      "sha256": "520091ea864d66d59f2b02c5b62d725e0f2f137d01e4f41ff14ba92a06ccc2e2"
+      "sha256": "798cfe5cf5c8bd5e0a6fe146ccd7bc39f951e6e486e4791a3c9f1a46b294f926"
     }
   },
   "generated_from": {

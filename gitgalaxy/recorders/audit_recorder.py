@@ -21,6 +21,9 @@ import re
 from pathlib import Path
 from typing import Any
 
+from gitgalaxy.core.fact_channels import AUDIT_SECTIONS, AuditSection
+from gitgalaxy.core.function_population import is_population_function
+from gitgalaxy.metrics import archetype_classifier, archetype_parity
 from gitgalaxy.standards import analysis_lens as config
 
 # ==============================================================================
@@ -32,6 +35,24 @@ from gitgalaxy.standards import analysis_lens as config
 # ==============================================================================
 
 # galaxyscope:ignore sec_high_risk_execution, sec_io, sec_state_mutation
+
+
+# ==============================================================================
+# Mainframe fact sections of the forensic report (#3383): derived from the
+# fact-channel registry (`gitgalaxy/core/fact_channels/`). A new channel declares
+# its `audit_section` in its own channel module instead of editing this file.
+# ==============================================================================
+__all_audit_sections__ = (AUDIT_SECTIONS, AuditSection)
+
+
+def _audit_row(section, row):
+    out = {}
+    for col in section.columns:
+        if callable(col):
+            out.update(col(row))
+        else:
+            out[col[0]] = row.get(col[1], col[2]) if len(col) > 2 else row.get(col[1])
+    return out
 
 
 class AuditRecorder:
@@ -56,17 +77,38 @@ class AuditRecorder:
         # gitgalaxy#2991: canonical new-name -> legacy risk_* mapping, bound
         # here for parity with the other 4 definition sites. Deliberately NOT
         # used to change any EXPOSURE_LABELS/FRIENDLY_MAP-derived string below
-        # -- this recorder's JSON ("Average Risk Exposures", "Vulnerability &
-        # Risk Exposures", ...) is exactly what tests/golden_master_audit.json
-        # and tests/golden_master_zero_dep_audit.json bless byte-for-byte
-        # (see tests/test_golden_crucible.py); changing these label strings
-        # would fail the golden-crucible regression test without a deliberate,
-        # separate golden-master regen this PR does not perform.
+        # -- this recorder's risk-exposure labels ("Average Risk Exposures",
+        # "Vulnerability & Risk Exposures", ...) are blessed byte-for-byte by the
+        # tests/golden_master_audit/ and tests/golden_master_zero_dep_audit/
+        # fixtures (directories of per-section JSON parts); a change to them
+        # needs a deliberate golden re-bless. Signal-count labels are different:
+        # since gitgalaxy#8009 they are display names via
+        # config.signal_display_name() (see the call sites below).
         self.VECTOR_NAMES = schemas.get("VECTOR_NAMES", {})
 
         # PERFORMANCE OPTIMIZATION: Pre-cache all labels to avoid regex overhead on the hot path
         self._label_cache = {}
         self._friendly_map = schemas.get("FRIENDLY_MAP", {})
+
+    @staticmethod
+    def _archetype_validation() -> dict[str, Any]:
+        status = archetype_classifier.validation_status()
+        return {
+            "Trained": archetype_parity.trained_line(status),
+            **{
+                lvl: {
+                    "State": v["state"],
+                    "Agreement With Trained State": (
+                        f"{v['agreement']:.1%}" if v["agreement"] is not None else "not measured"
+                    ),
+                    "Labels Withheld": v["withheld"],
+                    "Reasons": v["reasons"],
+                    "Notes": v["notes"],
+                }
+                for lvl, v in status["levels"].items()
+            },
+            "Retrain Issue": status["retrain_issue"],
+        }
 
     def format_label(self, key: str) -> str:
         """Translates raw dictionary keys into descriptive human-readable labels."""
@@ -75,6 +117,11 @@ class AuditRecorder:
 
         clean_key = re.sub(r"_x\d+$", "", key)
         label = self._friendly_map.get(clean_key)
+
+        if not label:
+            # gitgalaxy#8009: a signal key outside FRIENDLY_MAP still gets its display name.
+            shown = config.signal_display_name(clean_key)
+            label = shown if shown != clean_key else None
 
         if not label:
             label = " ".join(word.capitalize() for word in clean_key.split("_"))
@@ -131,396 +178,15 @@ class AuditRecorder:
         every call site, every dataset binding, and the complete DATA DIVISION
         item tree, mirroring the master DB's call_site_data/dataset_data/record_data.
         Each sub-list is omitted when empty, so the block only ever describes facts
-        that are actually present.
+        that are actually present. The sections are the `AUDIT_SECTIONS` table (#3383).
         """
         block = {}
-        calls = file_data.get("call_sites") or []
-        if calls:
-            # #3355: the COMMAREA contract operands ride only on a CICS site that
-            # carries them, so every other call site is unchanged.
-            block["Call Sites"] = [
-                {
-                    "Verb": c.get("verb"),
-                    "Form": c.get("form"),
-                    "Operand": c.get("operand"),
-                    "Target": c.get("target"),
-                    "Line": c.get("line", 0),
-                    **{
-                        label: c[key]
-                        for key, label in (
-                            ("commarea", "COMMAREA"),
-                            ("commarea_length", "COMMAREA Length"),
-                            ("commarea_datalength", "COMMAREA Data Length"),
-                            ("using_args", "USING"),  # #3454
-                            ("sysid", "SYSID"),  # #3494
-                        )
-                        if c.get(key)
-                    },
-                }
-                for c in calls
-            ]
-        datasets = file_data.get("dataset_bindings") or []
-        if datasets:
-            # #3345: the resolved DSN rides only on a binding whose DSN names a
-            # symbol, so a literal DSN (and every COBOL row) is unchanged.
-            block["Dataset Bindings"] = [
-                {
-                    "DD Name": d.get("dd_name"),
-                    "Internal Name": d.get("internal_name"),
-                    "Assign Name": d.get("assign_name"),
-                    "Access Modes": d.get("modes") or [],
-                    "DSN": d.get("dsn"),
-                    "Step": d.get("step_name"),
-                    "Line": d.get("line", 0),
-                    **(
-                        {"Resolved DSN": d.get("dsn_resolved"), "DSN Resolution": d["dsn_resolution"]}
-                        if d.get("dsn_resolution") not in (None, "literal")
-                        else {}
-                    ),
-                }
-                for d in datasets
-            ]
-        records = file_data.get("record_layouts") or []
-        if records:
-            # #3250: `Attributes` (PL/I's full attribute text) is added only when
-            # present, so a COBOL item -- whose clauses all have a key -- is unchanged.
-            block["Record Layout"] = [
-                {
-                    "Level": it.get("level"),
-                    "Name": it.get("name"),
-                    "Section": it.get("section"),
-                    "FD": it.get("fd_name"),
-                    "PIC": it.get("pic"),
-                    "Usage": it.get("usage"),
-                    "Occurs Min": it.get("occurs_min"),
-                    "Occurs Max": it.get("occurs_max"),
-                    "Occurs Depending On": it.get("occurs_depending_on"),
-                    "Redefines": it.get("redefines"),
-                    "Value": it.get("value"),
-                    "Ordinal": it.get("ordinal"),
-                    "Parent Ordinal": it.get("parent_ordinal"),
-                    "Line": it.get("line", 0),
-                    **({"Attributes": it["attributes"]} if it.get("attributes") else {}),
-                    # #3355: the COPY member(s) expanding after this entry, when any.
-                    **({"Copy Members": it["copy_members"]} if it.get("copy_members") else {}),
-                }
-                for it in records
-            ]
-        # #3344: DB2 `EXEC SQL DECLARE ... TABLE` columns, mirroring sql_table_data.
-        sql_tables = file_data.get("sql_tables") or []
-        if sql_tables:
-            block["SQL Tables"] = [
-                {
-                    "Table": c.get("table"),
-                    "Column No": c.get("colno"),
-                    "Column": c.get("name"),
-                    "SQL Type": c.get("sql_type"),
-                    "Length": c.get("length"),
-                    "Scale": c.get("scale"),
-                    "Nullable": c.get("nullable"),
-                    "Attributes": c.get("attributes"),
-                    "Line": c.get("line", 0),
-                }
-                for c in sql_tables
-            ]
-        # #3446: embedded SQL statements, mirroring sql_statement_data.
-        sql_statements = file_data.get("sql_statements") or []
-        if sql_statements:
-            block["SQL Statements"] = [
-                {
-                    "Statement": s.get("ordinal"),
-                    "Verb": s.get("verb"),
-                    "Table": s.get("table"),
-                    "Access": s.get("access"),
-                    "Cursor": s.get("cursor"),
-                    "Host Variables": s.get("host_variables"),
-                    "Line": s.get("line", 0),
-                }
-                for s in sql_statements
-            ]
-        screen = file_data.get("screen_fields") or []
-        if screen:
-            # #3347: BMS mapset/map/field rows, mirroring screen_field_data.
-            block["Screen Fields"] = [
-                {
-                    "Kind": sf.get("kind"),
-                    "Name": sf.get("name"),
-                    "POS Line": sf.get("pos_line"),
-                    "POS Column": sf.get("pos_column"),
-                    "Length": sf.get("length"),
-                    "ATTRB": sf.get("attrb"),
-                    "PICIN": sf.get("picin"),
-                    "PICOUT": sf.get("picout"),
-                    "Initial": sf.get("initial"),
-                    "Occurs": sf.get("occurs"),
-                    "Attributes": sf.get("attributes"),
-                    "Ordinal": sf.get("ordinal"),
-                    "Parent Ordinal": sf.get("parent_ordinal"),
-                    "Line": sf.get("line", 0),
-                }
-                for sf in screen
-            ]
-        # #3356: CSD resource definitions, mirroring csd_resource_data. A key
-        # attribute is listed only when the record carries it, so a MAPSET row
-        # stays a type, name, group and its attribute text.
-        csd = file_data.get("csd_resources") or []
-        if csd:
-            labels = (
-                ("dsname", "DSNAME"),
-                ("ddname", "DDNAME"),
-                ("record_format", "Record Format"),
-                ("key_length", "Key Length"),
-                ("record_size", "Record Size"),
-                ("queue_type", "Queue Type"),
-                ("plan", "Plan"),
-                ("db2_entry", "DB2 Entry"),
-                ("transid", "Transid"),
-                ("program", "Program"),
-            )
-            block["CSD Resources"] = [
-                {
-                    "Type": r.get("resource_type"),
-                    "Name": r.get("name"),
-                    "Group": r.get("group"),
-                    **{label: r[key] for key, label in labels if r.get(key) is not None},
-                    "Attributes": r.get("attributes"),
-                    "Line": r.get("line", 0),
-                }
-                for r in csd
-            ]
-        cics = file_data.get("cics_resources") or []
-        if cics:
-            # #3351-#3354: EXEC CICS FILE/MAP/QUEUE/CONTAINER/CHANNEL operations,
-            # mirroring cics_resource_data.
-            block["CICS Resources"] = [
-                {
-                    "Verb": op.get("verb"),
-                    "Kind": op.get("kind"),
-                    "Access": op.get("access"),
-                    "Operand": op.get("operand"),
-                    "Name": op.get("name"),
-                    "Resolution": op.get("resolution"),
-                    "Candidates": op.get("candidates"),
-                    "Qualifier Operand": op.get("qualifier_operand"),
-                    "Qualifier": op.get("qualifier"),
-                    "Record Clause": op.get("record_clause"),
-                    "Record": op.get("record"),
-                    "Attributes": op.get("attributes"),
-                    "Line": op.get("line", 0),
-                }
-                for op in cics
-            ]
-        tasks = file_data.get("cics_tasks") or []
-        if tasks:
-            # #3449: CICS task control (RUN/START/FETCH/RETRIEVE/DELAY/ENQ ...),
-            # mirroring cics_task_data.
-            block["CICS Tasks"] = [
-                {
-                    "Verb": t.get("verb"),
-                    "Target Kind": t.get("target_kind"),
-                    "Operand": t.get("operand"),
-                    "Name": t.get("name"),
-                    "Resolution": t.get("resolution"),
-                    "Candidates": t.get("candidates"),
-                    "Channel Operand": t.get("channel_operand"),
-                    "Channel": t.get("channel"),
-                    "Token": t.get("token"),
-                    "Record Clause": t.get("record_clause"),
-                    "Record": t.get("record"),
-                    "Timing": t.get("timing"),
-                    "Attributes": t.get("attributes"),
-                    "Line": t.get("line", 0),
-                }
-                for t in tasks
-            ]
-        submits = file_data.get("job_submits") or []
-        if submits:
-            # #3448: job-submission evidence, mirroring job_submit_data.
-            block["Job Submission"] = [
-                {
-                    "Kind": j.get("kind"),
-                    "Step": j.get("step"),
-                    "Name": j.get("name"),
-                    "Target Kind": j.get("target_kind"),
-                    "Target": j.get("target"),
-                    "Line": j.get("line", 0),
-                }
-                for j in submits
-            ]
-        mq = file_data.get("mq_calls") or []
-        if mq:
-            # #3447: IBM MQ calls, mirroring mq_call_data.
-            block["MQ Calls"] = [
-                {
-                    "Verb": q.get("verb"),
-                    "Direction": q.get("direction"),
-                    "Operand": q.get("operand"),
-                    "Queue": q.get("queue"),
-                    "Resolution": q.get("resolution"),
-                    "Candidates": q.get("candidates"),
-                    "Handle": q.get("handle"),
-                    "Open Line": q.get("open_line"),
-                    "Options": q.get("options"),
-                    "Line": q.get("line", 0),
-                }
-                for q in mq
-            ]
-        uow = file_data.get("uow_handlers") or []
-        if uow:
-            # #3453: units of work and error handling, mirroring uow_handler_data.
-            block["Units Of Work And Handlers"] = [
-                {
-                    "Kind": u.get("kind"),
-                    "Source": u.get("source"),
-                    "Verb": u.get("verb"),
-                    "Condition": u.get("condition"),
-                    "Target": u.get("target"),
-                    "Target Kind": u.get("target_kind"),
-                    "RESP Field": u.get("resp_var"),
-                    "Attributes": u.get("attributes"),
-                    "Line": u.get("line", 0),
-                }
-                for u in uow
-            ]
-        selects = file_data.get("file_control") or []
-        if selects:
-            # #3455: FILE-CONTROL SELECT definitions, mirroring file_control_data.
-            block["File Control"] = [
-                {
-                    "Select": f.get("select_name"),
-                    "Assign": f.get("assign"),
-                    "Organization": f.get("organization"),
-                    "Access Mode": f.get("access_mode"),
-                    "Record Key": f.get("record_key"),
-                    "Alternate Keys": f.get("alternate_keys"),
-                    "Relative Key": f.get("relative_key"),
-                    "File Status": f.get("file_status"),
-                    "FD Copies": f.get("fd_copies"),
-                    "Line": f.get("line", 0),
-                }
-                for f in selects
-            ]
-        defines = file_data.get("vsam_defines") or []
-        if defines:
-            # #3455: IDCAMS DEFINE CLUSTER / AIX / PATH, mirroring vsam_define_data.
-            block["VSAM Defines"] = [
-                {
-                    "Kind": v.get("kind"),
-                    "Name": v.get("name"),
-                    "Organization": v.get("organization"),
-                    "Key Length": v.get("key_length"),
-                    "Key Offset": v.get("key_offset"),
-                    "Record Avg": v.get("record_avg"),
-                    "Record Max": v.get("record_max"),
-                    "Related": v.get("related"),
-                    "Unique Key": v.get("unique_key"),
-                    "Upgrade": v.get("upgrade"),
-                    "Step": v.get("step"),
-                    "Line": v.get("line", 0),
-                }
-                for v in defines
-            ]
-        flow = file_data.get("job_flow") or []
-        if flow:
-            # #3451: JCL job flow, mirroring job_flow_data (only the keys a row carries).
-            labels = {
-                "name": "Job",
-                "step_ordinal": "Step Ordinal",
-                "step_name": "Step",
-                "program": "Program",
-                "proc": "Proc",
-                "cond": "COND",
-                "if_cond": "IF",
-                "in_proc": "In Proc",
-                "dd_name": "DD",
-                "dsn": "DSN",
-                "disp": "DISP",
-                "generation": "Generation",
-            }
-            block["Job Flow"] = [
-                {
-                    "Kind": j.get("kind"),
-                    **{lbl: j[k] for k, lbl in labels.items() if j.get(k) is not None},
-                    "Line": j.get("line", 0),
-                }
-                for j in flow
-            ]
-        eps = [e for e in (file_data.get("entry_points") or []) if e.get("params") or e.get("kind") == "ENTRY"]
-        if eps:
-            # #3454: program entry points that take parameters, mirroring entry_point_data.
-            block["Entry Points"] = [
-                {
-                    "Kind": e.get("kind"),
-                    "Entry": e.get("entry_name"),
-                    "Params": e.get("params"),
-                    "Line": e.get("line", 0),
-                }
-                for e in eps
-            ]
-        dli = file_data.get("dli_calls") or []
-        if dli:
-            # #3450: IMS DL/I calls, mirroring dli_call_data (only the keys a row carries).
-            labels = {
-                "function": "Function",
-                "function_operand": "Function Operand",
-                "pcb": "PCB",
-                "io_area": "IO Area",
-                "segments": "Segments",
-                "ssas": "SSAs",
-                "where": "Where",
-                "psb": "PSB",
-            }
-            block["DL/I Calls"] = [
-                {
-                    "Interface": d.get("interface"),
-                    **{lbl: d[k] for k, lbl in labels.items() if d.get(k)},
-                    "Line": d.get("line", 0),
-                }
-                for d in dli
-            ]
-        gen = file_data.get("ims_gen") or []
-        if gen:
-            # #3477: IMS PSB / DBD macros and region steps (only the keys a row carries).
-            labels = {
-                "name": "Name",
-                "parent": "Parent",
-                "owner": "Owner",
-                "dbd_name": "DBD",
-                "procopt": "PROCOPT",
-                "pcb_type": "PCB Type",
-                "access": "Access",
-                "bytes": "Bytes",
-                "start": "Start",
-                "psb_name": "PSB",
-                "program": "Program",
-            }
-            block["IMS Definitions"] = [
-                {
-                    "Kind": g.get("kind"),
-                    **{lbl: g[k] for k, lbl in labels.items() if g.get(k) is not None},
-                    "Line": g.get("line", 0),
-                }
-                for g in gen
-            ]
-        web = file_data.get("web_services") or []
-        if web:
-            # #3496: web-services assistant steps (the API surface), set keys only.
-            block["Web Services"] = [
-                {"Assistant": w.get("assistant"), "Direction": w.get("direction"),
-                 **{k.title(): w[k] for k in ("program", "uri", "request", "response", "interface", "container",
-                                             "binding", "document", "transaction") if w.get(k)},
-                 "Line": w.get("line", 0)}
-                for w in web
-            ]  # fmt: skip
-        moves = file_data.get("data_moves") or []
-        if moves:
-            # #3452: field-level data movement, one compact line per source -> target pair.
-            block["Data Moves"] = [
-                f"L{m.get('line', 0)} {m.get('verb')}{' CORR' if m.get('corresponding') else ''} "
-                f"{m.get('source') or '-'}{'(:)' if m.get('source_refmod') else ''} -> "
-                f"{m.get('target')}{'(:)' if m.get('target_refmod') else ''}"
-                for m in moves
-            ]
+        for section in AUDIT_SECTIONS:
+            rows = file_data.get(section.key) or []
+            if section.where:
+                rows = [r for r in rows if section.where(r)]
+            if rows:
+                block[section.label] = [section.render(r) if section.render else _audit_row(section, r) for r in rows]
         return block
 
     def generate_report(
@@ -558,6 +224,10 @@ class AuditRecorder:
                 "Remote Origin URL": git_audit.get("remote_url", "Local/Disconnected"),
                 "Last Code Integration Date": git_audit.get("latest_commit_date", "Unknown"),
             },
+            # #4100: how far each archetype level can be trusted on this engine.
+            # Read from the shipped validation record, which automation refreshes
+            # on main -- tests/golden_diff.py strips it, like a timestamp.
+            "Archetype Validation": self._archetype_validation(),
         }
 
         # --- DYNAMIC TRANSLATION FETCH ---
@@ -566,7 +236,8 @@ class AuditRecorder:
 
         # Pre-calculate labels for vectors to avoid repeating work in the inner loop
         risk_labels = [exposure_labels.get(k, self.format_label(k)) for k in self.RISK_SCHEMA]
-        hit_labels = [self.format_label(k) for k in self.HIT_SCHEMA]
+        # gitgalaxy#8009: the canonical display name, the same one the LLM brief shows.
+        hit_labels = [config.signal_display_name(k) for k in self.HIT_SCHEMA]
 
         # --- DIRECTORY GROUP SORTING & HIERARCHY ---
         pretty_directory_groups = {}
@@ -625,7 +296,7 @@ class AuditRecorder:
 
             domain_data = telemetry.get("domain_context", {})
             for custom_key, custom_val in domain_data.items():
-                if custom_key not in ["ownership", "AI Threat Score"]:
+                if custom_key != "ownership":
                     display_key = custom_key.replace("_", " ").title()
                     # Sanitize internal legacy keys for the formal audit report
                     if display_key == "Purpose":
@@ -637,8 +308,10 @@ class AuditRecorder:
                 "identity_source_proof", file_data.get("source_proof", "Discovery")
             )
 
-            if "AI Threat Score" in domain_data:
-                identity_block["AI Threat Confidence"] = domain_data["AI Threat Score"]
+            # #3813: how the bytes became text. A cp1252-fallback / latin-1-fallback decode is a
+            # guess (no BOM, not UTF-8, nothing declared), so a reader can weigh its names.
+            identity_block["Source Encoding"] = file_data.get("source_encoding") or "Unknown"
+            identity_block["Source Decode"] = file_data.get("source_decode") or "Unknown"
 
             # --- EXPOSURE FORMATTER ---
             exposures_dict = {}
@@ -649,7 +322,9 @@ class AuditRecorder:
                 for label in risk_labels:
                     exposures_dict[label] = "[UNSCANNED - NO DATA]"
             else:
-                for label, v in zip(risk_labels, raw_risk):
+                for label, v in zip(
+                    risk_labels, raw_risk, strict=False
+                ):  # the risk vector can carry more slots than labels (#4496)
                     exposures_dict[label] = f"{round(v, 2)}%"
 
             arch = telemetry.get("archetype", "Unknown Archetype")
@@ -672,7 +347,10 @@ class AuditRecorder:
             # #2813: section 7 below carries raw counts; the proximity-weighted figure
             # each of those counts used to carry is shown here, beside its tally.
             for key, val in (telemetry.get("weighted_signals") or {}).items():
-                formatted_mitigations[f"{self.format_label(key)} (Weighted View)"] = val
+                # gitgalaxy#8009: a signal is named by its display name (as the brief's weighted view is).
+                shown = config.signal_display_name(key)
+                label = shown if shown != key else self.format_label(key)
+                formatted_mitigations[f"{label} (Weighted View)"] = val
 
             # Assemble the individual artifact profile
             file_profile = {
@@ -684,21 +362,17 @@ class AuditRecorder:
                 },
                 "3. Architectural Profile": {
                     "Repository Archetype": arch,
-                    "Repository Drift (Z-Score)": telemetry.get("global_drift", 0.0),
+                    # #4106: the general FILE archetype (legacy key name), its
+                    # Euclidean distance to the assigned centroid in the brain's
+                    # scaled space (not a z-score), and the distance to every centroid.
+                    "Repository Drift (Centroid Distance)": telemetry.get("global_drift", 0.0),
                     "Repository Fingerprint": (
                         {k: round(v, 3) for k, v in telemetry.get("archetype_fingerprint", {}).items()}
                         if isinstance(telemetry.get("archetype_fingerprint"), dict)
                         else {}
                     ),
-                    "File Archetype": telemetry.get("local_archetype") or "N/A",
                     "Composition Archetype": telemetry.get("composition_file_archetype", "N/A"),
                     "Composition Fit (Z-Score)": round(float(telemetry.get("composition_file_z", 0.0) or 0.0), 3),
-                    "File Drift (Z-Score)": telemetry.get("local_drift", 0.0),
-                    "File Fingerprint": (
-                        {k: round(v, 3) for k, v in telemetry.get("local_fingerprint", {}).items()}
-                        if isinstance(telemetry.get("local_fingerprint"), dict)
-                        else {}
-                    ),
                     "Function Archetype Mix": telemetry.get("function_archetype_mix", {}),
                     "Total LOC": file_data.get("total_loc", 0),
                     "Coding LOC": file_data.get("coding_loc", 0),
@@ -710,6 +384,7 @@ class AuditRecorder:
                     "Authorship Centralization": telemetry.get("author_distribution", 0.0),
                     "Ownership Entropy": telemetry.get("ownership_entropy", 0.0),
                     "Raw Cognitive Density": telemetry.get("densities", {}).get("cog_raw", 0.0),
+                    "Unreferenced Functions": int(file_data.get("unreferenced_functions_count", 0) or 0),
                 },
                 "4. Vulnerability & Risk Exposures": exposures_dict,
                 "5. Function Analysis": [
@@ -729,16 +404,29 @@ class AuditRecorder:
                         # this block moves.
                         "Is Public": int(func.get("is_public", False)),
                         "Is Documented": int(func.get("is_documented", False)),
-                        "Reflection Hits": func.get("hit_vector", {}).get("reflection_metaprogramming", 0),
+                        "Has Header Comment": int(func.get("has_header_comment", False)),
+                        "Is Unreferenced": int(bool(func.get("is_unreferenced", False))),
+                        "Is Interruptible": int(bool(func.get("is_interruptible", False))),
+                        "In Critical Section": int(bool(func.get("in_critical_section", False))),
+                        "Deadline Status": func.get("deadline_status"),
+                        "Deadline Frontier Depth": func.get("deadline_frontier_depth"),
+                        # gitgalaxy#8009: named by the signal's display name, not "Reflection".
+                        f"{config.signal_display_name('reflection_metaprogramming')} Hits": func.get(
+                            "hit_vector", {}
+                        ).get("reflection_metaprogramming", 0),
                     }
                     for func in file_data.get("functions", [])
-                    if isinstance(func, dict) and not func.get("calls_only")
+                    # #4110: the same population as the DB's function_data.
+                    if is_population_function(func)
                 ],
                 "6. Contextual Mitigations & Amplifications": (
                     formatted_mitigations if formatted_mitigations else "None Detected"
                 ),
                 "7. Structural Signatures (Net Mitigated Signals)": {
-                    label: v for label, v in zip(hit_labels, file_data.get("hit_vector") or [0] * len(hit_labels))
+                    label: v
+                    for label, v in zip(
+                        hit_labels, file_data.get("hit_vector") or [0] * len(hit_labels), strict=False
+                    )  # may be longer (#4496)
                 },
                 "8. Dependency Network": {
                     "Direct Upstream (Fragility)": file_data.get("dependency_network", {}).get(
@@ -887,7 +575,6 @@ class AuditRecorder:
         }
 
         quarantined_files = []
-        ml_threat_files = []  # Container for XGBoost threat hits
 
         vuln_exposures = {
             data["label"]: {
@@ -911,23 +598,6 @@ class AuditRecorder:
         for file_data in parsed_files:
             path = file_data.get("path", "Unknown")
             domain_ctx = file_data.get("telemetry", {}).get("domain_context", {})
-
-            is_ml_threat = file_data.get("is_ml_threat", False)
-            ai_score_str = domain_ctx.get("AI Threat Score", "0.0%")
-
-            try:
-                ai_score_float = float(str(ai_score_str).replace("%", ""))
-            except ValueError:
-                ai_score_float = 0.0
-
-            if is_ml_threat or ai_score_float >= 50.0:
-                ml_threat_files.append(
-                    {
-                        "Path": path,
-                        "AI_Confidence": ai_score_float,
-                        "Formatted_Score": ai_score_str,
-                    }
-                )
 
             # Explicit check for manual overrides triggered by the Aperture Engine
             if domain_ctx.get("alert") == "CRITICAL LEAK BYPASS":
@@ -972,37 +642,16 @@ class AuditRecorder:
         for exposure in vuln_exposures.values():
             exposure["Critical Files"].sort(key=lambda x: x["Path"])
 
-        # Sort and map the ML (XGBoost) hit list descending by confidence
-        ml_threat_files.sort(key=lambda x: (-x["AI_Confidence"], x["Path"]))
-        top_ml_threats = [
-            {
-                "Path": threat["Path"],
-                "Confidence": threat["Formatted_Score"],
-                "Model": "XGBoost Structural Signatures",
-            }
-            for threat in ml_threat_files
-        ]
-
-        # Tiered Status Routing (ML acts as the supreme authority)
-        is_zero_dep = session_meta.get("zero_dependency_mode", False)
-
-        if ml_threat_files:
-            audit_status = "ML_CONFIRMED_THREAT_DETECTED"
-        elif quarantined_files or has_secrets or malicious_hits_total > 0:
+        # Tiered Status Routing (#8430: rule-based only; no classifier ships)
+        if quarantined_files or has_secrets or malicious_hits_total > 0:
             audit_status = "CRITICAL_THREATS_DETECTED (Rule-Based)"
         elif any(v["Artifacts Flagged"] > 0 for v in vuln_exposures.values()):
             audit_status = "ELEVATED_SURFACE_RISK"
-        elif is_zero_dep:
-            audit_status = "[BYPASSED - ZERO DEPENDENCY MODE]"
         else:
             audit_status = "SECURE_NO_THREATS_DETECTED"
 
         security_audit = {
             "Audit Status": audit_status,
-            "ML Threat Intelligence (XGBoost)": {
-                "Infected Files Detected": len(ml_threat_files),
-                "Critical Targets": top_ml_threats,
-            },
             "Scope": {
                 "Artifacts Evaluated": len(parsed_files),
                 "Threat Signatures Monitored": len(sec_hit_mapping),
@@ -1070,6 +719,71 @@ class AuditRecorder:
                 fa: f"{round(100 * ct / _fcd_total, 1)}% ({ct})" for fa, ct in _fcd.items()
             }
 
+        # #11522: Call-graph yield topology (surrender sites, interruptible reach,
+        # critical-section reach & hazards, yield-free regions, and caveats).
+        _yt = summary.pop("yield_topology", None)
+        if isinstance(_yt, dict):
+            summary["Yield Topology"] = {
+                "Counts": _yt.get("counts", {}),
+                "Deepest Interruptible Subtrees": _yt.get("deepest_interruptible_subtrees", []),
+                "Widest Critical-Section Reaches": _yt.get("widest_critical_section_reaches", []),
+                "Critical-Section Hazards": _yt.get("critical_section_hazards", []),
+                "Largest Yield-Free Regions": _yt.get("largest_yield_free_regions", []),
+                "Caveats": _yt.get("caveats", []),
+            }
+
+        # #11523: Call-graph deadline propagation (carried/partial/dropped/absent/re-created + frontier depth).
+        _dp = summary.pop("deadline_propagation", None)
+        if isinstance(_dp, dict):
+            summary["Deadline Propagation"] = {
+                "Counts": _dp.get("counts", {}),
+                "By Language": _dp.get("by_language", {}),
+                "Unsupported Languages": _dp.get("unsupported_languages", {}),
+                "Frontier Depth Histogram": _dp.get("frontier_depth_histogram", {}),
+                "Entry Points": _dp.get("entry_points", []),
+                "Matching Rules": _dp.get("matching_rules", {}),
+                "Caveats": _dp.get("caveats", []),
+            }
+
+        # #11524: Time-blindness grade (exposure to waiting with no bound, deadline, or cancellation).
+        _tb = summary.pop("time_blindness", None)
+        if isinstance(_tb, dict):
+            summary["Time-Blindness Grade"] = {
+                "Grade": _tb.get("grade", "unexposed"),
+                "Exposed Files": _tb.get("exposed_files_count", 0),
+                "Production Files Evaluated": _tb.get("production_files_evaluated", 0),
+                "Bounded File Ratio": _tb.get("bounded_file_ratio", 1.0),
+                "File Grade Counts": _tb.get("file_grade_counts", {}),
+                "All Code File Grade Counts": _tb.get("all_code_file_grade_counts", {}),
+                "Recognized Runtimes": _tb.get("recognized_runtimes", []),
+                "Exposure File Counts": _tb.get("exposure_file_counts", {}),
+                "Control Totals": _tb.get("control_totals", {}),
+                "Unbounded Files": _tb.get("unbounded_files", []),
+                "Unbounded Entry Points": _tb.get("unbounded_entry_points", []),
+                "Caveats": _tb.get("caveats", []),
+            }
+
+        # #11520: Guest / Host / Mixed dispatch-role classification with auditable evidence sites.
+        _dr = summary.pop("dispatch_role", None)
+        if isinstance(_dr, dict):
+            summary["Dispatch Role (Guest / Host)"] = {
+                "Classification": _dr.get("classification", "guest"),
+                "Runtime Stance": _dr.get("runtime_stance", "passive"),
+                "Delegated Runtimes": _dr.get("delegated_runtimes", []),
+                "Host Components": _dr.get("host_components", []),
+                "Evidence Counts": {
+                    "Host Files": _dr.get("host_file_count", 0),
+                    "Host Sites": _dr.get("host_site_count", 0),
+                    "Delegated Files": _dr.get("delegated_file_count", 0),
+                    "Delegated Sites": _dr.get("delegated_site_count", 0),
+                    "Guest Files": _dr.get("guest_file_count", 0),
+                    "Guest Sites": _dr.get("guest_site_count", 0),
+                    "Test-Only Host Files": _dr.get("test_only_host_file_count", 0),
+                },
+                "Evidence Sites": _dr.get("evidence_sites", []),
+                "Delegation Caveat": _dr.get("caveat", ""),
+            }
+
         mission_audit = {
             "Audit Protocol": "GitGalaxy-Audit",
             "1. Forensic Trail (Traceability)": forensic_trail,
@@ -1101,4 +815,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="GitGalaxy Forensic Audit Recorder CLI")
     parser.add_argument("input", help="Path to columnar galaxy.json")
     parser.add_argument("--out", help="Optional output path")
+    from gitgalaxy.tools.readiness.offline import add_flag, enforce  # #8624: lazy, this is only the CLI path
+
+    add_flag(parser)
     args = parser.parse_args()
+    enforce(args)

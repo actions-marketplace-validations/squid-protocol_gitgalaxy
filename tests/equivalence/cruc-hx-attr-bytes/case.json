@@ -1,0 +1,551 @@
+{
+  "kind": "cics",
+  "corpus": "cics-crucible",
+  "program": "HXATTR",
+  "program_source": "cases/hex-attributes/hx-attr-bytes/src/HXATTR.cbl",
+  "copy_dirs": [
+    "cases/hex-attributes/hx-attr-bytes/copy"
+  ],
+  "transid": "HX01",
+  "clock": "2026/10/01 10:30:15.00",
+  "datasets": {},
+  "commarea": {
+    "segments": [
+      {
+        "copybook": "cases/hex-attributes/hx-attr-bytes/src/HXATTR.cbl",
+        "record": "WS-CA"
+      }
+    ]
+  },
+  "screens": {
+    "HXM1": {
+      "copybook": "cases/hex-attributes/hx-attr-bytes/copy/HXSET1.cpy",
+      "input": "HXM1I",
+      "output": "HXM1O"
+    }
+  },
+  "notes": "cics-crucible hex-attributes / hx-attr-bytes (Apache-2.0 corpus, owner OK 2026-10-31 for the ladder, #6072): raw 3270 attribute bytes in a BMS symbolic map (names, hex literals, bit arithmetic), DATAONLY / MAPONLY, RECEIVE MAP RESP. Scenarios restate the crucible's terminal steps; the oracle is GnuCOBOL plus the stub, not the crucible's hand-written logs.",
+  "scenarios": [
+    {
+      "name": "first-display",
+      "commarea": null,
+      "terminal": "HX01 A",
+      "why": "EIBCALEN 0: FIRST-SCREEN fills every attribute byte (name, hex literals, bit arithmetic, DFHBMEOF), SEND MAP ERASE, RETURN TRANSID"
+    },
+    {
+      "name": "echo-dataonly",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      },
+      "why": "second task (EIBCALEN 1), ENTER: ECHO-SCREEN, RECEIVE MAP normal (RESP NORMAL arm), STAT 'RECEIVED', SEND MAP DATAONLY"
+    },
+    {
+      "name": "clear-maponly",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "aid": "DFHCLEAR",
+      "why": "second task, CLEAR: RESET-SCREEN, SEND MAP MAPONLY ERASE, RETURN TRANSID"
+    },
+    {
+      "name": "pa-key-mapfail",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "aid": "DFHPA1",
+      "why": "second task, PA1 (not CLEAR): ECHO-SCREEN, a PA key transmits no data so RECEIVE MAP gives MAPFAIL: the 'NO INPUT' arm"
+    },
+    {
+      "name": "all-fields",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "why": "survivor attack (#7955): every input field filled, so each ECHO-SCREEN attribute-byte move is observed",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "V0",
+          "STATI": "V1",
+          "BRITEI": "V2",
+          "SECRETI": "V3",
+          "RAWI": "V4",
+          "BLINKYI": "V5",
+          "TWIDDLEI": "V6",
+          "LEFTOVRI": "V7",
+          "NULATRI": "V8",
+          "FSETFI": "V9"
+        }
+      }
+    },
+    {
+      "name": "one-rawi",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "why": "survivor attack (#7955): only RAWI received, isolating that field attribute",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "RAWI": "ab"
+        }
+      }
+    },
+    {
+      "name": "one-twiddlei",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "why": "survivor attack (#7955): only TWIDDLEI received, isolating that field attribute",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "TWIDDLEI": "ab"
+        }
+      }
+    },
+    {
+      "name": "one-nulatri",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "why": "survivor attack (#7955): only NULATRI received, isolating that field attribute",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NULATRI": "ab"
+        }
+      }
+    },
+    {
+      "name": "one-leftovri",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "why": "survivor attack (#7955): only LEFTOVRI received, isolating that field attribute",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "LEFTOVRI": "ab"
+        }
+      }
+    },
+    {
+      "name": "aid-pen",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "why": "a light-pen AID (DFHPEN) with data: the AID byte is compared against the named AIDs, not just ENTER/CLEAR/PA",
+      "aid": "DFHPEN",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "X"
+        }
+      }
+    },
+    {
+      "name": "recv-invreq",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "why": "RECEIVE MAP answers INVREQ (RESP2 default): the program takes its error arm instead of reading the screen",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "Z"
+        }
+      },
+      "faults": [
+        {
+          "cmd": "RECEIVE-MAP",
+          "nth": 1,
+          "resp": "INVREQ",
+          "map": "HXM1"
+        }
+      ]
+    },
+    {
+      "name": "recv-invmpsz",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "Z"
+        }
+      },
+      "faults": [
+        {
+          "cmd": "RECEIVE-MAP",
+          "nth": 1,
+          "resp": "INVMPSZ",
+          "map": "HXM1"
+        }
+      ],
+      "why": "RECEIVE MAP answers INVMPSZ: a second RECEIVE MAP condition besides INVREQ and MAPFAIL, sent to the same arm"
+    },
+    {
+      "name": "eibcalen-zero-enter",
+      "why": "#7955: EIBCALEN 0 though the COMMAREA record is passed (X23): the first-display arm runs and the area is cut",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "commarea_length": 0
+    },
+    {
+      "name": "dto-entry-echo",
+      "why": "#7955: the echo-dataonly input through the typed DTO alone",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "dto_entry": true,
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "dto-entry-clear",
+      "why": "#7955: clear through the typed DTO alone",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "dto_entry": true,
+      "aid": "DFHCLEAR"
+    },
+    {
+      "name": "send-map-invreq-erase",
+      "why": "#7955: SEND MAP ERASE answers INVREQ with no RESP: the condition is raised",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "aid": "DFHCLEAR",
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "INVREQ",
+          "map": "HXM1"
+        }
+      ]
+    },
+    {
+      "name": "send-map-invreq-dataonly",
+      "why": "#7955: SEND MAP DATAONLY answers INVREQ with no RESP",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "J"
+        }
+      },
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "INVREQ",
+          "map": "HXM1"
+        }
+      ]
+    },
+    {
+      "name": "first-display-invreq",
+      "why": "#7955: first display SEND MAP INVREQ",
+      "terminal": "HX01 A",
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "INVREQ",
+          "map": "HXM1"
+        }
+      ],
+      "commarea": null
+    },
+    {
+      "name": "first-display-invmpsz",
+      "why": "#7955: first-display SEND MAP INVMPSZ with no RESP (IBM: RESP2 not stated): the condition abends the task, AEYB / AEI8",
+      "terminal": "HX01 A",
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "INVMPSZ",
+          "map": "HXM1"
+        }
+      ],
+      "commarea": null
+    },
+    {
+      "name": "dataonly-invmpsz",
+      "why": "#7955: dataonly SEND MAP INVMPSZ with no RESP (IBM: RESP2 not stated): the condition abends the task, AEYB / AEI8",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "J"
+        }
+      },
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "INVMPSZ",
+          "map": "HXM1"
+        }
+      ]
+    },
+    {
+      "name": "first-display-tsioerr",
+      "why": "#7955: first-display SEND MAP TSIOERR with no RESP (IBM: RESP2 not stated): the condition abends the task, AEYB / AEI8",
+      "terminal": "HX01 A",
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "TSIOERR",
+          "map": "HXM1"
+        }
+      ],
+      "commarea": null
+    },
+    {
+      "name": "dataonly-tsioerr",
+      "why": "#7955: dataonly SEND MAP TSIOERR with no RESP (IBM: RESP2 not stated): the condition abends the task, AEYB / AEI8",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "J"
+        }
+      },
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "TSIOERR",
+          "map": "HXM1"
+        }
+      ]
+    },
+    {
+      "name": "clear-invmpsz",
+      "why": "#7955: CLEAR path (MAPONLY ERASE) SEND MAP INVMPSZ with no RESP (IBM: RESP2 not stated): the condition abends the task, AEYB / AEI8",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "aid": "DFHCLEAR",
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "INVMPSZ",
+          "map": "HXM1"
+        }
+      ]
+    },
+    {
+      "name": "clear-tsioerr",
+      "why": "#7955: CLEAR path (MAPONLY ERASE) SEND MAP TSIOERR with no RESP (IBM: RESP2 not stated): the condition abends the task, AEYB / AEI8",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "aid": "DFHCLEAR",
+      "faults": [
+        {
+          "cmd": "SEND-MAP",
+          "nth": 1,
+          "resp": "TSIOERR",
+          "map": "HXM1"
+        }
+      ]
+    },
+    {
+      "name": "ca-tail-enter",
+      "why": "survivor attack (#7955): COMMAREA longer than the record: bytes past it kept in beyond and returned",
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "link_bytes": true,
+      "commarea_tail_hex": "5A5B",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "ca-tail-pen",
+      "why": "survivor attack (#7955): same tail on the light-pen path",
+      "terminal": "HX01 A",
+      "aid": "DFHPEN",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "link_bytes": true,
+      "commarea_tail_hex": "5A",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "X"
+        }
+      }
+    },
+    {
+      "name": "ca-bytes-entry-long",
+      "why": "survivor attack (#7955): byte[] entry, 3 bytes: the first fills the record, two stay in beyond",
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "commarea_hex": "E2C1C2",
+      "entry_only": true,
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "ca-bytes-entry-clear",
+      "why": "survivor attack (#7955): byte[] entry 1 byte S, CLEAR",
+      "terminal": "HX01 A",
+      "aid": "DFHCLEAR",
+      "commarea_hex": "E2",
+      "entry_only": true
+    },
+    {
+      "name": "ca-bytes-link-long",
+      "why": "survivor attack (#7955): link area 3 bytes: record gets first, tail kept",
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "commarea_hex": "E2C1C2",
+      "link_bytes": true,
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "ca-bytes-link-clear",
+      "why": "survivor attack (#7955): link area 1 byte S, CLEAR",
+      "terminal": "HX01 A",
+      "aid": "DFHCLEAR",
+      "commarea_hex": "E2",
+      "link_bytes": true
+    },
+    {
+      "name": "ca-bytes-entry-2-enter",
+      "why": "survivor attack (#7955): byte[] entry shorter than the 40-byte DFHCOMMAREA storage (EIBCALEN 2): the exact-area restore path",
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "commarea_hex": "E2C1",
+      "entry_only": true,
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "ca-bytes-entry-39-enter",
+      "why": "survivor attack (#7955): byte[] entry shorter than the 40-byte DFHCOMMAREA storage (EIBCALEN 39): the exact-area restore path",
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "commarea_hex": "E2C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1C1",
+      "entry_only": true,
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "ca-bytes-link-1000",
+      "why": "survivor attack (#7955): 1000-byte LINK area, EIBCALEN 1000 (four digits): a 0-scale EIBCALEN store truncates it to 0 and the program shows the first screen instead of the echo",
+      "terminal": "HX01 A",
+      "aid": "DFHENTER",
+      "commarea_hex": "40404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040404040",
+      "link_bytes": true,
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "plain-entry-echo",
+      "why": "#9630: the facade entered by handleTransaction(transid, request): the request object's COMMAREA is copied in and compared after the task",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "Q"
+      },
+      "plain_entry": true,
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    },
+    {
+      "name": "plain-entry-clear",
+      "why": "#9630: the same overload on CLEAR, another WS-CA byte in the request object",
+      "terminal": "HX01 A",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "plain_entry": true,
+      "aid": "DFHCLEAR"
+    },
+    {
+      "name": "echo-lutype2",
+      "why": "#9630: RECEIVE MAP on an LUTYPE2 terminal raises EOC: RESP is not NORMAL, so ECHO-SCREEN takes the 'NO INPUT' arm with the input mapped",
+      "terminal": "HX01 A",
+      "device": "LUTYPE2",
+      "commarea": {
+        "WS-CA": "S"
+      },
+      "aid": "DFHENTER",
+      "receive": {
+        "HXM1": {
+          "NAMEI": "JONES"
+        }
+      }
+    }
+  ]
+}

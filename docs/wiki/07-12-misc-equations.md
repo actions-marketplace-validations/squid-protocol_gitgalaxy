@@ -1,3 +1,6 @@
+---
+description: "This collision management subsystem calculates the orbital clearance radius for child nodes based on their parent's code volume."
+---
 # Component Layout Clearance Formulas
 
 > **File Reference:** [`gitgalaxy/core/spatial_mapper.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/core/spatial_mapper.py)

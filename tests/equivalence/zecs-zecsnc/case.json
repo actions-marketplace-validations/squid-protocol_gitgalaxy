@@ -1,0 +1,134 @@
+{
+ "kind": "cics",
+ "corpus": "zecs",
+ "program": "ZECSNC",
+ "program_source": "Source/ZECSNC.asm",
+ "copy_dirs": [],
+ "transid": "ZNCD",
+ "clock": "2026/10/01 10:30:15.00",
+ "datasets": {},
+ "commarea": null,
+ "linked": true,
+ "screens": {},
+ "region": {
+  "applid": "ZECSAPPL",
+  "sysid": "ZECS"
+ },
+ "scenarios": [
+  {
+   "name": "terminal-new",
+   "commarea": null,
+   "startcode": "TD",
+   "terminal": "ZNCD,ZC01",
+   "why": "a new zECS tranid typed at a terminal: the counter is defined, the TD record written, WRITE OPERATOR sent with TEXTLENGTH 74, ROUTECODES X'0111' and NUMROUTES 2, then the START and the SEND"
+  },
+  {
+   "name": "terminal-bad-input",
+   "commarea": null,
+   "startcode": "TD",
+   "terminal": "ZNCD",
+   "why": "input shorter than transid,tranid: the ER_0010 message path, no counter defined"
+  },
+  {
+   "name": "terminal-wrong-transid",
+   "commarea": null,
+   "startcode": "TD",
+   "terminal": "ABCD,ZC01",
+   "why": "the first four bytes of the input are not the transaction that ran (EIBTRNID ZNCD): CLC sets CC 1 or 2, the BC B'0111' is taken to ER_0010 (the true arm of the TransID check), no counter defined"
+  },
+  {
+   "name": "terminal-duplicate-counter",
+   "commarea": null,
+   "startcode": "TD",
+   "terminal": "ZNCD,ZC01",
+   "counters": {
+    "/ZC01_ZECS": 1
+   },
+   "why": "the DEFINE DCOUNTER fails because the counter exists: the ER_0020 message path"
+  },
+  {
+   "name": "commarea-non-terminal-start",
+   "commarea": null,
+   "commarea_hex": "000000005A433031",
+   "startcode": "S",
+   "why": "an 8-byte COMMAREA (the DSECT's length, EIBCALEN 8): started, not typed at a terminal -- the transid comes from CA_TRAN, no RECEIVE"
+  },
+  {
+   "name": "commarea-too-short",
+   "commarea": null,
+   "commarea_hex": "5A433031",
+   "startcode": "S",
+   "why": "EIBCALEN 4, not 0 and not the DSECT's 8: ABEND with ABCODE(EIBTRNID), NOHANDLE"
+  },
+  {
+   "name": "commarea-one-byte",
+   "commarea": null,
+   "commarea_hex": "31",
+   "startcode": "S",
+   "why": "EIBCALEN 1, the smallest non-zero length: the same ABEND"
+  },
+  {
+   "name": "commarea-too-long",
+   "commarea": null,
+   "commarea_hex": "000000005A43303120",
+   "startcode": "S",
+   "why": "EIBCALEN 9, longer than the DSECT: the same ABEND (the test is equality, not a minimum)"
+  },
+  {
+   "name": "link-bytes-eight",
+   "commarea": null,
+   "commarea_hex": "000000005A433031",
+   "link_bytes": true,
+   "startcode": "S",
+   "why": "a LINK caller passes the 8-byte DSECT area as raw bytes (link_bytes, X10 #7954): the program reads CA_TRAN from the caller's bytes"
+  },
+  {
+   "name": "link-bytes-nine",
+   "commarea": null,
+   "commarea_hex": "000000005A43303141",
+   "link_bytes": true,
+   "startcode": "S",
+   "why": "a LINK caller passes 9 raw bytes, one past the 8-byte DSECT: EIBCALEN 9, the ABEND path, the byte past the DSECT kept"
+  },
+  {
+   "name": "link-bytes-sixteen",
+   "commarea": null,
+   "commarea_hex": "000000005A4330314142434445464748",
+   "link_bytes": true,
+   "startcode": "S",
+   "why": "a LINK caller passes 16 raw bytes, eight past the DSECT, each distinct: the bytes past the DSECT are kept and written back"
+  },
+  {
+   "name": "link-bytes-four",
+   "commarea": null,
+   "commarea_hex": "5A433031",
+   "link_bytes": true,
+   "startcode": "S",
+   "why": "a LINK caller passes 4 raw bytes, short of the 8-byte DSECT: the ABEND path"
+  },
+  {
+   "name": "entry-only-eight",
+   "commarea": null,
+   "commarea_hex": "000000005A433031",
+   "entry_only": true,
+   "startcode": "S",
+   "why": "the 8-byte DSECT area reaches the byte[] entry alone (X10 #7954: the bytes reach the byte[] entry alone, no link area)"
+  },
+  {
+   "name": "entry-only-nine",
+   "commarea": null,
+   "commarea_hex": "000000005A43303141",
+   "entry_only": true,
+   "startcode": "S",
+   "why": "9 bytes at the byte[] entry: one past the DSECT, kept in beyond (X10 #7954: the bytes reach the byte[] entry alone, no link area)"
+  },
+  {
+   "name": "entry-only-sixteen",
+   "commarea": null,
+   "commarea_hex": "000000005A4330314142434445464748",
+   "entry_only": true,
+   "startcode": "S",
+   "why": "16 bytes at the byte[] entry (X10 #7954: the bytes reach the byte[] entry alone, no link area)"
+  }
+ ]
+}

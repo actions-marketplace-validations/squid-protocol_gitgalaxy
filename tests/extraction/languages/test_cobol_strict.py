@@ -124,7 +124,6 @@ _COBOL_SIMPLE_CASES = [
     ("listeners", "EXEC CICS RECEIVE END-EXEC", "MOVE X TO Y."),
     ("test_skip", "IGNORE.", "MOVE X TO Y."),
     ("serialization_parsing", "STRING A B INTO C.", "MOVE X TO Y."),
-    ("regex_execution", "INSPECT X TALLYING Y.", "MOVE X TO Y."),
     ("time_date_logic", "ACCEPT WS-DATE FROM DATE.", "MOVE X TO Y."),
     ("ipc_rpc_bridges", "CALL 'SUBPROG' USING X.", "MOVE X TO Y."),
     # --- DEEP ADVERSARIAL CASES ---
@@ -146,6 +145,10 @@ _COBOL_SIMPLE_CASES = [
     ("func_start", "       SOME-PARA.", "       PROCEDURE DIVISION."),
     ("func_start", "000100 VALID-FUNC-WITH-MARGIN.", "000100 WORKING-STORAGE SECTION."),
     ("func_start", "      -VALID-WITH-DASH.", "      *COMMENT-SHOULD-NOT-MATCH."),
+    # #4031: a paragraph may be named END-...; only the reserved END- words are scope terminators
+    ("func_start", "       END-PROGRAM.", "           END-IF."),
+    ("func_start", "       END-IPROC1.", "           END-PERFORM."),
+    ("func_start", "       End-Program.", "           END-EXEC."),
     # class_start: trailing clauses, optional names
     ("class_start", "       PROGRAM-ID. MYPROG IS INITIAL.", "       100-PROCESS-RECORDS SECTION."),
     ("class_start", "       CLASS-ID. FOO INHERITS BASE.", "       01 WS-DATA."),
@@ -250,6 +253,40 @@ def test_cobol_dependency_capture_extracts_copy_and_include_targets():
 
     m2 = dep.search("       INCLUDE ORDERREC.")
     assert m2 and m2.group(1) == "ORDERREC"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "++INCLUDE CUSTREC",
+        "       ++INCLUDE CUSTREC.",
+        "000100 ++INCLUDE CUSTREC" + " " * 49 + "00000100",
+        "-INC CUSTREC",
+        "       -INC CUSTREC.",
+        "000100 -INC CUSTREC",
+        "\t-INC CUSTREC",
+    ],
+)
+def test_cobol_library_directives_load_their_member(line):
+    """#10726: CA Panvalet's `++INCLUDE` and CA Librarian's `-INC` stand in for COPY."""
+    assert len(COBOL_RULES["import"].findall(line + "\n")) == 1
+    assert COBOL_RULES["_dependency_capture"].findall(line + "\n") == ["CUSTREC"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "      * ++INCLUDE CUSTREC",
+        "      *-INC CUSTREC",
+        "      -INC CUSTREC",  # `-` in column 7 is a continuation line
+        "           MOVE X-INC TO Y.",
+        "-INC\n       MOVE 1 TO X.",
+        "++INCLUDE\n       MOVE 1 TO X.",
+    ],
+)
+def test_cobol_text_that_is_no_library_directive_loads_nothing(text):
+    assert not COBOL_RULES["import"].search(text)
+    assert not COBOL_RULES["_dependency_capture"].search(text)
 
 
 def test_cobol_func_start_ghost_hallucination_prevention():
@@ -567,6 +604,10 @@ def test_cobol_redos_immunity_sweep():
     assert_redos_immune(COBOL_RULES["macros"], "DEFINE " + "A" * 100000, timeout_sec=3.0)
     assert_redos_immune(COBOL_RULES["_dependency_capture"], "COPY " + "A" * 100000, timeout_sec=3.0)
     assert_redos_immune(COBOL_RULES["import"], "COPY " + "A" * 100000, timeout_sec=3.0)
+    for rule in ("import", "_dependency_capture"):
+        assert_redos_immune(COBOL_RULES[rule], "      " + " " * 100000, timeout_sec=3.0)
+        assert_redos_immune(COBOL_RULES[rule], "-INC" + " " * 100000, timeout_sec=3.0)
+        assert_redos_immune(COBOL_RULES[rule], "++INCLUDE" + " " * 100000, timeout_sec=3.0)
     assert_redos_immune(COBOL_RULES["doc"], "AUTHOR." + " " * 100000, timeout_sec=3.0)
     assert_redos_immune(COBOL_RULES["ownership"], "AUTHOR. " + " " * 100000, timeout_sec=3.0)
     assert_redos_immune(COBOL_RULES["generics"], "CLASS-ID. FOO USING " + "A" * 100000, timeout_sec=3.0)
@@ -766,9 +807,8 @@ def test_cobol_calls_out_strict():
     # #3362: GO TO is a transfer, not a call (contract C4) -- it has its own rule.
     assert calls_out.findall("GO TO ERROR-ROUTINE") == []
     transfers = cobol["rules"]["_transfers_out"]
-    assert transfers.findall("GO TO ERROR-ROUTINE") == ["ERROR-ROUTINE"]
-    assert transfers.findall("WHENEVER SQLERROR GO TO ERR-PARA") == []
-    assert_redos_immune(transfers, "GO TO " + ("A-" * 10000))
+    assert transfers("GO TO ERROR-ROUTINE") == ["ERROR-ROUTINE"]  # a line scanner (#10731)
+    assert transfers("WHENEVER SQLERROR GO TO ERR-PARA") == []
 
     # 2. Negative Tests (Issue #3202)
     assert calls_out.findall("WS-TAB(I)") == []  # no subscript captured

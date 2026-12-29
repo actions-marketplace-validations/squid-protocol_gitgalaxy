@@ -8,10 +8,11 @@
 # of this project, or at https://polyformproject.org/licenses/noncommercial/1.0.0/
 # ==============================================================================
 
-import re
 from typing import Any
 
-from .._shared_patterns import CALLS_OUT_CALL_VERB, GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT
+from gitgalaxy.standards.language_standards import _lazy_re as re  # #3914: compiled on first use
+
+from .._shared_patterns import GLOBAL_FRAGILE_DEBT, GLOBAL_PLANNED_DEBT, commented_keyword_statement
 
 # Db2 ordinary identifiers allow the national characters `#`, `$` and `@` alongside
 # letters, digits and `_` (IBM Db2 13 for z/OS SQL Reference, "Identifiers") -- the
@@ -30,6 +31,68 @@ _QUAL = r"(?:" + _NAME + r"[ \t]*\.[ \t]*){0,2}"
 # (#2822 C2). One fixed-width lookbehind per spacing character.
 _NOT_END = r"(?<!END )(?<!END\t)"
 
+# #5635: a routine body invokes another routine as `CALL p(...)` (Db2, PL/pgSQL), `PERFORM f(...)`,
+# `SELECT f(...)`, `x := f(...)`, `FROM f(...)` -- all but the CALL verb are plain `name(` function-call syntax.
+# Group 1 is the callee's bare name (a schema qualifier is consumed, not captured). The first alternative
+# consumes, WITHOUT a group, a declaration or DDL head (`FUNCTION f(`, `INTO t (`, `TABLE t (`, `REFERENCES
+# t (`; but not `EXECUTE FUNCTION f()`, a trigger's call), so findall yields "" for it and detector.py drops it. Built-ins, type constructors (`numeric(10,2)`)
+# and clause words (`VALUES (`, `IN (`, `OVER (`) are excluded by the lookahead below (_SQL_BUILTINS).
+_SQL_NOT_A_CALL = (
+    r"\b(?<!EXECUTE )(?<!EXECUTE\t)(?:FUNCTION|PROCEDURE|TRIGGER|TABLE|VIEW|INTO|TYPE|DOMAIN|INDEX|SCHEMA|SEQUENCE|REFERENCES|KEY|USING|CONSTRAINT|WITH|RECURSIVE)"
+    # #5736: the shield blanks a block comment to `""`, so MySQL's `TABLE /*prefix*/blobs (` is `TABLE ""blobs (`
+    r"[ \t\r\n]+(?:\"\"[ \t\r\n]*)?" + _QUAL + _NAME + r"[ \t]*\("
+    # `COMMENT ON [COLUMN] t (`, `CREATE INDEX i ON t (`: an `ON` that is not a join condition
+    r"|\bCOMMENT[ \t]+ON[ \t\r\n]+(?:[A-Z]+[ \t\r\n]+)?" + _QUAL + _NAME + r"[ \t]*\("
+    r"|\bINDEX[ \t\r\n]+" + _QUAL + _NAME + r"[ \t\r\n]+ON[ \t\r\n]+" + _QUAL + _NAME + r"[ \t]*\("
+)
+_SQL_CALLEE = r"[^\W\d]" + _ID + r"{0,127}"
+_SQL_BUILTINS = (
+    # control / clause words that sit before a parenthesis
+    "FROM|JOIN|CROSS|INNER|OUTER|NATURAL|FULL|IF|ELSIF|ELSEIF|WHILE|CASE|WHEN|THEN|ELSE|UNTIL|LOOP|FOR|IN|NOT|AND|OR|IS|ON|USING|AS|BY|AT|ALL|ANY|SOME"
+    "|EXISTS|VALUES|SELECT|WHERE|HAVING|OVER|PARTITION|WITHIN|FILTER|RETURNS|RETURN|RETURNING|SET|WITH|UNION"
+    "|INTERSECT|EXCEPT|LIMIT|OFFSET|FETCH|DECLARE|BEGIN|END|CHECK|CONSTRAINT|PRIMARY|FOREIGN|UNIQUE|REFERENCES"
+    "|KEY|DEFAULT|CONFLICT|CURSOR|HANDLER|LATERAL|ROWS|ROW|RANGE|GROUPS|COLUMNS|WINDOW|DISTINCT|GENERATED|STORED"
+    "|EXECUTE|OPEN|CLOSE|LOCK|DO|ESCAPE|LIKE|ILIKE|SIMILAR|BETWEEN|ARRAY|CAST|TREAT|INTERVAL|MODIFIES|READS"
+    # aggregate, window, conditional, scalar and string / numeric / date built-ins (Db2, PostgreSQL, SQLite)
+    "|GET_BYTE|SET_BYTE|ARG_MAX|ARG_MIN|COALESCE|NULLIF|GREATEST|LEAST|IFNULL|NVL|NVL2|DECODE|IIF|SUM|COUNT|AVG|MIN|MAX|TOTAL|GROUP_CONCAT|STRING_AGG"
+    "|ARRAY_AGG|JSON_AGG|JSONB_AGG|BOOL_AND|BOOL_OR|EVERY|STDDEV|VARIANCE|MEDIAN|ROW_NUMBER|RANK|DENSE_RANK|NTILE"
+    "|LAG|LEAD|FIRST_VALUE|LAST_VALUE|NTH_VALUE|ABS|ROUND|TRUNC|TRUNCATE|CEIL|CEILING|FLOOR|MOD|POWER|POW|SQRT|EXP"
+    "|LN|LOG|LOG10|SIGN|RANDOM|RAND|SIN|COS|TAN|ASIN|ACOS|ATAN|ATAN2|DEGREES|RADIANS|PI|DIV|LENGTH|CHAR_LENGTH"
+    "|CHARACTER_LENGTH|OCTET_LENGTH|BIT_LENGTH|UPPER|LOWER|UCASE|LCASE|INITCAP|TRIM|LTRIM|RTRIM|BTRIM|LPAD|RPAD"
+    "|LEFT|RIGHT|SUBSTR|SUBSTRING|REPLACE|TRANSLATE|OVERLAY|POSITION|STRPOS|INSTR|LOCATE|CONCAT|CONCAT_WS|REPEAT"
+    "|REVERSE|SPLIT_PART|REGEXP_REPLACE|REGEXP_MATCHES|REGEXP_SPLIT_TO_TABLE|REGEXP_LIKE|FORMAT|QUOTE_IDENT"
+    "|QUOTE_LITERAL|QUOTE_NULLABLE|TO_CHAR|TO_NUMBER|TO_DATE|TO_TIMESTAMP|TO_HEX|MD5|ENCODE|CHR|ASCII|HEX|UNHEX"
+    "|NOW|CURRENT_DATE|CURRENT_TIME|CURRENT_TIMESTAMP|LOCALTIME|LOCALTIMESTAMP|DATE_TRUNC|DATE_PART|EXTRACT|AGE"
+    "|DATE|TIME|DATETIME|STRFTIME|JULIANDAY|UNIXEPOCH|YEAR|MONTH|DAY|HOUR|MINUTE|SECOND|DAYS|TIMESTAMPDIFF"
+    "|MAKE_DATE|MAKE_TIMESTAMP|GENERATE_SERIES|GENERATE_SUBSCRIPTS|UNNEST|ARRAY_LENGTH|ARRAY_APPEND|ARRAY_CAT"
+    "|ARRAY_POSITION|ARRAY_REMOVE|CARDINALITY|ARRAY_TO_STRING|STRING_TO_ARRAY|JSON_BUILD_OBJECT|JSONB_BUILD_OBJECT"
+    "|JSON_BUILD_ARRAY|JSONB_BUILD_ARRAY|JSON_EXTRACT|JSON_OBJECT|JSON_ARRAY|JSONB_SET|JSONB_ARRAY_ELEMENTS"
+    "|JSON_ARRAY_ELEMENTS|JSONB_EACH|TO_JSON|TO_JSONB|ROW_TO_JSON|ROW_NUMBER|TYPEOF|CHANGES|LAST_INSERT_ROWID"
+    "|ROWID|NEXTVAL|CURRVAL|SETVAL|PG_SLEEP|PG_TYPEOF|SET_CONFIG|CURRENT_SETTING|TIMEOFDAY|IDENTITY_VAL_LOCAL"
+    # PostgreSQL families named by prefix: text search, catalog / settings, conversions
+    "|(?:PG|TO|TS|PLAINTO|PHRASETO|WEBSEARCH_TO)_[A-Z0-9_]{1,60}|SETWEIGHT|STRIP|TSVECTOR|TSQUERY|NUMNODE"
+    "|POSSTR|VARCHAR_FORMAT|TIMESTAMP_FORMAT|DAYOFWEEK|DAYOFYEAR|MICROSECOND|RAISE_ERROR|LISTAGG|DECFLOAT|VALUE|DIGITS|CHAR|VARCHAR|NUMERIC|DECIMAL|DEC|INT|INTEGER|SMALLINT|BIGINT|FLOAT|REAL|DOUBLE|TEXT|BOOLEAN"
+    "|TIMESTAMP|TIMESTAMPTZ|BIT|VARBIT|CHARACTER|NCHAR|NVARCHAR|GRAPHIC|VARGRAPHIC|BINARY|VARBINARY|BLOB|CLOB"
+    "|DBCLOB|BYTEA|UUID|JSON|JSONB|XML|SERIAL|BIGSERIAL|TABLE|TRIGGER|FUNCTION|PROCEDURE|RAISE|NOTICE"
+)
+# A derived-table alias with a column list (`AS g(k)`, `generate_series(...) r(i)`) is not a call either.
+_NOT_ALIAS = r"(?<!\bAS )(?<!\bAS\t)(?<!\bAS\n)(?<!\) )(?<!\)\t)"
+_SQL_CALLS_OUT = re.compile(
+    r"(?i)(?:" + _SQL_NOT_A_CALL + r")"
+    r"|(?:\bCALL[ \t\r\n]+"
+    + _QUAL
+    + r"|(?<![\w#$@.])"
+    + _NOT_ALIAS
+    + _QUAL
+    + r"(?=(?!(?:"
+    + _SQL_BUILTINS
+    + r")\b)"
+    + _SQL_CALLEE
+    + r"[ \t]*\((?!(?:[^()]|\([^()]{0,100}\)){0,200}\)[ \t\r\n]*AS[ \t\r\n]*\()))("
+    + _SQL_CALLEE
+    + r")"
+)
+
 
 DEFINITION: dict[str, Any] = {
     "_meta": {
@@ -45,6 +108,9 @@ DEFINITION: dict[str, Any] = {
     # collision resolves through the internal_discriminator (Tier 2), ecosystem
     # gravity (Tier 1.5) or the lexical scan (Tier 3).
     "extensions": [".sql", ".ddl", ".dml"],
+    # #5736: `CALL name` sites leaving the file reach call_site_data (core/sql_calls.py). TOP LEVEL, not
+    # `rules`: language_lens compiles every string value inside `rules` (#2806).
+    "boundary_extraction": "sql",
     "exact_matches": [],
     # ECOSYSTEM ANCHORS: the mainframe sources that live beside DB2 DDL/SQL PL in the
     # same repository -- the COBOL and PL/I programs that embed its SQL, and the JCL
@@ -97,7 +163,7 @@ DEFINITION: dict[str, Any] = {
     "invocation_model": "positional",
     "rules": {
         # Epic #3264: Explicitly declare the structural invocation paradigm
-        "calls_out": CALLS_OUT_CALL_VERB,
+        "calls_out": _SQL_CALLS_OUT,
         # --- PHASE 1: LOGIC TOPOLOGY & STRUCTURE ---
         # branch (#2822): SQL PL's control statements (IF / ELSEIF / ELSE, CASE and
         # its WHEN arms, WHILE, REPEAT ... UNTIL, the cursor FOR-loop) plus SQL's
@@ -112,7 +178,7 @@ DEFINITION: dict[str, Any] = {
             r"|\bFOR[ \t]+" + _ID + r"{1,128}[ \t]+AS\b",
             re.I,
         ),
-        # args (#2773): the declared parameter list of a CREATE PROCEDURE / FUNCTION
+        # args (Calls & Signatures With Arguments; #2773): the declared parameter list of a CREATE PROCEDURE / FUNCTION
         # (anchored to its declaration keyword so a CALL's argument list never
         # counts; type specs like DECIMAL(15,2) nest parens one level -- Rule 11's
         # bounded idiom), plus dynamic SQL's `?` parameter markers and embedded
@@ -125,7 +191,7 @@ DEFINITION: dict[str, Any] = {
             + r"[ \t\r\n]{0,20}\((?:[^()]|\([^()]{0,200}\)){0,2000}\)",
             re.I,
         ),
-        # structural_boundaries: the vocabulary tally of query and block structure.
+        # structural_boundaries (Structural Keywords): the vocabulary tally of query and block structure.
         # A single JOIN token covers every join phrase (LEFT OUTER JOIN carries it).
         # Access modifiers and immutability words are excluded per Rule 6/#2772.
         "structural_boundaries": re.compile(
@@ -158,7 +224,7 @@ DEFINITION: dict[str, Any] = {
             re.I | re.M,
         ),
         # --- PHASE 2: SAFETY & EXECUTION RISK ---
-        # safety (#2869): the SQL PL condition handler (`DECLARE CONTINUE|EXIT|UNDO
+        # safety (Defensive Checks: condition handlers, guards, constraints) (#2869): the SQL PL condition handler (`DECLARE CONTINUE|EXIT|UNDO
         # HANDLER FOR ...` -- DB2's try/catch), transaction guards, BEGIN ATOMIC,
         # and the declared integrity constraints. SIGNAL raises (panics_and_aborts).
         "safety": re.compile(
@@ -169,7 +235,7 @@ DEFINITION: dict[str, Any] = {
             r"|\bCHECK[ \t]*\(|\bWITH[ \t]+CHECK[ \t]+OPTION\b|\bNOT[ \t]+NULL\b",
             re.I,
         ),
-        # safety_bypasses: logging switched off (NOT LOGGED [INITIALLY]), integrity
+        # safety_bypasses (Unsafe Constructs: logging off, unchecked integrity, drops): logging switched off (NOT LOGGED [INITIALLY]), integrity
         # checking waved through (SET INTEGRITY ... IMMEDIATE UNCHECKED), structural
         # removals (the sqlite DROP shape), and SQL PL's unstructured GOTO (the
         # pli GO TO precedent).
@@ -207,7 +273,7 @@ DEFINITION: dict[str, Any] = {
             r"|\b(?:IMPORT[ \t]+FROM|EXPORT[ \t]+TO|LOAD[ \t]+FROM)\b",
             re.I | re.M,
         ),
-        # api (#2730): the declarations that publish a surface -- views, aliases and
+        # api (Public / Exported Surface; #2730): the declarations that publish a surface -- views, aliases and
         # synonyms exist to be read by others. VIEW is the stated dual with
         # class_start.
         "api": re.compile(
@@ -215,7 +281,7 @@ DEFINITION: dict[str, Any] = {
             r"(?:VIEW|ALIAS|(?:PUBLIC[ \t\n]+)?SYNONYM)\b",
             re.I | re.M,
         ),
-        # state_mutation (#2765, #2511): one statement is one hit. INSERT INTO /
+        # state_mutation (State Mutation; #2765, #2511): one statement is one hit. INSERT INTO /
         # MERGE INTO / UPDATE are statement-anchored; `UPDATE(?!...SET)` excludes
         # MERGE's clause-internal `WHEN MATCHED THEN UPDATE SET` from re-counting
         # the MERGE. SQL PL's `SET var = expr` counts at a statement start (after
@@ -233,9 +299,21 @@ DEFINITION: dict[str, Any] = {
         ),
         # dead_code: a comment whose text is a SQL statement, wired to BOTH comment
         # styles the family supports (Rule 12).
+        # #7207: a statement's shape (`;`, `(...)`, an assignment, or an uppercase clause word such as `FROM`, `INTO`,
+        # `TABLE`), not just the keyword; `--- ` is a doc line. `-- select the first row` is prose.
         "dead_code": re.compile(
-            r"(?:--|/\*)[ \t]*(?:SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|CALL|DECLARE|GRANT|COMMIT)\b",
-            re.I,
+            commented_keyword_statement(
+                "SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|CALL|DECLARE|GRANT|COMMIT",
+                marker=r"(?:(?<!-)--|/\*)",
+                extra=r"(?<=select)[ \t]+[^\n]{0,300}?[ \t](?-i:FROM)\b"
+                r"|(?<=insert)[ \t]+(?-i:INTO)\b|(?<=delete)[ \t]+(?-i:FROM)\b"
+                r"|(?:(?<=create)|(?<=drop)|(?<=alter))[ \t]+(?-i:TABLE|INDEX|VIEW|TRIGGER|PROCEDURE|FUNCTION|SEQUENCE|DATABASE|SCHEMA)\b"
+                r"|(?<=grant)[ \t]+(?-i:SELECT|INSERT|UPDATE|DELETE|ALL|EXECUTE)\b"
+                r"|(?<=call)[ \t]+(?-i:[A-Z][A-Z0-9_.$#@]+)[ \t]*(?:\*/[ \t]*)?(?m:$)"
+                r"|(?<=commit)[ \t]*(?:\*/[ \t]*)?(?m:$)"
+                r"|(?<=declare)[ \t]+[\w@#$-]+[ \t]+(?-i:CURSOR|CONDITION|HANDLER|CONTINUE|EXIT|INT|INTEGER|SMALLINT|BIGINT|VARCHAR|CHAR|DECIMAL|DATE|TIMESTAMP)\b",
+            ),
+            re.I | re.M,
         ),
         # doc: structured header conventions -- `--@param`-style tags, `/**` doc
         # blocks, and `-- Description:` headers (sqlite's set).
@@ -276,14 +354,7 @@ DEFINITION: dict[str, Any] = {
             r"|\bSESSION_USER\b|\bSYSTEM_USER\b|\bCURRENT_USER\b",
             re.I,
         ),
-        # decorators: optimizer hints attached to the statement they tune --
-        # OPTIMIZE FOR n ROWS, the z/OS QUERYNO hint anchor, and LUW's SELECTIVITY.
-        "decorators": re.compile(
-            r"\bOPTIMIZE[ \t]+FOR[ \t]+[0-9]{1,10}[ \t]+ROWS?\b"
-            r"|\bQUERYNO[ \t]+[0-9]{1,10}\b"
-            r"|\bSELECTIVITY[ \t]+[0-9][0-9.]{0,10}\b",
-            re.I,
-        ),
+        "decorators": None,  # #12095: `OPTIMIZE FOR` / `QUERYNO` / `SELECTIVITY` tune a statement; they annotate no declaration. Stated absence.
         # generics: no parametric types (Rule 4 -- sqlite's ANY/CAST reading is not
         # a type parameter and is not copied).
         "generics": None,
@@ -326,7 +397,7 @@ DEFINITION: dict[str, Any] = {
         # ownership (#2882): sqlite's rule verbatim -- the two languages share the
         # exact comment surface (`--` line, `/* */` block).
         "ownership": re.compile(
-            r"^[ \t]*(?:--+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S[^\n]*?)(?<![,;{(])[ \t]*(?:\*/|-->)?[ \t]*$|@author:?[ \t]+(\S[^\n]*?)[ \t]*(?:\*/|-->)?[ \t]*$",
+            r"(?m)^[ \t]*(?:--+|/\*+|\*+)[ \t]*(?:Authors?|Created[ \t]+by|Maintainers?|Owners?|Developers?|Contact)[ \t]*:(?![:=])[ \t]*(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$|^[ \t]*(?-i:(?:Author|AUTHOR)(?:s|S)?|Created[ \t]+by|CREATED[ \t]+BY|Maintainer(?:s)?|MAINTAINER(?:S)?|Owner(?:s)?|OWNER(?:S)?|Developer(?:s)?|DEVELOPER(?:S)?|Contact|CONTACT)[ \t]*:(?![:=])[ \t]*(\S(?:(?<=[,;{(])[ \t]|[^\n]*?(?:[^ \t\n,;{(]|[,;{(][ \t]))??)(?<![,;{(])[ \t]*(?:(?:\*/|-->)[ \t]*)?$|@author:?[ \t]+(\S(?:[^\n]*?[^ \t\n])??)[ \t]*(?:(?:\*/|-->)[ \t]*)?$",
             re.I | re.M,
         ),
         # --- PHASE 4: SPECIALIZED SUB-SYSTEMS ---
@@ -402,13 +473,13 @@ DEFINITION: dict[str, Any] = {
             r"|\bXMLCAST[ \t]*\(",
             re.I,
         ),
-        # panics_and_aborts: SIGNAL SQLSTATE / RESIGNAL raise a condition (SQL PL's
+        # panics_and_aborts (Error Exits): SIGNAL SQLSTATE / RESIGNAL raise a condition (SQL PL's
         # throw) and RAISE_ERROR( does the same in expression form.
         "panics_and_aborts": re.compile(
             r"\bSIGNAL[ \t]+SQLSTATE\b|\bRESIGNAL\b|\bRAISE_ERROR[ \t]*\(",
             re.I,
         ),
-        # thread_sleeps: the compatibility module's blocking wait.
+        # thread_sleeps (Sleeps & Timed Waits): the compatibility module's blocking wait.
         "thread_sleeps": re.compile(r"\bDBMS_LOCK[ \t]*\.[ \t]*SLEEP[ \t]*\(", re.I),
         # bitwise_ops: the BITAND family, in call form -- Db2 SQL has no bitwise
         # operators (`&`/`|` are not SQL operators here).
@@ -420,7 +491,7 @@ DEFINITION: dict[str, Any] = {
             r"|\bFOR[ \t]+UPDATE\b|\bWITH[ \t]+HOLD\b",
             re.I,
         ),
-        # immutability_locks (#2772): the read-only cursor clauses -- FOR READ ONLY
+        # immutability_locks (Immutability; #2772): the read-only cursor clauses -- FOR READ ONLY
         # / FOR FETCH ONLY pin a result set against positioned writes.
         "immutability_locks": re.compile(r"\bFOR[ \t]+(?:READ|FETCH)[ \t]+ONLY\b", re.I),
         # cleanup (#2888): CLOSE of a cursor (#2841 C2), DELETE FROM (removal of
@@ -434,7 +505,7 @@ DEFINITION: dict[str, Any] = {
             r"|\bDROP[ \t]+(?:TABLE|VIEW|INDEX|TRIGGER|PROCEDURE|FUNCTION|SEQUENCE|ALIAS|VARIABLE)\b",
             re.I,
         ),
-        # encapsulation (#2766, #2511): DECLARE GLOBAL TEMPORARY TABLE, a
+        # encapsulation (Private Scope; #2766, #2511): DECLARE GLOBAL TEMPORARY TABLE, a
         # session-private (non-public) store. GRANT / REVOKE lived here until #3004
         # re-homed the whole privilege surface to auth_middleware (one owner across
         # languages -- cobol/pli's embedded EXEC SQL GRANT joined the same key);

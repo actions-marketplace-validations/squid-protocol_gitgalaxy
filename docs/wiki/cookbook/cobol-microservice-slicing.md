@@ -1,3 +1,6 @@
+---
+description: "The primary goal of enterprise legacy modernization is rarely a direct 1-to-1 lift-and-shift; it is the decomposition of monolithic COBOL applications…"
+---
 # Cookbook: Microservice Slicing via Deterministic RAG Pipelines
 
 ## 1. The Microservice Extraction Challenge
@@ -43,7 +46,7 @@ The Slicer is executed via a headless CLI, designed to be called programmaticall
 
 ```bash
 # Extract all active business logic mutating the ACCT-BALANCE variable
-python3 cobol_microservice_slicer.py src/legacy/FINANCE.cbl --var ACCT-BALANCE
+gitgalaxy cobol microservice-slicer src/legacy/FINANCE.cbl --var ACCT-BALANCE
 ```
 
 ## 5. Recommended Next Steps (Refactoring for Enterprise Scale)

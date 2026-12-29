@@ -1,10 +1,13 @@
+---
+description: "A living list of claims a skeptical reviewer would want that GitGalaxy doesn't have the"
+---
 # README Evidence Staging Roadmap
 
 A living list of claims a skeptical reviewer would want that GitGalaxy doesn't have the
 evidence for yet, plus two claims that don't need new data and should just be built. Nothing
 in the "Gated" table goes into `README.md` until its activation trigger is literally true and
 checkable in this repo — not "the script is half-written" or "we're pretty confident."
-That's the same discipline `README.md`'s own "Proof, Not Just Claims" section already holds
+That's the same discipline `README.md`'s own "How we validated it" section (formerly "Accuracy, measured" and "Proof, Not Just Claims") already holds
 itself to; this doc applies it to what hasn't been built yet.
 
 Originated 2026-08-06 from an external review (paraphrased): the README's boldest claims
@@ -29,16 +32,22 @@ before its evidence exists (add a row here instead of writing it into README.md 
 | Candidate addition | Status today | Activation trigger | Where it lands |
 |---|---|---|---|
 | Full-coverage manifest for the raw-output corpus | `gitgalaxy-raw-output`'s `corpus/v1/manifest.json` pins 323 repos, but the `v2.4.6/` batch actually archived there has output for 718 — the reproducibility claim currently covers less than half the real batch. Stated plainly in that repo's README rather than glossed over; see [gitgalaxy-raw-output#1](https://github.com/squid-protocol/gitgalaxy-raw-output/issues/1). | A `v2` manifest (or corrected `v1`) covering all 718 repos in `v2.4.6/`, with commit pins for each. | `gitgalaxy-raw-output/README.md`'s "Known gap" note gets deleted, not reworded |
-| Head-to-head speed benchmark vs. a named scanner | Only a self-benchmark across 104 repos exists (no comparison baseline) | A runnable comparison script + committed results in a `benchmarks/` directory (can reuse the `language-crucible` corpus as the fixed input) | Benchmarks → new "vs. Other Scanners" subsection |
-| Documented false-positive / false-negative rate | No labeled ground truth exists | A hand-labeled subset of `language-crucible` (or a dedicated labeled corpus) has measured precision/recall written up | Proof section → new "Accuracy" subsection |
+| Head-to-head speed benchmark vs. a named scanner | Only a self-benchmark exists (643 repos in the README's speed chart as of the 2026-11-06 batch, no comparison baseline) | A runnable comparison script + committed results in a `benchmarks/` directory (can reuse the `language-crucible` corpus as the fixed input) | README.md "Every size, in seconds" → new "vs. Other Scanners" paragraph |
+| Documented false-positive / false-negative rate | No labeled ground truth exists | A hand-labeled subset of `language-crucible` (or a dedicated labeled corpus) has measured precision/recall written up | README.md "Accuracy, measured" → new subsection |
 | Independent / outside validation | No external contributors or citations yet | First externally-authored PR merges, or the project is cited/reviewed somewhere GitGalaxy didn't publish itself | New "Independent Validation" section — stays absent, not stubbed, until then |
 | Written case studies (e.g. "we scanned Kubernetes") | Raw material is now substantially stronger than "partial" — `gitgalaxy-raw-output` has unedited scan artifacts (audit JSON, SQLite, LLM briefs) for hundreds of real repos, not just the earlier 170-Go-module Kubernetes SBOM claim and the OpenCV demo video. Still no *written* methodology+findings doc for any single repo. | A doc under `docs/case-studies/` (or similar) exists per repo, with real methodology and findings, drawing on the now-linked raw-output artifacts as its source data | New "Case Studies" section, one link per write-up |
+| First-try proof rate for COBOL-to-Java ports ("N% of programs proven on the first attempt") | Only development data so far (CardDemo, the CICS crucible: public, and the porting rules were built on them); `docs/language_status/fresh_estate_trials.md` reads "no trial yet" | A fresh-estate trial closes under `tests/tools/trial.py` (estate never seen, system frozen at `trial start`, eligibility declared up front), ideally a private estate | README.md, "CICS to Java: ported, then proven", as one line with the trial's n and its estate kind |
+| `gitgalaxy evolution` as a shipped command | The README names it as in development and makes no claim about its results. Epic [#8715](https://github.com/squid-protocol/gitgalaxy/issues/8715) is open | The git-only core ([#8716](https://github.com/squid-protocol/gitgalaxy/issues/8716)) merges with its wiki page | README.md "Go further with a finished scan", as a table row in place of the "In development" line |
+| Fit ratings by program type, measured | The README's ratings are labeled as a judgment, backed by small probes in `docs/what_it_reads_well.md` | Each row is checked on a named sample of real repositories, with the method and the counts published | README.md "Where it fits, and where it doesn't": the judgment label goes away |
 | Conference talk / third-party blog coverage | None yet | It happens — don't manufacture a "Press" section to fill with nothing | Footer, one line, only once real |
 
 ## Shipped
 
 | Candidate addition | Shipped | Where |
 |---|---|---|
+| "Where it fits, and where it doesn't", a home for the `gitgalaxy` commands, the call graph film moved up to "How it works", and the full evidence charts embedded in the validation sections ([#11885](https://github.com/squid-protocol/gitgalaxy/issues/11885)) | 2026-12-24 | README.md; `docs/what_it_reads_well.md` |
+| Front-page rebuild after a seven-reviewer pass: Quickstart second with the free-tier key shown, a "What it has found" table (each study with its number and its stated limit), validation numbers refreshed against their sources (call links in 11 languages, imports in 43, the tri-comparison ledger at 210 of 267 ruled, keyword rungs from the chart), the speed headline changed from "< 1 s for most repositories" (44% on the 2026-11-06 batch) to the batch average, and detail kept on the page in collapsible sections. Every README now links up to its parent and down to its children | 2026-12-06 | README.md; `docs/how_to_maintain_the_readme.md`; `tests/tools/test_readme_network.py` |
+| COBOL-to-Java with proof: each proven CardDemo port with its runs, COBOL branch coverage and mutation score, the CICS crucible's 17/17, and the limits (GnuCOBOL oracle, development data, no fresh-estate trial yet) | 2026-10-01 | README.md, "COBOL to Java: ported, then proven"; `gitgalaxy/tools/cobol_to_java/README.md` rewritten |
 | Graph coverage disclosure: which languages' import and call graphs are measured, with n, and every unmeasured language named. Import graph measured in 20 of 59 languages, callee names in 11, call resolution in 3 (Python vs pyan3 and TypeScript vs the TypeScript checker, about 99.8% precision and about half recall; Java vs scip-java since #3783, 92.7% precision and 41.0% recall once #3835 chose overloads by argument count). Shipped as **in progress**, limitations-first. The chart is `docs/self_scan/graph_coverage_chart.svg`, from `tests/tools/graph_coverage_chart.py`, regenerated by `graph-comparison-history.yml` after every ledger refresh ([#3796](https://github.com/squid-protocol/gitgalaxy/issues/3796), [#3800](https://github.com/squid-protocol/gitgalaxy/issues/3800)) | 2026-09-26 | README.md "Accuracy, measured" (new "Graph validation: imports and calls (in progress)" subsection, under the tri-comparison chart) |
 | Feature comparison table vs. Semgrep / CodeQL / Snyk / Dependabot | 2026-08-06, PR #1103-stack | README.md, "How This Compares, Architecturally" (after Weakness Classes) |
 | Badge cleanup — drop unlinked superlative badges | 2026-08-06, PR #1103-stack | README.md header |

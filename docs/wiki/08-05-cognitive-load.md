@@ -1,3 +1,6 @@
+---
+description: "This subsystem calculates the mental overhead required for developers to comprehend a given source file."
+---
 # Cognitive Load Exposure
 
 > **File Reference:** [`gitgalaxy/metrics/signal_processor.py`](https://github.com/squid-protocol/gitgalaxy/blob/main/gitgalaxy/metrics/signal_processor.py)

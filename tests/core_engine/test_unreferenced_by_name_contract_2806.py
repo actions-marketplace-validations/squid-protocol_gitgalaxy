@@ -79,7 +79,22 @@ def _declared_model(lang: str) -> str:
 # TRANSID in a COBOL program -- a different file -- routes to it. No syntax inside
 # the deck reaches a resource by the name the extractor gives it; DEFINE records
 # install in written order. Corollary 4 answered no.
-POSITIONAL_LANGUAGES = {"jcl", "dockerfile", "html", "sqlite", "yaml", "bms", "db2_sql", "csd"}
+# #6572 added erlang: its units come from Mode E terminator cleaving, so every `-module` / `-export` / `-spec`
+# attribute line is its own `Declarative_Block` bucket, a label that never recurs as a call. Those buckets are
+# not callable units, so a by_name census would count them all uncalled (corollary 4's pinned-on-purpose
+# rule, the sqlite/db2_sql precedent). Real clause units are named but share the one invocation model.
+POSITIONAL_LANGUAGES = {
+    "jcl",
+    "dockerfile",
+    "html",
+    "sqlite",
+    "yaml",
+    "bms",
+    "db2_sql",
+    "csd",
+    "postgresql",
+    "erlang",
+}
 
 
 def test_invocation_model_values_are_a_closed_set():
@@ -368,8 +383,11 @@ def test_exactly_the_declared_languages_carry_a_lexicon():
         "apex",
         "livecode",
         "batch",
+        "easytrieve",
+        "zscript",
+        "clist",
     }
-    assert {lang for lang in declared if _lexicon(lang)[1]} == {"cobol", "batch"}
+    assert {lang for lang in declared if _lexicon(lang)[1]} == {"cobol", "batch", "easytrieve"}
 
 
 def test_a_case_insensitive_language_sees_a_differently_cased_call():
@@ -439,6 +457,11 @@ _CASE_FOLD_SHAPES = {
         "on mouseUp\n   engineBuilderBuildiOS 1, 2\nend mouseUp\n\n"
         "command engineBuilderBuildIOS pEdition, pVersion\n   put pEdition into tX\nend engineBuilderBuildIOS\n",
         "engineBuilderBuildIOS",
+    ),
+    # #8625: a CLIST label is reached by `SYSCALL name`; the label is written in another case.
+    "clist": (
+        "PROC 0\nSYSCALL clean_up\nEXIT\n\nCLEAN_UP: PROC 0\n  WRITE done\n  RETURN\n",
+        "CLEAN_UP",
     ),
     "ada": (
         "package body Probe is\n   procedure Run is\n   begin\n      clone_repo;\n   end Run;\n\n"

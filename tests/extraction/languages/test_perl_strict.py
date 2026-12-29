@@ -83,7 +83,6 @@ _PERL_SIMPLE_CASES = [
     ("closures", "sub { return 1; }", "sub foo { return 1; }"),
     ("globals", "print $$;", "my $abc = 1;"),
     ("decorators", "sub foo : lvalue {", "my %h = (foo => 1);"),
-    ("generics", "ArrayRef[Int]", "my @arr = (1, 2, 3);"),
     ("comprehensions", "map { $_ * 2 } @list;", "foreach my $item (@list) { }"),
     ("scientific", "sqrt(4);", "my $x = $y ** 2;"),
     ("reflection_metaprogramming", "bless($self, $class);", "$self->new($class);"),
@@ -99,7 +98,7 @@ _PERL_SIMPLE_CASES = [
     # pointers is None since #2898 -- perl's derefs are GC-managed references,
     # not raw memory addresses (c/cpp/zig read the sentence).
     ("memory_alloc", "undef $x;", "delete $h{$x};"),
-    ("inline_asm", "use Inline 'C';", "use Inline::Python;"),
+    ("inline_asm", "use Inline 'ASM';", "use Inline 'C';"),
     ("telemetry", "$logger->info('msg');", "$logger->format('msg');"),
     ("debug_prints", 'print "debug";', 'log_info("debug");'),
     ("debug_prints", 'printf("%s", $x);', "return sprintf('$(%s)', $name);"),  # #3340
@@ -458,7 +457,7 @@ def test_perl_regex_execution_bareword_variable_ambiguity_regression():
     assert not pattern.search("my $tr = 1;"), "incorrectly classified a variable named $tr as the tr/// operator"
     assert pattern.search("s/foo/bar/;")
     assert pattern.search("$str =~ s/foo/bar/;")
-    assert pattern.search("tr/a-z/A-Z/;")
+    assert not pattern.search("tr/a-z/A-Z/;"), "transliteration takes no pattern (#12132)"
     assert pattern.search("m{foo};")
     assert pattern.search("qr/foo/;")
     assert pattern.search("$x !~ /foo/;")
@@ -515,8 +514,9 @@ def test_perl_decorators_redos_immunity():
 
 def test_perl_branch_colon_ambiguity_and_defined_or():
     pattern = PERL_RULES["branch"]
-    assert pattern.search("$x ? 1 : 2;"), "ternary colon should match"
-    assert pattern.search("LABEL: while(1) {}"), "statement label colon should match"
+    assert pattern.search("$x ? 1 : 2;"), "ternary should match"
+    assert len(pattern.findall("$x ? 1 : 2;")) == 1, "a ternary counts once (#8908)"
+    assert not pattern.search("LABEL: print 1;"), "a label colon is not a decision"
     assert pattern.search("$x // 0;"), "defined-or should match"
     assert not pattern.search("Foo::Bar"), "package separator :: should NOT match"
     assert not pattern.search("$hash{key}"), "unrelated should not match"
@@ -622,17 +622,18 @@ def test_perl_api_contract_2730():
     # Not declarations -- must not match.
     assert not api.search("sub _private_helper {"), "underscore-private sub"
 
+
 def test_perl_calls_out_strict():
     """Epic #3264 Phase 3: Perl calls_out extraction and ignore tuning."""
     from _strict_harness import assert_redos_immune
     from gitgalaxy.core.detector import StructuralExtractor
     from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
-    
+
     perl = LANGUAGE_DEFINITIONS["perl"]
     calls_out = perl["rules"]["calls_out"]
-    
+
     assert calls_out.groups == 1
-    
+
     code = """
 sub my_func {
     my ($x, $y) = @_;
@@ -649,11 +650,11 @@ sub my_func {
     extractor = StructuralExtractor("perl", {"perl": perl})
     res = extractor.splice(code, "")
     calls = res["functions"][0]["calls_out_to"]
-    
+
     assert "probe_branch" in calls
     assert "probe_io" in calls
     assert "open" in calls
-    
+
     assert "my" not in calls
     assert "elsif" not in calls
     assert "unless" not in calls
@@ -663,3 +664,29 @@ sub my_func {
 
     payload = "my " + (" " * 10000) + "("
     assert_redos_immune(calls_out, payload)
+
+
+def test_perl_foreach_loop_variable_is_not_a_call():
+    """#6434: a sigil-prefixed loop variable followed by `(` is not a callee."""
+    from gitgalaxy.core.detector import StructuralExtractor
+    from gitgalaxy.standards.language_standards import LANGUAGE_DEFINITIONS
+
+    perl = LANGUAGE_DEFINITIONS["perl"]
+    loops = [
+        "foreach my $arg ( @args ) { }",
+        "foreach my $arg (@args) { }",
+        "for my $arg (1..3) { }",
+        "foreach our $arg (@l) { }",
+        "foreach local $arg (@l) { }",
+        "for state $arg (@l) { }",
+        "foreach $arg (@l) { }",
+        "for $arg (@l) { }",
+        "foreach my $arg (sort keys %h) { }",
+    ]
+    for loop in loops:
+        code = f"sub f {{\n    {loop}\n    real_call($x);\n    Pkg::other(1);\n    $o->meth(2);\n}}\n"
+        res = StructuralExtractor("perl", {"perl": perl}).splice(code, "")
+        calls = res["functions"][0]["calls_out_to"]
+        assert "arg" not in calls, loop
+        for kept in ("real_call", "other", "meth"):
+            assert kept in calls, (loop, kept)

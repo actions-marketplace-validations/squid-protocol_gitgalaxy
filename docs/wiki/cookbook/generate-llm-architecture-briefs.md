@@ -1,3 +1,6 @@
+---
+description: "Onboarding a new developer—or an AI coding agent (like SWE-agent or Claude)—onto a massive, monolithic codebase takes weeks."
+---
 # Recipe: Generate LLM-Optimized Architecture Briefs
 
 Onboarding a new developer—or an AI coding agent (like SWE-agent or Claude)—onto a massive, monolithic codebase takes weeks. 
@@ -36,7 +39,7 @@ We parse the repository at the exact boundaries of its structural logic, extract
 To generate the LLM Architecture Brief, run the GalaxyScope orchestrator and pass the `--llm-only` flag. This instructs the chassis to bypass the heavy SQLite and WebGPU serialization steps, routing the data exclusively to the AI translation layer.
 
 ```bash
-galaxyscope /path/to/target_repository --llm-only
+gitgalaxy scan /path/to/target_repository --llm-only
 ```
 
 **Output:** The engine will generate a timestamped `<repo>_galaxy_llm.md` file.
@@ -86,10 +89,6 @@ If you paste this exact text into an LLM like Claude 3.5 Sonnet or GPT-4o, it wi
 | **Target Path** | `/srv/storage_16tb/projects/gitgalaxy/data/abap-cleaner` |
 | **Scan Duration** | `2.38s` |
 | **Git Branch** | `main` |
-
-## 0.5 AI THREAT AUDIT STATUS
-> **✅ SECURE_NO_MALWARE_DETECTED**
-> XGBoost Structural DNA model found no malicious artifacts.
 
 ## 1. SYSTEM ROLE & PHILOSOPHY
 > Code is art. Logic is art. Systems engineering is art.

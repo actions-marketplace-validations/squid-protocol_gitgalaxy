@@ -19,7 +19,7 @@
 # the internal business logic to the AI agent, ensuring architectural integrity
 # and guaranteed compilability out-of-the-box.
 #
-# ENGINE IR (#3120): when the staging directory came from `cobol-refractor
+# ENGINE IR (#3120): when the staging directory came from `gitgalaxy cobol refractor
 # --galaxy-db/--scan`, each IR dump also carries `metadata.ir_source`,
 # `analysis.copy_dependencies` and `analysis.engine_units` from the engine's
 # master DB. Nothing here needs to change to pass them through.
@@ -34,8 +34,8 @@ import json
 import shutil
 import sys
 from pathlib import Path
-from typing import Optional
 
+from gitgalaxy.core.source_text import read_source
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_agent_forge import (
     generate_java_agent_ticket,
 )
@@ -49,6 +49,7 @@ from gitgalaxy.tools.cobol_to_java.cobol_to_java_build_forge import (
     generate_pom_xml,
     generate_settings_gradle,
 )
+from gitgalaxy.tools.cobol_to_java.cobol_to_java_compare_forge import generate_compare_util
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_decoder_forge import (
     generate_decoder_util,
 )
@@ -63,6 +64,7 @@ from gitgalaxy.tools.cobol_to_java.cobol_to_java_names import (
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_port_tickets import write_port_tickets
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_service_forge import (
     generate_service_skeleton,
+    has_generic_execute,
 )
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_skeleton_forges import SkeletonForges
 from gitgalaxy.tools.cobol_to_java.cobol_to_java_spring_forge import (
@@ -147,7 +149,7 @@ public class {camel_name}Service {{
 """
 
 
-def _write_skeleton_audit(f, skeletons: dict, forges: Optional[SkeletonForges] = None) -> None:
+def _write_skeleton_audit(f, skeletons: dict, forges: SkeletonForges | None = None) -> None:
     """#3614: which engine facts the generated project was built against, and how far each is proven."""
     fields: dict[str, dict] = {}
     for key, path in skeletons.items():
@@ -195,9 +197,19 @@ def main():
     )
     parser.add_argument("--pkg", default=None, help="Base Java package name (overrides the config's project.package)")
     parser.add_argument("--header", default=None, help="Path to the custom header text file (overrides the config)")
+    parser.add_argument(
+        "--ticket-budget",
+        type=int,
+        default=64000,
+        help="#3863: max tokens of a port ticket; a larger one is trimmed (0: no budget)",
+    )
     parser.add_argument("--config", type=Path, help="A YAML / JSON target config: Java kind, build tool, database, ...")
     parser.add_argument("--init-config", type=Path, metavar="PATH", help="Write an annotated default config and exit")
+    from gitgalaxy.tools.readiness.offline import add_flag, enforce  # #8624
+
+    add_flag(parser)
     args = parser.parse_args()
+    enforce(args)
 
     # #3613: the target config -- explicit CLI flags, then the config file, then the defaults.
     if args.init_config:
@@ -244,7 +256,7 @@ def main():
     header_file = Path(args.header).resolve()
     java_header = ""
     if header_file.exists():
-        raw_header = header_file.read_text(encoding="utf-8", errors="ignore")
+        raw_header = read_source(header_file).text
         java_header = format_java_header(raw_header)
         print(f"  🛡️  Compliance Header Loaded from: {header_file.name}")
     else:
@@ -279,14 +291,19 @@ def main():
 
     # --- Generate EBCDIC Decoder Utility ---
     if target.features.ebcdic_decoder:
-        decoder_content = generate_decoder_util(args.pkg)
+        decoder_content = generate_decoder_util(args.pkg, target.data.code_page)  # #3908
         if java_header:
             decoder_content = java_header + decoder_content
         (java_dirs["util"] / "EbcdicDecoderUtil.java").write_text(decoder_content, encoding="utf-8")
         stats["config_files"] += 1
+    # #3986: alphanumeric comparison by the code page's bytes, for every port's relation conditions
+    compare_content = generate_compare_util(args.pkg, target.data.code_page)
+    if java_header:
+        compare_content = java_header + compare_content
+    (java_dirs["util"] / "CobolCompare.java").write_text(compare_content, encoding="utf-8")
     # -------------------------------------------
 
-    print("  [+] Generated Build System: pom.xml, application.yml, Main Class, DecoderUtil")
+    print("  [+] Generated Build System: pom.xml, application.yml, Main Class, DecoderUtil, CobolCompare")
 
     # 2. Generate JPA Entities from Schemas
     schema_dir = clean_room_path / "02_cloud_schemas"
@@ -315,7 +332,7 @@ def main():
                 (out_dir / f"{class_name}.java").write_text(java_code, encoding="utf-8")
                 stats[stat_key] += 1
                 print(f"  [+] Generated {label}: {class_name}.java")
-            except Exception as e:  # noqa: PERF203 -- per-iteration isolation: skip a malformed file, keep generating the rest of the batch
+            except Exception as e:
                 print(f"  [!] Failed to generate entity from {schema_file.name}: {e}")
 
     # #3614: the refractor's verified skeletons (present when it ran with --scan / --galaxy-db)
@@ -363,8 +380,8 @@ def main():
                     cics_prog = forges.cics_program(skeleton_key)
 
                 # 3A. Generate the @Service Skeleton
+                extras = forges.service_extras(skeleton_key) if forges is not None and skeleton_key else None
                 if target.features.services:
-                    extras = forges.service_extras(skeleton_key) if forges is not None and skeleton_key else None
                     service_code = generate_service_skeleton(
                         ir_state, args.pkg, unit_key=raw_prog_id, target=target, extras=extras
                     )
@@ -386,7 +403,8 @@ def main():
                     )
                     stats["controllers"] += 1
                     print(f"  [+] Generated CICS API: {safe_file_name}Controller.java")
-                elif target.features.rest_controllers and lineage and wants_api:
+                # #4342: the generic controller calls the service's executeX, which a program with a forge entry has not
+                elif target.features.rest_controllers and lineage and wants_api and has_generic_execute(extras):
                     java_code = generate_rest_controller(ir_state, args.pkg, unit_key=raw_prog_id, target=target)
                     if java_header:
                         java_code = java_header + java_code
@@ -447,7 +465,7 @@ def main():
                 out_path.write_text(json.dumps(ticket_json, indent=2), encoding="utf-8")
                 stats["agent_jobs"] += 1
                 print(f"  [+] Generated Agent Job: {out_path.name}")
-            except Exception as e:  # noqa: PERF203 -- per-iteration isolation: skip a malformed file, keep generating the rest of the batch
+            except Exception as e:
                 print(f"  [!] Failed to generate job from {slice_file.name}: {e}")
 
     # 5. Generate Master CI/CD Audit Report
@@ -464,10 +482,12 @@ def main():
     # #3752: a porting ticket for every program with business logic to write, linked from the worklist
     if skeletons and target.features.agent_tickets:
         chosen = target_as_dict(target)
-        stack = {k: chosen[k] for k in ("java", "spring_boot", "integration", "ui", "culture")}  # #3819: culture too
+        # #3819: culture too; #3985: data, so the ticket names the code page (DBCS widths, sortKey's codePage)
+        stack = {k: chosen[k] for k in ("java", "spring_boot", "integration", "ui", "culture", "data")}
         stack.update(package=chosen["project"]["package"], database=chosen["database"]["engine"])
         tickets = write_port_tickets(java_out_dir, skeletons, worklist, manifest, args.pkg, stack,
-                                     ir_dir, clean_room_path.name, clean_room_path)  # fmt: skip
+                                     ir_dir, clean_room_path.name, clean_room_path,
+                                     budget=args.ticket_budget)  # fmt: skip
         if tickets:
             worklist = link_tickets(java_out_dir, worklist, tickets)
             stats["agent_jobs"] += len(tickets)
